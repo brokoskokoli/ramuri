@@ -22,7 +22,7 @@ class HealthParameters {
     this.efficiencySlopeBelow = 5,
   });
 
-  /// Die Startwerte aus Version 4.
+  /// Die Startwerte aus Version 5 (unverändert seit Version 4).
   const HealthParameters.v5() : this(parameterVersion: currentParameterVersion);
 
   final int parameterVersion;
