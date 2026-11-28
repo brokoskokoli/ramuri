@@ -2,12 +2,13 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:running_app/features/run/run_controller.dart';
-import 'package:running_app/features/run/run_ports.dart';
 
 import 'app_harness.dart';
+import 'helpers/fake_recording_service_port.dart';
 
 /// Text eines Werts der Lauf-Seite; Zahl und Einheit stehen in Teilen, der
 /// Wortverbinder (U+2060) ist unsichtbar.

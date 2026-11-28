@@ -5,9 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:running_app/features/run/method_channel_recording_service.dart';
-import 'package:running_app/features/run/run_ports.dart';
 
 import 'app_harness.dart';
+import 'helpers/fake_recording_service_port.dart';
 
 Future<void> openRun(Device d, WidgetTester tester) async {
   await d.start(tester, const Locale('de'));

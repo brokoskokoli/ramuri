@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:adapters/adapters.dart' show BleHeartRateSensor;
 import 'package:running_app/app_dependencies.dart';

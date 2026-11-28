@@ -1,12 +1,12 @@
 import 'package:core/core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:running_app/features/run/run_ports.dart';
 
 import 'dart:typed_data';
 
 import 'app_harness.dart';
 import 'run_test.dart' show openRun, walk;
+import 'helpers/fake_recording_service_port.dart';
 
 /// Speicher, dessen Lauf sich nicht als beendet speichern lässt, solange
 /// [failFinish] gesetzt ist. Zusätzlich steuerbar: Lesen eines Laufs

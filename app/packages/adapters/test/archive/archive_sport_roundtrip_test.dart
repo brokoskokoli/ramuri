@@ -11,6 +11,7 @@ import 'dart:typed_data';
 
 import 'package:adapters/adapters.dart' hide ComputedValue, RawHeartRate;
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter_test/flutter_test.dart';
 

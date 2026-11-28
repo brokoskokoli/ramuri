@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 import 'package:test/test.dart';
 
 // Synthetische Werte. Stichtag 2026: Geburtsjahr 1986 ergibt Alter 40.

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:running_app/features/sensors/sensor_manager.dart';
 

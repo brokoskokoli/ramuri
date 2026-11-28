@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:running_app/features/run/run_controller.dart';
@@ -11,6 +12,8 @@ import 'package:running_app/features/run/voice_texts.dart';
 import 'package:running_app/features/sensors/run_heart_rate.dart';
 import 'package:running_app/features/sensors/sensor_manager.dart';
 import 'package:running_app/l10n/app_localizations.dart';
+
+import 'helpers/fake_recording_service_port.dart';
 
 final _t0 = DateTime.utc(2031, 3, 1, 10);
 

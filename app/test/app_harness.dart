@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,6 +16,7 @@ import 'package:running_app/features/sensors/sensor_manager.dart';
 import 'package:running_app/features/storage/storage_start.dart';
 
 import 'helpers/local_clock.dart';
+import 'helpers/fake_recording_service_port.dart';
 
 export 'helpers/local_clock.dart';
 export 'helpers/widget_helpers.dart';

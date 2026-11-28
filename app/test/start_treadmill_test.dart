@@ -10,6 +10,7 @@ import 'package:running_app/ui/format/treadmill_units.dart';
 import 'package:running_app/ui/ui.dart';
 
 import 'app_harness.dart';
+import 'helpers/fake_recording_service_port.dart';
 
 Future<void> openStart(Device d, WidgetTester tester) async {
   await d.start(tester, const Locale('de'));

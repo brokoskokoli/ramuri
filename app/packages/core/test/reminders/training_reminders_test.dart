@@ -1,4 +1,5 @@
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 import 'package:core/fakes/fake_storage_goals.dart';
 import 'package:core/fakes/fake_storage_settings.dart';
 import 'package:test/test.dart';
