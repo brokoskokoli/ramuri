@@ -482,4 +482,66 @@ void main() {
       expect(r, isA<FitnessUnavailable<TrimpResult>>());
     });
   });
+  group('Aerobe Effizienz (PAR-044)', () {
+    test('dieselben Spannen: kein Abschnitt aus der Spanne, danach dieselben '
+        'Abschnitte', () {
+      // Nach dem Sprung 0,7 der Reserve: im Bereich der Effizienz (OQ-0036).
+      final run = buildRun(plateau(seconds: 1500, high: 0.7));
+      final spans = spansOf(run);
+      expect(spans, hasLength(1));
+      final fit = fitnessHeartRateOf(
+        heartRate: run.heartRate,
+        spans: spans,
+        pauses: const [],
+        runStart: selT0,
+        until: selAt(1500),
+        parameters: run.parameters,
+      );
+      SectionSelection select(RunPreprocessing r, List<TimeSpan> m) =>
+          Vo2maxSectionSelector(parameters: p).select(
+            run: r,
+            basis: basis,
+            runStart: selT0,
+            until: selAt(1500),
+            paceMismatch: m,
+          );
+      List<EvaluatedSection> used(SectionSelection sel) => [
+        for (final s
+            in const MedianAerobicEfficiency()
+                .compute(
+                  runs: [EfficiencyRun(endedAt: selAt(1500), selection: sel)],
+                  p: p,
+                  now: selAt(1500).add(const Duration(hours: 1)),
+                )
+                .current
+                .sections)
+          s.section,
+      ];
+      final blockEnd = spans.single.end.add(run.parameters.settlingDuration);
+      final sel = select(run.withHeartRate(fit), spans);
+      final withSpans = used(sel);
+      // Der Abschnitt über der Spanne trägt den neuen Grund und zählt nicht.
+      final hit = sel.sections
+          .where((s) => rulesOf(s).contains(SectionRule.heartRatePaceMismatch))
+          .toList();
+      expect(hit, isNotEmpty);
+      for (final s in hit) {
+        expect(withSpans, isNot(contains(s)));
+      }
+      // Kein verwendeter Abschnitt beginnt vor Spannenende + Einschwingzeit.
+      expect(withSpans, isNotEmpty);
+      for (final s in withSpans) {
+        expect(s.from.isBefore(blockEnd), isFalse, reason: '${s.from}');
+      }
+      // Nach der Spanne zählen dieselben Abschnitte wie ohne Prüfung.
+      final plain = used(select(run, const []));
+      expect(
+        [for (final s in withSpans) (s.from, s.to)],
+        [
+          for (final s in plain)
+            if (!s.from.isBefore(blockEnd)) (s.from, s.to),
+        ],
+      );
+    });
+  });
 }
