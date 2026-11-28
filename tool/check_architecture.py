@@ -195,11 +195,24 @@ def resolve(rel, line, uri, package_uri):
     """Zielpfad relativ zur Wurzel oder None (außerhalb des Graphen). package_uri: (Paketname, Pfadpräfix im Repo)."""
     if uri.startswith("dart:"):
         return None
+    if "%" in uri:  # Prozent-Kodierung könnte Pfade verdecken
+        err(rel, line, f"Prozent-Kodierung in URI nicht erlaubt: {uri!r} (fail-closed)")
+        return None
     m = re.match(r"package:([^/]+)/(.*)$", uri)
     if m:
         name, path = m.groups()
+        norm = os.path.normpath(path).replace(os.sep, "/")  # wie Dart: ./, ../ und // auflösen
+        if "\\" in path:
+            err(rel, line, f"Backslash in URI nicht erlaubt: {uri!r} (fail-closed)")
+            return None
+        if norm.startswith("/"):
+            err(rel, line, f"Package-URI mit leerem Pfadabschnitt: {uri!r} (fail-closed)")
+            return None
+        if norm in (".", "..") or norm.startswith("../"):
+            err(rel, line, f"Package-URI verlässt das Paket: {uri!r} (fail-closed)")
+            return None
         pkg, base = package_uri
-        return base + path if name == pkg else None
+        return base + norm if name == pkg else None
     if re.match(r"[A-Za-z][\w+.\-]*:", uri) or uri.startswith("/") or "\\" in uri:
         err(rel, line, f"URI-Schema nicht erlaubt: {uri!r} (fail-closed)")
         return None
@@ -224,7 +237,7 @@ def build_graph(root, prefix, package_uri, barrel=None):
         src = module_of(rel, prefix)
         raw.setdefault(src, {})
         for line, uri in directives(rel, text):
-            if barrel and uri == barrel:
+            if barrel and resolve(rel, line, uri, package_uri) == resolve(rel, line, barrel, package_uri):
                 err(rel, line, f"Barrel {uri} innerhalb der Module verdeckt Kanten; Datei direkt importieren")
                 continue
             target = resolve(rel, line, uri, package_uri)
