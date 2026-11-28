@@ -224,8 +224,11 @@ class HintParameters {
   /// PAR-179, bis OQ-0079 geklärt ist: absolviert intensiv = RPE ab hier.
   final int intensiveRpe = 7;
 
-  /// PAR-178.
+  /// PAR-178: Bewegungszeit der letzten [increaseRecentDays] Tage gegen den
+  /// Wochenschnitt der [increaseBaselineDays] Tage davor.
   final int increaseMinDaysOfData = 28;
+  final int increaseRecentDays = 7;
+  final int increaseBaselineDays = 21;
   final int increaseBeforeDay = 126;
   final double increaseFactor = 1.5;
 
@@ -429,11 +432,14 @@ Hint? _steepIncrease(HintInputs i, HintParameters p) {
       daysOfData >= p.increaseBeforeDay) {
     return null;
   }
+  // Letzter Tag des Vergleichsfensters, gezählt ab heute (0 = heute).
+  final lastRecent = p.increaseRecentDays - 1;
+  final lastBaseline = p.increaseRecentDays + p.increaseBaselineDays - 1;
   final answer = i.pauseAnswer;
   final pauseConfirmed =
       answer != null &&
       answer.paused &&
-      !answer.on.isBefore(i.today.subtract(const Duration(days: 27)));
+      !answer.on.isBefore(i.today.subtract(Duration(days: lastBaseline)));
   if (!i.allRecorded && !pauseConfirmed) return null;
   var last7 = 0;
   var before21 = 0;
@@ -441,13 +447,13 @@ Hint? _steepIncrease(HintInputs i, HintParameters p) {
     if (!t.countsForIncrease) continue;
     final ago = _daysBetween(t.day, i.today);
     if (ago < 0) continue;
-    if (ago <= 6) {
+    if (ago <= lastRecent) {
       last7 += t.minutes;
-    } else if (ago <= 27) {
+    } else if (ago <= lastBaseline) {
       before21 += t.minutes;
     }
   }
-  final weekly = before21 / 3;
+  final weekly = before21 / (p.increaseBaselineDays / DateTime.daysPerWeek);
   if (weekly <= 0 || last7 < weekly * p.increaseFactor) return null;
   return Hint(
     code: HintCode.steepIncrease,
