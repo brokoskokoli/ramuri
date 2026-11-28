@@ -108,6 +108,9 @@ CASES = [
     ("on: als Liste mit workflow_dispatch",
      {REL: [sub("on:\n  push:\n    tags: ['v*']\n", "on: [push, workflow_dispatch]\n")]},
      f"{REL}:3: R4 Auslöser außer push unter on:"),
+    ("on: ohne Auslöser", {REL: [sub("on:\n  push:\n    tags: ['v*']\n", "on:\n")]}, f"{REL}: R4 kein Auslöser push unter on:"),
+    ("on: mit Listeneintrag statt Schlüssel", {REL: [sub("on:\n  push:\n    tags: ['v*']\n", "on:\n  - push\n")]},
+     f"{REL}:4: R4 unerwartete Zeile unter on:"),
     ("on: fehlt", {REL: [sub("on:\n  push:\n    tags: ['v*']\n", "")]}, f"{REL}: R4 kein Abschnitt on:"),
     # R5
     ("ci_sysimage-Schritt gelöscht", {E2E: [sub(SYSIMAGE, "")]},
