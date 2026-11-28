@@ -162,6 +162,8 @@ step tools "privat" sh tool/check_private.sh
 # Release-APK zusätzlich über die Marker je Datei (release_rechte).
 [ -f app/pubspec.yaml ] && step tools "Debug-Quellen nur im Debug-Einstieg" python3 tool/check_debug_code.py static
 [ -f app/pubspec.yaml ] && step tools "Debug-Prüfung Selbsttest" python3 tool/check_debug_code_test.py
+# Aufruf der Marker-Prüfung in tool/check_release_apk.sh, belegt mit einer aapt-Attrappe (ohne Android SDK).
+[ -f app/pubspec.yaml ] && step tools "Release-APK-Prüfung Selbsttest (Attrappen)" sh tool/check_release_apk_test.sh
 # Release-AAB mit denselben Regeln (tool/check_release_aab.sh aus tool/build_signed.sh): Umwandlung des Basismoduls.
 step tools "AAB-Umwandlung Selbsttest" python3 tool/aab_to_apk_test.py
 # WP30: Versionsrechnung des Release-Builds und Tag-Regel des Pre-Push-Hooks (bash explizit, läuft auch unter Linux/dash).
