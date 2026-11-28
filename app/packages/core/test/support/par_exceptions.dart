@@ -60,7 +60,6 @@ const Map<String, String> parExceptions = {
   'PAR-179': 'Auslöser ohne Zahl.',
   'PAR-184': 'Kein Text, keine Zahl.',
   'PAR-186': 'Kein Code liest die Schwelle; FR-0161 und FR-0165 sind noch nicht umgesetzt.',
-  'PAR-188': 'Schwellen als Literale im App-Paket (plan_data_reader.dart), nicht aus core erreichbar.',
   'PAR-189': 'Quellenregel ohne Zahl.',
   'PAR-190': 'Beispielrechnung zur Bandbreite, keine eigenen Konstanten.',
   'PAR-217': parCheckedInApp,
