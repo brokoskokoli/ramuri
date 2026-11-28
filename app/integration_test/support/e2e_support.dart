@@ -50,9 +50,12 @@ Future<void> shot(WidgetTester t, String name, {bool pause = e2eShots}) async {
   if (pause) await pumpFor(t, const Duration(milliseconds: 2500));
 }
 
-/// Helligkeit des Themas, das am Widget mit [key] gilt.
-Brightness themeAt(WidgetTester t, String key) =>
-    Theme.of(t.element(find.byKey(Key(key)))).brightness;
+/// Helligkeit des Themas, das am Widget mit [key] gilt, oder `null`, solange
+/// es nicht im Baum steht (Bedingung fuer [waitFor], wirft nicht).
+Brightness? themeAt(WidgetTester t, String key) {
+  final e = find.byKey(Key(key)).evaluate();
+  return e.isEmpty ? null : Theme.of(e.first).brightness;
+}
 
 /// Fotopaar dunkel und hell: schaltet die Systemhelligkeit der Testumgebung
 /// auf dunkel, wartet ([waitFor], Frist [timeout]), bis das Thema am Widget
@@ -252,6 +255,31 @@ bool hittable(WidgetTester t, Finder f) {
 T? maybeWidget<T extends Widget>(Finder f) {
   final e = f.evaluate();
   return e.isEmpty ? null : e.first.widget as T;
+}
+
+/// Wartet ([waitFor]), bis [f] etwas findet, und liefert das erste Element
+/// (z. B. fuer `AppLocalizations.of`); sonst endet der Test mit
+/// `nach … s nicht erreicht: <what>`. Fuer Zugriffe nach einem Seitenwechsel
+/// oder Scrollen, bevor das Ziel sicher gebaut ist. Keine feste Pause.
+Future<Element> elementWhen(
+  WidgetTester t,
+  Finder f,
+  String what, {
+  Duration timeout = const Duration(seconds: 40),
+}) async {
+  await waitFor(t, () => f.evaluate().isNotEmpty, what, timeout: timeout);
+  return f.evaluate().first;
+}
+
+/// Wie [elementWhen], liefert aber das Widget vom Typ [T].
+Future<T> widgetWhen<T extends Widget>(
+  WidgetTester t,
+  Finder f,
+  String what, {
+  Duration timeout = const Duration(seconds: 40),
+}) async {
+  await waitFor(t, () => maybeWidget<T>(f) != null, what, timeout: timeout);
+  return maybeWidget<T>(f)!;
 }
 
 String _imBaum(Finder f) => f.evaluate().isEmpty ? 'nein' : 'ja';
@@ -471,8 +499,10 @@ const gpsErsteFrist = Duration(seconds: 30);
 const gpsZweiteFrist = Duration(seconds: 60);
 
 /// Bekannte Schluessel der Start-Seite zu Sperre und GPS-Zustand
-/// (run_flow_screen.dart): Sperrtexte, ihre Tasten und die GPS-Anzeige.
+/// (run_flow_screen.dart): laufende Startpruefung („Pruefe …“), Sperrtexte,
+/// ihre Tasten und die GPS-Anzeige.
 final startPageKeys = <String>[
+  'run_checking',
   for (final b in StartBlock.values) 'run_block_${b.name}',
   'run_block_ask',
   'run_block_location_settings',
@@ -533,8 +563,9 @@ Future<bool> _gpsGoodWithin(WidgetTester t, Duration frist) async {
 /// Wartet auf der offenen Start-Seite auf „GPS gut“. Nach [erste] ohne Erfolg
 /// verlaesst sie die Seite einmal (Zurueck) und oeffnet sie neu, damit die
 /// Seite den Standortstrom neu abonniert; danach bis [zweite]. Scheitert auch
-/// das, nennt die Meldung die sichtbaren Schluessel aus [startPageKeys]
-/// (Recht, Sperre, Suche), nie Standortwerte.
+/// das, nennt die Meldung, ob die Startpruefung noch laeuft (run_checking),
+/// und die sichtbaren Schluessel aus [startPageKeys] (Recht, Sperre, Suche),
+/// nie Standortwerte.
 Future<void> _waitGpsGood(
   WidgetTester t,
   Duration erste,
@@ -546,9 +577,10 @@ Future<void> _waitGpsGood(
   await _openStartPage(t);
   if (await _gpsGoodWithin(t, zweite)) return;
   final sichtbar = visibleStartKeys();
+  final pruefung = sichtbar.contains('run_checking') ? 'laeuft' : 'fertig';
   fail(
-    'GPS gut nicht erreicht (Emulator-Fix); sichtbar: '
-    '${sichtbar.isEmpty ? 'keiner' : sichtbar.join(', ')}',
+    'GPS gut nicht erreicht (Emulator-Fix); Startpruefung $pruefung; '
+    'sichtbar: ${sichtbar.isEmpty ? 'keiner' : sichtbar.join(', ')}',
   );
 }
 
