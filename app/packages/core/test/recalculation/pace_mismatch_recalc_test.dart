@@ -153,4 +153,103 @@ void main() {
     await w.calc().calculateAfterRun(id);
     expect(hasMismatchReason(await vo2maxRun(w, id)), isFalse);
   });
+
+  group(
+    'Aerobe Effizienz der Tage (PAR-044): andere Läufe mit ihrer Spanne',
+    () {
+      // Plateau 200 s bei 0,3 der Reserve, danach 0,7 (151 bpm, im Bereich der
+      // Effizienz). Ohne Spanne verwirft PAR-009 den Anstieg, und ein Abschnitt
+      // nach dem Sprung fehlt; das verschiebt hier den Median des Fensters.
+      int shortPlateauBpm(int s) => s < 200 ? 99 : 151;
+
+      // Gespeicherte Effizienz aller Tage gegen eine volle Neuberechnung
+      // (buildSnapshot): Jeder Weg, der einen anderen Lauf für die Tageswerte
+      // neu analysiert, muss dessen Langzeitwert davor und damit seine Spanne
+      // nach PAR-247 sehen.
+      Future<void> expectEfficiencyAsSnapshot(RecalcWorld w) async {
+        final stored = await w.session.values.readDayValues({
+          aerobicEfficiencyValueKey,
+        });
+        final snapshot = await w.calc().buildSnapshot();
+        for (final MapEntry(key: day, value: values) in stored.entries) {
+          final mine = values[aerobicEfficiencyValueKey];
+          if (mine == null) continue;
+          final fresh = snapshot.dayValues[ValueOwner.day(day)]!.firstWhere(
+            (v) => v.key == aerobicEfficiencyValueKey,
+          );
+          expect(mine.value, fresh.value, reason: day);
+        }
+        expect(
+          stored['2030-02-20']?[aerobicEfficiencyValueKey]?.value,
+          isNotNull,
+          reason: 'Tag des Plateau-Laufs',
+        );
+      }
+
+      /// Bezugsfenster: drei Läufe im Januar (auch für den Langzeitwert vor dem
+      /// Plateau-Lauf); im Fenster des 20.02. ein schnellerer Lauf von 20 min
+      /// und der Plateau-Lauf. Gibt die ID des Plateau-Laufs zurück.
+      Future<int> seed(RecalcWorld w) async {
+        for (final d in [
+          DateTime.utc(2030, 1, 5, 8),
+          DateTime.utc(2030, 1, 12, 8),
+          DateTime.utc(2030, 1, 15, 8),
+        ]) {
+          await w.calc().calculateAfterRun(await w.seedRun(d));
+        }
+        await w.calc().calculateAfterRun(
+          await w.seedRun(
+            DateTime.utc(2030, 2, 1, 8),
+            speed: 3.15,
+            minutes: 20,
+          ),
+        );
+        final plateau = await w.seedRun(
+          DateTime.utc(2030, 2, 20, 8),
+          speed: 2.8,
+          bpmOf: shortPlateauBpm,
+        );
+        await w.calc().calculateAfterRun(plateau);
+        expect(hasMismatchReason(await vo2maxRun(w, plateau)), isTrue);
+        return plateau;
+      }
+
+      /// Kurzer Lauf ohne eigene Abschnitte: löst nur die Rechnung aus.
+      Future<int> shortRun(RecalcWorld w, DateTime start) =>
+          w.seedRun(start, speed: 3.15, minutes: 4);
+
+      test('nach dem Lauf: Plateau-Lauf am selben Tag', () async {
+        final w = await RecalcWorld.create();
+        await seed(w);
+        await w.calc().calculateAfterRun(
+          await shortRun(w, DateTime.utc(2030, 2, 20, 10)),
+        );
+        await expectEfficiencyAsSnapshot(w);
+      });
+
+      test('nach dem Lauf: Plateau-Lauf an einem späteren Tag', () async {
+        final w = await RecalcWorld.create();
+        await seed(w);
+        // Nachgetragen vor dem Plateau-Lauf: dessen Tag wird mitgerechnet.
+        final now = w.clock.now();
+        final earlier = await shortRun(w, DateTime.utc(2030, 2, 10, 8));
+        w.clock.set(now);
+        await w.calc().calculateAfterRun(earlier);
+        await expectEfficiencyAsSnapshot(w);
+      });
+
+      test('nach dem Löschen: Plateau-Lauf in den übrigen Tagen', () async {
+        final w = await RecalcWorld.create();
+        await seed(w);
+        // Ein Lauf des Bezugsfensters: der Tageswert des Plateau-Tags enthält
+        // ihn und entsteht nach dem Löschen neu.
+        final gone = (await w.session.runs.list()).firstWhere(
+          (r) => r.startedAt == DateTime.utc(2030, 1, 15, 8),
+        );
+        await w.session.deleteRun(gone.id);
+        await w.calc().refreshAfterDelete();
+        await expectEfficiencyAsSnapshot(w);
+      });
+    },
+  );
 }
