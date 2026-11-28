@@ -810,6 +810,113 @@ void main() {
         expect(c.result!.windowStartSeconds, greaterThanOrEqualTo(29.0));
       });
 
+      // Rundungsgrenze der vorläufigen Sperre (PAR-246): auf F ist
+      // F - tR = 2,4999999999999964 < 2,5, die Kamera sperrt also nicht auf F,
+      // obwohl F >= tR + 2,5 gilt. Fällig ist die Sperre erst auf G.
+      const tR = 30.15734479;
+      const tF = 32.657344789999996;
+      const tG = 32.69067812333333;
+
+      /// Spielt Bilder mit ausdrücklich gesetzter Sensorzeit ein (synthetische
+      /// Bildwerte aus [src]).
+      Future<void> emitAt(Rig r, FrameSource src, Iterable<double> ts) async {
+        for (final t in ts) {
+          final f = src.next();
+          r.cam.emitFrame(
+            PpgFrame(t: t, r: f.r, g: f.g, r16: f.r16, g16: f.g16),
+          );
+          await pump();
+        }
+      }
+
+      /// Bis vor F: `locked(2.5)`, Bilder bis 30,1 s, `relocking(tR)`, dann
+      /// Bilder im Abstand 1/30 s bis F und G.
+      Future<
+        ({
+          Rig r,
+          RestingMeasureController c,
+          FrameSource src,
+          List<PpgWindow> liveAfter,
+          List<double?> checkedWith,
+        })
+      >
+      atRoundingEdge() async {
+        final r = await Rig.make();
+        final liveAfter = <PpgWindow>[];
+        final checkedWith = <double?>[];
+        var afterRelock = false;
+        final c = search(
+          r,
+          evaluate: (frames, window) async {
+            if (afterRelock) liveAfter.add(window);
+            return evaluatePpg(frames, window: window);
+          },
+          check: (_, {relockedAt}) async {
+            checkedWith.add(relockedAt);
+            return const PpgRecordingCheck(
+              goodWindowReached: false,
+              goodStretchSeconds: 0,
+            );
+          },
+        );
+        await c.startNow();
+        final src = FrameSource();
+        await src.emitUntil(r.cam, 2.5);
+        r.cam.emitLocked(2.5);
+        await src.emitUntil(r.cam, 30.1);
+        expect(c.settling, isFalse);
+        r.cam.emitRelocking(tR);
+        afterRelock = true;
+        await pump();
+        expect(c.settling, isTrue);
+        await emitAt(r, src, [for (var j = 74; j >= 1; j--) tF - j / 30]);
+        await emitAt(r, src, [tF]);
+        expect(c.settling, isTrue, reason: 'Bild F: Sperre kann noch folgen');
+        await emitAt(r, src, [tG]);
+        return (
+          r: r,
+          c: c,
+          src: src,
+          liveAfter: liveAfter,
+          checkedWith: checkedWith,
+        );
+      }
+
+      test('Morgenmessung: Rundungsgrenze der vorläufigen Sperre: auf G kein '
+          'Ende ohne Sperre, locked(G) gilt als reguläre Sperre', () async {
+        final (:r, :c, :src, :liveAfter, :checkedWith) = await atRoundingEdge();
+        expect(
+          c.settling,
+          isTrue,
+          reason: 'Kamera sperrt erst auf G (G - tR >= 2,5, F - tR < 2,5)',
+        );
+        expect(liveAfter, isEmpty, reason: 'Bild G stößt keine Live-Werte an');
+        r.cam.emitLocked(tG); // wie in der Kamera: nach dem Bild G
+        await pump();
+        expect(c.settling, isTrue, reason: 'bis 2,5 s nach der Sperre auf G');
+        final checksBefore = checkedWith.length;
+        await emitAt(r, src, [for (var k = 1; k <= 72; k++) tG + k / 30]);
+        expect(c.settling, isTrue, reason: 'bis G + 2,5 s');
+        expect(liveAfter, isEmpty);
+        // Prüfungen beginnen bei 35 s (restingCheckStartSeconds).
+        await emitAt(r, src, [for (var k = 73; k <= 110; k++) tG + k / 30]);
+        expect(c.settling, isFalse);
+        for (final w in liveAfter) {
+          expect(w.start, greaterThanOrEqualTo(tG + 2.5));
+        }
+        expect(checkedWith.length, greaterThan(checksBefore));
+        expect(checkedWith.skip(checksBefore), everyElement(tG));
+      });
+
+      test('Morgenmessung: Rundungsgrenze ohne locked: Ende ohne Sperre auf '
+          'dem ersten Bild nach G', () async {
+        final (:r, :c, :src, :liveAfter, checkedWith: _) =
+            await atRoundingEdge();
+        expect(c.settling, isTrue, reason: 'Bild G: Sperre kann noch folgen');
+        await emitAt(r, src, [tG + 1 / 30]);
+        expect(c.settling, isFalse, reason: 'erstes Bild nach G');
+      });
+
       Future<(double?, double?, bool)> lateLock(
         void Function(Rig r) lock,
       ) async {

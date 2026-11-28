@@ -823,7 +823,14 @@ class RestingMeasureController extends ChangeNotifier {
     // Kam auf das Bild, mit dem die neue Sperre fällig war (vorläufige Sperre),
     // kein `locked`, endet das Neu-Einschwingen ohne Sperre (PAR-246). `locked`
     // folgt in der Kamera erst nach dem Bild selbst, daher erst beim nächsten.
-    if (_relocking && prevT != null && prevT >= _relockedAt!) {
+    // Der Ausdruck spiegelt bewusst `PpgExposureWatch.frame` in
+    // `PpgCameraLogic.kt` (`t - settleFrom >= AE_LOCK_AT_SECONDS`, Subtraktion
+    // in derselben Reihenfolge, ohne Toleranz): so entscheidet die App für jedes
+    // Bild bitgenau wie die Kamera, ob die Sperre auf ihm fällig war. Der
+    // Vergleich mit `_relockedAt` (`t + 2,5`) rundet an der Grenze anders.
+    if (_relocking &&
+        prevT != null &&
+        prevT - _relockingAt! >= ppgExposureLockSeconds) {
       _relocking = false;
       _relockUnconfirmed = true;
     }
