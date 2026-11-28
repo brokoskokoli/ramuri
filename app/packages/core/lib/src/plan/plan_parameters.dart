@@ -105,6 +105,8 @@ class PlanParameters {
     this.fatigueRuns = 2,
     this.fatigueWindowRuns = 3,
     this.fatigueReduction = 0.10,
+    this.fatigueMaxWellbeing = 2,
+    this.fatigueMaxAgeDays = 3,
     this.underloadRuns = 2,
     this.underloadWindowRuns = 3,
     this.pauseMinDays = 7,
@@ -292,6 +294,12 @@ class PlanParameters {
   final int fatigueRuns;
   final int fatigueWindowRuns;
   final double fatigueReduction;
+
+  /// PAR-188: gemeldete Ermüdung, wenn das Befinden beim letzten Lauf
+  /// höchstens [fatigueMaxWellbeing] war und der Lauf höchstens
+  /// [fatigueMaxAgeDays] Tage zurückliegt (Folge nach PAR-201).
+  final int fatigueMaxWellbeing;
+  final int fatigueMaxAgeDays;
 
   /// PAR-233: Die Bewegungszeit einer Sporteinheit, die eine lockere Einheit
   /// ersetzt, ist mindestens dieser Anteil der geplanten Dauer (zwei Drittel).
