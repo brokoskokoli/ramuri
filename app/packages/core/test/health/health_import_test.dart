@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 import 'package:test/test.dart';
 
 /// Attrappe des Ports: zählt Aufrufe, liefert vorgegebene Sätze je Art.

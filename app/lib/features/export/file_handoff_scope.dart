@@ -2,8 +2,8 @@ import 'package:core/core.dart';
 import 'package:flutter/widgets.dart';
 
 /// Übergabe von Dateien an das System (Teilen, Speichern; FR-0201). In der
-/// App der Plattformkanal, in Tests [FakeFileHandoff] über
-/// `AppDependencies.fileHandoff`.
+/// App der Plattformkanal, in Tests `FakeFileHandoff` aus
+/// `package:core/fakes.dart` über `AppDependencies.fileHandoff`.
 class FileHandoffScope extends InheritedWidget {
   const FileHandoffScope({
     super.key,

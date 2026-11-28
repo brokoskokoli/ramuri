@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:adapters/adapters.dart';
 import 'package:adapters/map_testing.dart';
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:running_app/features/map/map_consent_controller.dart';

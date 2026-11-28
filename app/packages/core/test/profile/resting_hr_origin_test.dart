@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 import 'package:test/test.dart';
 
 // Synthetische Werte (FR-0214, ADR-0011 Punkt 8).

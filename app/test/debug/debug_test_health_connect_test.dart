@@ -1,5 +1,6 @@
 import 'package:adapters/adapters.dart';
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 import 'package:drift/native.dart';
 import 'package:running_app/debug/debug_test_health_connect.dart';
 import 'package:flutter_test/flutter_test.dart';

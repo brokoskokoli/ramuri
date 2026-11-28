@@ -5,6 +5,7 @@ import 'dart:isolate';
 
 import 'package:adapters/adapters.dart';
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';

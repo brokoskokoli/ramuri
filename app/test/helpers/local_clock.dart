@@ -1,4 +1,5 @@
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 
 /// [FakeClock], deren Versatz der Zone des Testprozesses folgt (`TZ`), wie
 /// die Systemuhr der App (`SystemClock.utcOffsetAt`). Damit liegen der

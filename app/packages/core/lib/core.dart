@@ -1,27 +1,6 @@
-/// Fachlogik ohne Flutter (reines Dart), Ports und ihre Fakes.
+/// Fachlogik ohne Flutter (reines Dart) und Ports. Fakes: `fakes.dart`.
 library;
 
-export 'fakes/fake_archive_crypto.dart';
-export 'fakes/fake_archive_sink.dart';
-export 'fakes/fake_archive_source.dart';
-export 'fakes/fake_cadence_sensor.dart';
-export 'fakes/fake_clock.dart';
-export 'fakes/fake_consented_source.dart';
-export 'fakes/fake_health_connect.dart';
-export 'fakes/fake_health_import_store.dart';
-export 'fakes/fake_heart_rate_sensor.dart';
-export 'fakes/fake_key_store.dart';
-export 'fakes/fake_location_access.dart';
-export 'fakes/fake_location_source.dart';
-export 'fakes/fake_permission_status.dart';
-export 'fakes/fake_ppg_camera.dart';
-export 'fakes/fake_reminder_scheduler.dart';
-export 'fakes/fake_voice.dart';
-export 'fakes/fake_recording_service.dart';
-export 'fakes/fake_database_files.dart';
-export 'fakes/fake_file_handoff.dart';
-export 'fakes/fake_storage.dart';
-export 'fakes/fake_storage_data.dart';
 export 'ports/archive_cipher.dart';
 export 'ports/cadence_sensor.dart';
 export 'ports/clock.dart';

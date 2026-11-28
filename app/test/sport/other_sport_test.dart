@@ -5,6 +5,7 @@
 import 'dart:typed_data';
 
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:running_app/features/history/manual_training_screen.dart';
@@ -20,6 +21,7 @@ import 'package:running_app/ui/ui.dart';
 import '../app_harness.dart';
 import '../history_summary_test.dart' show ReadFailStorage, openHistory, text;
 import '../run_detail_page_test.dart' show pumpDetail;
+import '../helpers/fake_recording_service_port.dart';
 
 bool goEnabled(WidgetTester tester) =>
     tester.widget<RamuriStartButton>(key('run_start_ready')).onPressed != null;

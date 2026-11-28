@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 
 final recalcKey = Uint8List.fromList(List.generate(32, (i) => i));
 

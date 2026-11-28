@@ -2,6 +2,7 @@ import 'dart:io' show Platform;
 import 'dart:typed_data';
 
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 import 'package:test/test.dart';
 
 /// Abschlussprüfung M2, Teil D: ein Jahr Plan im Schnelldurchlauf über die

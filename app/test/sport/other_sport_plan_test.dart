@@ -10,10 +10,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:running_app/features/plan/plan_controller.dart';
 import 'package:running_app/features/plan/plan_data_reader.dart';
-import 'package:running_app/features/run/run_ports.dart';
 
 import '../app_harness.dart';
 import 'other_sport_test.dart' show beat, chooseSport, go;
+import '../helpers/fake_recording_service_port.dart';
 
 final Uint8List _appKey = Uint8List.fromList(List.filled(32, 7));
 

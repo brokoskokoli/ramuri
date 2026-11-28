@@ -2,6 +2,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 import 'package:test/test.dart';
 
 // Abschlussprüfung M3, Kernlogik. Synthetische Daten: Uhr, Kamera, Ziel und
