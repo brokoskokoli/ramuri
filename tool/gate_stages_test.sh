@@ -77,7 +77,7 @@ pruefe() {
 if pruefe "$gate" > "$tmp/ergebnis"; then
   echo "OK   jeder Schritt in genau einer Stufe ($(wc -l < "$tmp/voll" | tr -d ' ') Schritte, $(sh "$gate" --list-stages | wc -l | tr -d ' ') Stufen)"
 else
-  cat "$tmp/ergebnis"; echo "FAIL Stufen decken den vollen Lauf nicht genau einmal ab"; fails=$((fails + 1))
+  cat "$tmp/ergebnis"; echo "FAIL Stufen decken den vollen Lauf nicht genau einmal ab oder ein Pflichtschritt fehlt"; fails=$((fails + 1))
 fi
 
 # aufruf_rc <Name> <erwarteter Exit> <Argumente...>
