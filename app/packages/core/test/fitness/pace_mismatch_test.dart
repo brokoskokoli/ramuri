@@ -307,6 +307,34 @@ void main() {
       // Langsames Band: r_erw = 0,2 · 30 / 40,5 ≈ 0,15 → passt.
       expect(spansOf(run, belt: belt(0.5)), isEmpty);
     });
+
+    BeltTrack beltAt(double speed) => BeltTrack([
+      BeltPiece(
+        span: TimeSpan(start: selT0, end: selAt(600)),
+        speedMetersPerSecond: speed,
+        inclinePercent: 0,
+      ),
+    ]);
+
+    test(
+      'Bewegung ab genau 0,8 m/s (PAR-014): geprüft, knapp darunter nicht',
+      () {
+        // r_erw = 0,2 · 48 / 40,5 ≈ 0,237; ab 3 min Toleranz 0,15 → r < 0,087.
+        final run = buildRun(
+          SelScenario(seconds: 600, speed: (s) => 0.8, bpm: (s) => bpmAt(0.05)),
+        );
+        expect(spansOf(run, belt: beltAt(0.8)), isNotEmpty);
+        expect(spansOf(run, belt: beltAt(0.79)), isEmpty);
+      },
+    );
+
+    test('Ersatzregel ab genau 2,0 m/s: schlägt an, knapp darunter nicht', () {
+      final run = buildRun(
+        SelScenario(seconds: 600, speed: (s) => 2.0, bpm: (s) => bpmAt(0.1)),
+      );
+      expect(spansOf(run, vo2max: null, belt: beltAt(2.0)), isNotEmpty);
+      expect(spansOf(run, vo2max: null, belt: beltAt(1.99)), isEmpty);
+    });
   });
 
   group('Fitnesssicht des Pulses (PAR-248)', () {
