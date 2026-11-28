@@ -12,6 +12,7 @@ CHECK = os.path.join(REPO, "tool", "check_architecture.py")
 C = "app/packages/core/lib/src/"
 A = "app/lib/features/"
 U = "app/lib/ui/"
+L = "app/packages/core/lib/"
 
 # Grundbaum ohne Zyklus: core a → b → c, App x → y; dazu Fremdimporte, die nicht zählen.
 BASE = {
@@ -27,6 +28,18 @@ BASE = {
     A + "y/y.dart": "import '../../app.dart';\nclass Y {}\n",
     U + "ui.dart": "export 'format/f.dart';\nimport '../l10n/app_localizations.dart';\n// import '../features/x/x_screen.dart';\n",
     U + "format/f.dart": "import 'package:core/core.dart';\nimport 'package:running_app/ui/ui.dart';\nString f() => '';\n",
+    # Fakes: Barrel und Fakes selbst, Nutzer nur im Debug-Einstieg und in Testordnern.
+    L + "core.dart": "export 'ports/p.dart';\n",
+    L + "fakes.dart": "export 'fakes/fake_p.dart';\n",
+    L + "fakes/fake_p.dart": "import '../ports/p.dart';\nimport 'fake_q.dart';\nimport 'package:core/fakes/fake_q.dart';\n",
+    L + "fakes/fake_q.dart": "import 'package:core/core.dart';\nclass FakeQ {}\n",
+    "app/packages/adapters/lib/adapters.dart": "import 'package:core/core.dart';\n",
+    "app/lib/main_debug.dart": "import 'package:core/fakes.dart';\nimport 'debug/d.dart';\n",
+    "app/lib/debug/d.dart": "import 'package:core/fakes.dart';\nimport 'package:core/fakes/fake_p.dart';\n",
+    "app/lib/debug/sub/e.dart": "import '../../../packages/core/lib/fakes.dart';\n",
+    "app/test/x_test.dart": "import 'package:core/fakes.dart';\n",
+    "app/integration_test/e2e_test.dart": "import 'package:core/fakes.dart';\n",
+    "app/packages/core/test/fakes_test.dart": "import 'package:core/fakes.dart';\nimport '../lib/fakes/fake_p.dart';\n",
 }
 
 CYCLE = {C + "c/c.dart": "import '../a/a.dart';\nclass Cc {}\n"}
@@ -134,6 +147,35 @@ CASES = [
      {U + "a.dart": "import '../l10n/app_localizations.dart';\n",
       "app/lib/l10n/app_localizations.dart": ("link", "gone.dart")}, 0, 0,
      r"app/lib/ui/a\.dart:1: lib/ui: Ziel l10n/app_localizations\.dart fehlt oder ist nicht lesbar"),
+    ("Feature importiert Fakes-Barrel", {A + "x/x_screen.dart": "import 'package:core/core.dart';\nimport 'package:core/fakes.dart';\n"},
+     0, 0, r"app/lib/features/x/x_screen\.dart:2: Fakes \(package:core/fakes\.dart\) außerhalb von Debug und Tests"),
+    ("Feature importiert einzelnen Fake", {A + "y/y.dart": "import 'package:core/fakes/fake_p.dart';\n"}, 0, 0,
+     r"app/lib/features/y/y\.dart:1: Fakes \(package:core/fakes/fake_p\.dart\) außerhalb"),
+    ("Feature exportiert Fakes", {A + "y/y.dart": "export 'package:core/fakes.dart';\n"}, 0, 0,
+     r"app/lib/features/y/y\.dart:1: Fakes \(package:core/fakes\.dart\) außerhalb"),
+    ("Feature importiert Fakes relativ", {A + "y/y.dart": "import '../../../packages/core/lib/fakes/fake_q.dart';\n"}, 0, 0,
+     r"app/lib/features/y/y\.dart:1: Fakes \(\.\./\.\./\.\./packages/core/lib/fakes/fake_q\.dart\) außerhalb"),
+    ("Feature importiert Fakes bedingt", {A + "y/y.dart": "import 'y_io.dart' if (dart.library.io) 'package:core/fakes.dart';\n"},
+     0, 0, r"app/lib/features/y/y\.dart:1: Fakes \(package:core/fakes\.dart\) außerhalb"),
+    ("lib/ui importiert Fakes", {U + "format/f.dart": "import 'package:core/fakes.dart';\n"}, 0, 0,
+     r"app/lib/ui/format/f\.dart:1: Fakes \(package:core/fakes\.dart\) außerhalb"),
+    ("Wurzeldatei importiert Fakes", {"app/lib/main.dart": "import 'package:core/fakes.dart';\n"}, 0, 0,
+     r"app/lib/main\.dart:1: Fakes \(package:core/fakes\.dart\) außerhalb"),
+    ("Wurzeldatei mit Namen wie debug/ importiert Fakes", {"app/lib/debug_x.dart": "import 'package:core/fakes.dart';\n"},
+     0, 0, r"app/lib/debug_x\.dart:1: Fakes \(package:core/fakes\.dart\) außerhalb"),
+    ("core.dart exportiert Fakes", {L + "core.dart": "export 'ports/p.dart';\nexport 'fakes/fake_p.dart';\n"}, 0, 0,
+     r"app/packages/core/lib/core\.dart:2: Fakes \(fakes/fake_p\.dart\) außerhalb"),
+    ("core-Port importiert Fake", {L + "ports/p.dart": "import '../fakes/fake_q.dart';\nclass P {}\n"}, 0, 0,
+     r"app/packages/core/lib/ports/p\.dart:1: Fakes \(\.\./fakes/fake_q\.dart\) außerhalb"),
+    ("core-Modul importiert Fakes-Barrel", {C + "c/c.dart": "import '../../fakes.dart';\n"}, 0, 0,
+     r"app/packages/core/lib/src/c/c\.dart:1: Fakes \(\.\./\.\./fakes\.dart\) außerhalb"),
+    ("adapters importiert Fakes", {"app/packages/adapters/lib/adapters.dart": "import 'package:core/fakes.dart';\n"}, 0, 0,
+     r"app/packages/adapters/lib/adapters\.dart:1: Fakes \(package:core/fakes\.dart\) außerhalb"),
+    ("unlesbare Datei in lib/ eines Pakets", {"app/packages/adapters/lib/bad.dart": b"\xff\xfe import"}, 0, 0,
+     r"app/packages/adapters/lib/bad\.dart: nicht lesbar \(fail-closed\)"),
+    ("Paket ohne lib/-Nutzer der Fakes", {"app/packages/adapters/lib/adapters.dart": None}, 0, 0, None),
+    ("keine Pakete mit lib/", {k: None for k in BASE if k.startswith("app/packages/")}, 0, 0,
+     r"app/packages/: keine Pakete mit lib/ gefunden \(fail-closed\)"),
     ("lib/ui fehlt", {U + "ui.dart": None, U + "format/f.dart": None}, 0, 0, r"app/lib/ui/: Suchpfad fehlt"),
     ("Suchpfad fehlt", {A + "x/x_screen.dart": None, A + "y/y.dart": None}, 0, 0, r"app/lib/features/: Suchpfad fehlt"),
 ]
