@@ -20,6 +20,15 @@ import '../fitness/vo2max_long_term.dart';
 /// Verfahrenswechsel ist damit nur eine Änderung hier. Eine Wahl durch den
 /// Nutzer gibt es noch nicht (FR-0197, Phase 2).
 ///
+/// Last- und Zonenwerte eines Laufs (Zonenzeiten, TRIMP) nehmen
+/// [loadModelFamily] (nur für das Edwards-Profil; Banister baut die
+/// Wertberechnung aus den Koeffizienten des Nutzers, FR-0197),
+/// [heartRateReserveFamily] (Anwendbarkeit von Banister, Grund eines nicht
+/// verfügbaren TRIMP) und [reserveZonesFamily] von hier. Ist die aktive
+/// Variante von [loadModelFamily] ein `BanisterTrimp`, wirft die
+/// Wertberechnung beim Bau einen [StateError]: das Edwards-Profil rechnete
+/// sonst still mit Banister.
+///
 /// Das Modul `algorithms` liegt über `fitness`, `plan` und `prediction`:
 /// kein anderes Modul unter `src/` importiert es
 /// (`tool/check_architecture.py`, `CORE_TOP_MODULES`).

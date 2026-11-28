@@ -11,6 +11,8 @@ LoadProfileResolution res(
   basis: HeartRateBasis(maxBpm: max, restingBpm: rest),
   coefficients: c,
   fitness: const FitnessParameters.v5(),
+  edwards: const EdwardsTrimp(),
+  reserve: const HeartRateReserve(),
 );
 
 void main() {

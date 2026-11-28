@@ -68,6 +68,144 @@ AlgorithmRegistry _withOther() => AlgorithmRegistry.standard()
   ..register(vo2maxEstimatorFamily, const _OtherEstimator())
   ..setActive(vo2maxEstimatorFamily, 'test-vo2max', 7);
 
+/// Rechnet wie [inner], trägt aber [method] und [version] im Ergebnis.
+FitnessResult<T> _relabel<T>(FitnessResult<T> r, String method, int version) =>
+    switch (r) {
+      FitnessAvailable<T>(:final value) => FitnessAvailable(
+        value: value,
+        method: method,
+        methodVersion: version,
+        parameterVersion: r.parameterVersion,
+        maxIsEstimated: r.maxIsEstimated,
+      ),
+      FitnessUnavailable<T>(:final reason) => FitnessUnavailable(
+        reason: reason,
+        method: method,
+        methodVersion: version,
+        parameterVersion: r.parameterVersion,
+        maxIsEstimated: r.maxIsEstimated,
+      ),
+    };
+
+/// Test-Lastmodell: rechnet wie Edwards, andere Methode und Version.
+class _OtherLoadModel extends LoadModel {
+  const _OtherLoadModel();
+
+  static const _inner = EdwardsTrimp();
+
+  @override
+  String get method => 'test-trimp';
+  @override
+  int get methodVersion => 9;
+  @override
+  AlgorithmCategory get category => AlgorithmCategory.heuristic;
+
+  @override
+  FitnessResult<TrimpResult> compute({
+    required HeartRateBasis basis,
+    required HeartRateResult heartRate,
+    required MovementResult movement,
+    required FitnessParameters p,
+  }) => _relabel(
+    _inner.compute(
+      basis: basis,
+      heartRate: heartRate,
+      movement: movement,
+      p: p,
+    ),
+    method,
+    methodVersion,
+  );
+}
+
+/// Test-Zonenmodell: rechnet wie die Reservezonen, andere Methode und Version.
+class _OtherZones extends ReserveZoneModel {
+  const _OtherZones();
+
+  static const _inner = ReserveZones(reserve: HeartRateReserve());
+
+  @override
+  String get method => 'test-zones';
+  @override
+  int get methodVersion => 4;
+  @override
+  AlgorithmCategory get category => AlgorithmCategory.heuristic;
+
+  @override
+  FitnessResult<ReserveZonePlacement> zoneFor(
+    HeartRateBasis basis,
+    int bpm,
+    FitnessParameters p,
+  ) => _relabel(_inner.zoneFor(basis, bpm, p), method, methodVersion);
+
+  @override
+  FitnessResult<ReserveZoneTimes> timeInZones({
+    required HeartRateBasis basis,
+    required HeartRateResult heartRate,
+    required MovementResult movement,
+    required FitnessParameters p,
+  }) => _relabel(
+    _inner.timeInZones(
+      basis: basis,
+      heartRate: heartRate,
+      movement: movement,
+      p: p,
+    ),
+    method,
+    methodVersion,
+  );
+}
+
+/// Test-Reserve: `check` liefert immer einen Grund, auch bei vollständiger
+/// Basis.
+class _UnusableReserve extends HeartRateReserveModel {
+  const _UnusableReserve();
+
+  static const reason = UnavailableReason.missingMaxHeartRate;
+
+  @override
+  String get method => 'test-reserve';
+  @override
+  int get methodVersion => 3;
+  @override
+  AlgorithmCategory get category => AlgorithmCategory.heuristic;
+
+  @override
+  UnavailableReason? check(HeartRateBasis basis, FitnessParameters p) => reason;
+
+  @override
+  FitnessResult<double> relativeLoad(
+    HeartRateBasis basis,
+    int bpm,
+    FitnessParameters p,
+  ) => FitnessUnavailable(
+    reason: reason,
+    method: method,
+    methodVersion: methodVersion,
+    parameterVersion: p.parameterVersion,
+  );
+}
+
+AlgorithmRegistry _withLoadModel() => AlgorithmRegistry.standard()
+  ..register(loadModelFamily, const _OtherLoadModel())
+  ..setActive(loadModelFamily, 'test-trimp', 9);
+
+AlgorithmRegistry _withZones() => AlgorithmRegistry.standard()
+  ..register(reserveZonesFamily, const _OtherZones())
+  ..setActive(reserveZonesFamily, 'test-zones', 4);
+
+AlgorithmRegistry _withReserve() => AlgorithmRegistry.standard()
+  ..register(heartRateReserveFamily, const _UnusableReserve())
+  ..setActive(heartRateReserveFamily, 'test-reserve', 3);
+
+Future<Map<String, ComputedValue>> _loadValues(RecalcWorld w, int id) async =>
+    (await w.session.values.readRunValues(runLoadValueKeys))[id]!;
+
+Iterable<String> get _zoneKeys => [
+  for (var z = 1; z <= zoneValueCount; z++) zoneTimeValueKey(z),
+  zoneBelowValueKey,
+];
+
 Future<ComputedValue> _runValue(RecalcWorld w, int id) async => (await w
     .session
     .values
@@ -135,5 +273,146 @@ void main() {
     expect(c.longTerm, same(reg.active(vo2maxLongTermFamily)));
     expect(c.efficiency, same(reg.active(aerobicEfficiencyFamily)));
     expect(c.highHeartRateTime, same(reg.active(highHeartRateTimeFamily)));
+    expect(c.loadModel, same(reg.active(loadModelFamily)));
+    expect(c.reserve, same(reg.active(heartRateReserveFamily)));
+    expect(c.zones, same(reg.active(reserveZonesFamily)));
+  });
+
+  group('Lastmodell aus der Registry (Edwards-Profil)', () {
+    test(
+      'Lauf: trimp_run trägt Methode und Version des aktiven Modells',
+      () async {
+        final id = await w.seedRun(DateTime.utc(2030, 2, 20, 8));
+        await w.calc(algorithms: _withLoadModel()).calculateAfterRun(id);
+        final t = (await _loadValues(w, id))[trimpRunValueKey]!;
+        expect((t.method, t.methodVersion), ('test-trimp', 9));
+        expect(t.value, isNotNull);
+      },
+    );
+
+    test(
+      'checkVersions: Angebot für einen TRIMP aus der Standardbestückung',
+      () async {
+        final id = await w.seedRun(DateTime.utc(2030, 2, 20, 8));
+        await w.calc().calculateAfterRun(id);
+        expect(await w.recalc().checkVersions(), isNull);
+        final offer = await w
+            .recalc(algorithms: _withLoadModel())
+            .checkVersions();
+        expect(offer, isNotNull);
+        expect(offer!.causes, {RecalculationCause.algorithmVersion});
+      },
+    );
+
+    test(
+      'checkVersions: kein Angebot für einen TRIMP aus dem Test-Modell',
+      () async {
+        final id = await w.seedRun(DateTime.utc(2030, 2, 20, 8));
+        final reg = _withLoadModel();
+        await w.calc(algorithms: reg).calculateAfterRun(id);
+        expect(await w.recalc(algorithms: reg).checkVersions(), isNull);
+      },
+    );
+
+    test('Bestätigen: der TRIMP trägt das Test-Modell', () async {
+      final id = await w.seedRun(DateTime.utc(2030, 2, 20, 8));
+      await w.calc().calculateAfterRun(id);
+      final before = (await _loadValues(w, id))[trimpRunValueKey]!;
+      expect(before.method, EdwardsTrimp.methodId);
+      final s = w.recalc(algorithms: _withLoadModel());
+      await s.confirm((await s.checkVersions())!);
+      final t = (await _loadValues(w, id))[trimpRunValueKey]!;
+      expect((t.method, t.methodVersion), ('test-trimp', 9));
+      expect(t.value, closeTo(before.value!, 1e-9));
+      expect(await s.checkVersions(), isNull);
+    });
+
+    test('aktives BanisterTrimp in loadModelFamily: StateError', () {
+      final reg = AlgorithmRegistry.standard()
+        ..setActive(
+          loadModelFamily,
+          BanisterTrimp.methodIdMale,
+          const BanisterTrimp(LoadCoefficients.male).methodVersion,
+        );
+      expect(() => w.calc(algorithms: reg), throwsStateError);
+    });
+  });
+
+  group('Zonenmodell aus der Registry', () {
+    test(
+      'Zonenzeiten eines neuen Laufs tragen das aktive Zonenmodell',
+      () async {
+        final id = await w.seedRun(DateTime.utc(2030, 2, 20, 8));
+        await w.calc(algorithms: _withZones()).calculateAfterRun(id);
+        final v = await _loadValues(w, id);
+        for (final k in _zoneKeys) {
+          expect(
+            (v[k]!.method, v[k]!.methodVersion),
+            ('test-zones', 4),
+            reason: k,
+          );
+          expect(v[k]!.value, isNotNull, reason: k);
+        }
+      },
+    );
+
+    test(
+      'Lauf ohne Bewegungszeit: nicht verfügbar mit dem Test-Zonenmodell',
+      () async {
+        final id = await w.seedRun(DateTime.utc(2030, 2, 20, 8), minutes: 0);
+        await w.calc(algorithms: _withZones()).calculateAfterRun(id);
+        final v = await _loadValues(w, id);
+        for (final k in _zoneKeys) {
+          expect(v[k]!.value, isNull, reason: k);
+          expect(v[k]!.unavailableReason, UnavailableReason.noMovingTime);
+          expect(
+            (v[k]!.method, v[k]!.methodVersion),
+            ('test-zones', 4),
+            reason: k,
+          );
+        }
+      },
+    );
+
+    test('checkVersions: kein Angebot für Zonenzeiten (L11)', () async {
+      final id = await w.seedRun(DateTime.utc(2030, 2, 20, 8));
+      await w.calc().calculateAfterRun(id);
+      expect(await w.recalc(algorithms: _withZones()).checkVersions(), isNull);
+    });
+  });
+
+  group('Reserve aus der Registry', () {
+    Future<void> banister() async {
+      await LoadSettings.writeCoefficients(
+        w.session.settings,
+        LoadCoefficients.male,
+        at: w.clock.now(),
+      );
+      await LoadSettings.writeActiveProfile(
+        w.session.settings,
+        LoadProfile.banister,
+        at: w.clock.now(),
+      );
+    }
+
+    test('unbrauchbare Reserve: Banister nicht anwendbar', () async {
+      await banister();
+      final std = w.calc();
+      final basis = await std.profileBasis();
+      expect((await std.loadResolution(basis)).applicable, isTrue);
+      final r = await w.calc(algorithms: _withReserve()).loadResolution(basis);
+      expect(r.applicable, isFalse);
+      expect(r.issues, [LoadProfileIssue.heartRateReserveUnusable]);
+    });
+
+    test('TRIMP nicht verfügbar mit dem Grund der Reserve', () async {
+      await banister();
+      final id = await w.seedRun(DateTime.utc(2030, 2, 20, 8));
+      await w.calc(algorithms: _withReserve()).calculateAfterRun(id);
+      final t = (await _loadValues(w, id))[trimpRunValueKey]!;
+      expect(t.value, isNull);
+      expect(t.unavailableReason, _UnusableReserve.reason);
+      expect(t.method, BanisterTrimp.methodIdUnresolved);
+    });
   });
 }
