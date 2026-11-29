@@ -1,15 +1,14 @@
 import 'dart:async';
 
+import 'package:adapters/adapters.dart';
 import 'package:core/core.dart';
 import 'package:flutter/material.dart';
 
 import 'camera_finder_gate.dart';
-import 'device_info.dart';
 import 'morning_belt.dart';
 import 'morning_measure_controller.dart';
 import 'morning_measure_screen.dart';
 import 'resting_measure_controller.dart';
-import 'resting_measure_launcher.dart';
 
 /// Hält Controller und Ton-Schalter der Morgenmessung und schließt die Seite
 /// am Ende. Kamera und Speicher kommen vom Aufrufer.

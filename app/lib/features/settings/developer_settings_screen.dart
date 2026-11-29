@@ -1,3 +1,4 @@
+import 'package:adapters/adapters.dart';
 import 'package:core/core.dart';
 import 'package:flutter/material.dart';
 
@@ -5,7 +6,6 @@ import '../../error_counter.dart';
 import '../../l10n/app_localizations.dart';
 import '../../ui/ui.dart';
 import '../reminders/reminder_controller.dart';
-import 'app_version.dart';
 import 'belt_compare_screen.dart';
 import 'error_counts_section.dart';
 import 'morning_pairs_section.dart';

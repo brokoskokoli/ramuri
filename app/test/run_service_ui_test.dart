@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:running_app/features/run/method_channel_recording_service.dart';
+import 'package:adapters/adapters.dart';
 
 import 'app_harness.dart';
 import 'helpers/fake_recording_service_port.dart';

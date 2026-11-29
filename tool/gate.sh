@@ -154,6 +154,9 @@ step tools "privat" sh tool/check_private.sh
 # Zyklen-Ratsche: keine neuen Zyklen zwischen core-Modulen bzw. App-Features (Grundlinie im Skript, docs/architecture/code-map.md).
 [ -f app/pubspec.yaml ] && step tools "Architektur (keine neuen Zyklen)" python3 tool/check_architecture.py
 [ -f app/pubspec.yaml ] && step tools "Architekturprüfung Selbsttest" python3 tool/check_architecture_test.py
+# Plattformkanäle: Kanal- und Methodennamen in Dart und Kotlin wie die Tabelle docs/contracts/channels.md.
+[ -f app/pubspec.yaml ] && step tools "Kanalvertrag" python3 tool/check_channels.py
+[ -f app/pubspec.yaml ] && step tools "Kanalvertrag Selbsttest" python3 tool/check_channels_test.py
 # Feste Wartezeiten (Future.delayed) in app/test/ nur weniger, nie mehr (Ratsche, Grundlinie im Skript).
 [ -f app/pubspec.yaml ] && step tools "Wartezeiten in App-Tests" python3 tool/check_test_waits.py
 [ -f app/pubspec.yaml ] && step tools "Wartezeiten-Prüfung Selbsttest" python3 tool/check_test_waits_test.py

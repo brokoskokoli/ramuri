@@ -1,3 +1,4 @@
+import 'package:adapters/adapters.dart';
 import 'package:core/core.dart';
 import 'package:flutter/material.dart';
 
@@ -10,7 +11,6 @@ import '../measure/resting_measure_launcher.dart';
 import '../sensors/sensor_manager.dart';
 import '../sensors/sensors_screen.dart';
 import '../settings/about_screen.dart';
-import '../settings/app_version.dart';
 import '../settings/developer_settings_screen.dart';
 import '../settings/permissions_screen.dart';
 import '../settings/settings_screen.dart';

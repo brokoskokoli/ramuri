@@ -1,13 +1,12 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:adapters/adapters.dart' show MethodChannelPpgCamera;
+import 'package:adapters/adapters.dart';
 import 'package:core/core.dart';
 import 'package:core/fakes.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:running_app/features/measure/device_info.dart';
 import 'package:running_app/features/measure/morning_belt.dart';
 import 'package:running_app/features/measure/morning_launcher.dart';
 import 'package:running_app/features/measure/morning_measure_controller.dart';

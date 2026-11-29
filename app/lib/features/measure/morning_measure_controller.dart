@@ -1,9 +1,9 @@
 import 'dart:async';
 
+import 'package:adapters/adapters.dart';
 import 'package:core/core.dart';
 import 'package:flutter/foundation.dart';
 
-import 'device_info.dart';
 import 'morning_belt.dart';
 import 'resting_measure_controller.dart';
 

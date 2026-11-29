@@ -197,12 +197,6 @@ class RestingMeasureResult {
   List<PpgQualityReason> get reasons => measurement.reasons;
 }
 
-/// Rückmeldung am Ende der Ruhephase (Ton oder Vibration), von der Oberfläche
-/// bereitgestellt.
-abstract interface class RestingMeasureSignal {
-  Future<void> restEnded();
-}
-
 /// Auswertung der gesammelten Bilder; Vorgabe ist [evaluatePpg] auf einem
 /// eigenen Isolate (Eingabe und Ergebnis nur Zahlen und Aufzählungen), damit
 /// die Oberfläche nicht stillsteht.
