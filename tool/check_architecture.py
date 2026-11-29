@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Gate-Schritt "Architektur": Zyklen-Ratsche für core-Module und App-Features, lib/ui ohne Feature-Importe, Fakes
-nur in Debug und Tests. Aufruf: check_architecture.py [Repo-Wurzel].
+nur in Debug und Tests, Plattformkanäle nur in adapters. Aufruf: check_architecture.py [Repo-Wurzel].
 
 Modulbegriff (Regel in docs/architecture/code-map.md):
 - core: Ordner unter app/packages/core/lib/src/<modul>/. ports, fakes, testing und Barrels (core.dart, fakes.dart …)
@@ -32,6 +32,13 @@ app/lib/main_debug.dart, Dateien unter app/lib/debug/ (FAKES_ALLOWED) sowie die 
 oder einbinden; Testordner und integration_test/ liegen außerhalb von lib/ und werden nicht geprüft. Jede andere Datei
 unter app/lib/ oder app/packages/<paket>/lib/ mit einer solchen Direktive (relativ, über package:core/… oder in einem
 bedingten Import) ist rot, auch core.dart selbst. Gibt es unter app/packages/ kein Paket mit lib/, ist das rot.
+
+Plattformkanäle (CHANNEL_ALLOWED): Die Bezeichner MethodChannel, OptionalMethodChannel, EventChannel,
+BasicMessageChannel, BinaryMessenger und defaultBinaryMessenger (CHANNEL_TYPES) stehen im Code (ohne Kommentare und
+Zeichenketten) nur unter app/packages/adapters/lib/ und in app/lib/app_dependencies.dart. Jede andere Datei unter
+app/lib/ oder app/packages/<paket>/lib/ mit einem solchen Bezeichner ist rot, auch qualifiziert (services.MethodChannel)
+oder in show/hide. Ausnahmen stehen ausdrücklich in CHANNEL_ALLOWED; der Messweg unter Validierungssperre
+(method_channel_ppg_camera.dart) liegt schon unter adapters und braucht keine.
 
 Fail-closed: fehlende Suchpfade, unlesbare Dateien, symbolische Links, Direktiven ohne lesbare URI, unbekannte
 URI-Schemata und der Barrel-Import package:core/core.dart innerhalb von core/lib/src sind rot."""
@@ -361,6 +368,11 @@ APP_PACKAGES = "app/packages/"
 CORE_LIB = "app/packages/core/lib/"
 CORE_FAKES = (CORE_LIB + "fakes.dart", CORE_LIB + "fakes/")  # Barrel und Ordner der Fakes
 FAKES_ALLOWED = ("app/lib/main_debug.dart", "app/lib/debug/")  # Debug-Einstieg; Fakes selbst: CORE_FAKES
+# Plattformkanäle nur hier (Regel in docs/architecture/code-map.md, Vertrag docs/contracts/channels.md).
+CHANNEL_ALLOWED = ("app/packages/adapters/lib/", "app/lib/app_dependencies.dart")
+CHANNEL_TYPES = ("MethodChannel", "OptionalMethodChannel", "EventChannel", "BasicMessageChannel", "BinaryMessenger",
+                 "defaultBinaryMessenger")
+CHANNEL_WORD = re.compile(r"(?<![\w$])(" + "|".join(CHANNEL_TYPES) + r")(?![\w$])")
 APP_L10N = "app/lib/l10n/"  # generierte Lokalisierung: fehlt sie (nicht eingecheckt), wird sie übersprungen
 
 def lib_targets(root, rel, cache):
@@ -469,6 +481,34 @@ def check_fakes(root):
                                    f"app/lib/debug/ und Testordner (Regeln: docs/architecture/code-map.md)")
     return n
 
+def check_channels(root):
+    """Plattformkanäle nur unter CHANNEL_ALLOWED; geprüft werden app/lib/ und app/packages/<paket>/lib/ (Regel in
+    docs/architecture/code-map.md)."""
+    dirs = [APP_LIB]
+    base = os.path.join(root, APP_PACKAGES)
+    if os.path.isdir(base) and not os.path.islink(base.rstrip("/")):
+        for name in sorted(os.listdir(base)):
+            if os.path.isdir(os.path.join(base, name, "lib")):
+                dirs.append(f"{APP_PACKAGES}{name}/lib/")
+    n = 0
+    for d in dirs:
+        for rel in collect(root, d):
+            if any(rel == a or (a.endswith("/") and rel.startswith(a)) for a in CHANNEL_ALLOWED):
+                continue
+            n += 1
+            try:
+                text = open(os.path.join(root, rel), encoding="utf-8").read()
+            except (OSError, UnicodeDecodeError):
+                err(rel, 0, "nicht lesbar (fail-closed)")
+                continue
+            code, _ = lex(text, rel)
+            for m in CHANNEL_WORD.finditer(code):
+                err(rel, code.count("\n", 0, m.start()) + 1,
+                    f"Plattformkanal ({m.group(1)}) außerhalb von app/packages/adapters/lib/ und "
+                    f"app/lib/app_dependencies.dart; Kanal als Adapter nach app/packages/adapters/lib/src/<bereich>/ "
+                    f"(Regeln: docs/architecture/code-map.md, Vertrag: docs/contracts/channels.md)")
+    return n
+
 def main():
     root = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else ".")
     core, nc = build_graph(root, CORE_SRC, ("core", "app/packages/core/lib/"), barrel="package:core/core.dart")
@@ -479,12 +519,13 @@ def main():
     check("app", app, sccs(app), APP_CYCLE_FEATURES, "APP_CYCLE_FEATURES")
     nu = check_ui(root)
     nf = check_fakes(root)
+    nk = check_channels(root)
     if errors:
         print("Architekturprüfung rot:")
         print("\n".join(list(dict.fromkeys(errors))[:60]))
         sys.exit(1)
-    print(f"{nc + na + nu + nf} Dateien geprüft, keine neuen Zyklen, lib/ui ohne Feature-Importe, Fakes nur in Debug "
-          f"und Tests")
+    print(f"{nc + na + nu + nf + nk} Dateien geprüft, keine neuen Zyklen, lib/ui ohne Feature-Importe, Fakes nur in "
+          f"Debug und Tests, Plattformkanäle nur in adapters und app_dependencies")
 
 if __name__ == "__main__":
     main()

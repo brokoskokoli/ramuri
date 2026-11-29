@@ -194,6 +194,36 @@ CASES = [
     ("Paket ohne lib/-Nutzer der Fakes", {"app/packages/adapters/lib/adapters.dart": None}, 0, 0, None),
     ("keine Pakete mit lib/", {k: None for k in BASE if k.startswith("app/packages/")}, 0, 0,
      r"app/packages/: keine Pakete mit lib/ gefunden \(fail-closed\)"),
+    # Plattformkanäle nur in adapters und app_dependencies.dart.
+    ("Kanal in adapters und app_dependencies erlaubt",
+     {"app/packages/adapters/lib/src/v/method_channel_v.dart": "import 'package:flutter/services.dart';\n"
+                                                              "const c = MethodChannel('ramuri/v');\n"
+                                                              "const e = EventChannel('ramuri/w');\n",
+      "app/lib/app_dependencies.dart": "import 'package:flutter/services.dart';\nfinal c = MethodChannel('ramuri/x');\n"},
+     0, 0, None),
+    ("Kanal nur in Kommentar, Zeichenkette oder längerem Bezeichner",
+     {A + "x/v.dart": "// MethodChannel('a')\n/// [EventChannel]\nfinal s = 'BasicMessageChannel';\n"
+                      "final v = MethodChannelVoice();\nfinal w = MyEventChannel2;\n"}, 0, 0, None),
+    ("Feature nutzt MethodChannel", {A + "x/ch.dart": "import 'package:flutter/services.dart';\n"
+                                                      "const c = MethodChannel('ramuri/x');\n"}, 0, 0,
+     r"app/lib/features/x/ch\.dart:2: Plattformkanal \(MethodChannel\) außerhalb von app/packages/adapters/lib/"),
+    ("Feature nutzt EventChannel qualifiziert", {A + "x/ch.dart": "import 'package:flutter/services.dart' as s;\n"
+                                                                  "final c = s.EventChannel('ramuri/x');\n"}, 0, 0,
+     r"app/lib/features/x/ch\.dart:2: Plattformkanal \(EventChannel\) außerhalb"),
+    ("Feature importiert Kanaltyp mit show", {A + "y/y.dart": "import 'package:flutter/services.dart' show BasicMessageChannel;\n"},
+     0, 0, r"app/lib/features/y/y\.dart:1: Plattformkanal \(BasicMessageChannel\) außerhalb"),
+    ("lib/ui nutzt OptionalMethodChannel", {U + "format/f.dart": "const c = OptionalMethodChannel('ramuri/x');\n"}, 0, 0,
+     r"app/lib/ui/format/f\.dart:1: Plattformkanal \(OptionalMethodChannel\) außerhalb"),
+    ("Wurzeldatei neben app_dependencies nutzt Kanal", {"app/lib/app_dependencies_x.dart": "const c = MethodChannel('a');\n"},
+     0, 0, r"app/lib/app_dependencies_x\.dart:1: Plattformkanal \(MethodChannel\) außerhalb"),
+    ("Debug-Ordner nutzt defaultBinaryMessenger", {"app/lib/debug/d.dart": "final m = x.defaultBinaryMessenger;\n"}, 0, 0,
+     r"app/lib/debug/d\.dart:1: Plattformkanal \(defaultBinaryMessenger\) außerhalb"),
+    ("core nutzt BinaryMessenger", {L + "ports/p.dart": "class P { BinaryMessenger? m; }\n"}, 0, 0,
+     r"app/packages/core/lib/ports/p\.dart:1: Plattformkanal \(BinaryMessenger\) außerhalb"),
+    ("anderes Paket nutzt Kanal", {"app/packages/other/lib/o.dart": "const c = MethodChannel('a');\n"}, 0, 0,
+     r"app/packages/other/lib/o\.dart:1: Plattformkanal \(MethodChannel\) außerhalb"),
+    ("Kanal in Zeichenketten-Ausdruck", {A + "x/ch.dart": "final s = '${MethodChannel('a')}';\n"}, 0, 0,
+     r"app/lib/features/x/ch\.dart:1: Plattformkanal \(MethodChannel\) außerhalb"),
     ("lib/ui fehlt", {U + "ui.dart": None, U + "format/f.dart": None}, 0, 0, r"app/lib/ui/: Suchpfad fehlt"),
     ("Suchpfad fehlt", {A + "x/x_screen.dart": None, A + "y/y.dart": None}, 0, 0, r"app/lib/features/: Suchpfad fehlt"),
 ]
