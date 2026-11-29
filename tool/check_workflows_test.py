@@ -145,6 +145,10 @@ CASES = [
     ("BASH_ENV über $GITHUB_ENV in einem Schritt vor dem e2e-Schritt",
      {REL: [sub(E2E_STEP, "      - name: Vorab\n        run: echo \"BASH_ENV=/tmp/x\" >> \"$GITHUB_ENV\"\n" + E2E_STEP)]},
      bash_env(REL, 38, "R2")),
+    ("BASH_ENV im env des Jobs release und des e2e-Schritts: je Zeile eine Meldung",
+     {REL: [sub(REL_TAG, REL_TAG + "      BASH_ENV: /tmp/x\n"),
+            sub(E2E_STEP, E2E_STEP.replace(GH_TOKEN_LINE, GH_TOKEN_LINE + "          BASH_ENV: /tmp/y\n"))]},
+     (bash_env(REL, 24, "R2"), bash_env(REL, 41, "R2"))),
     # R3
     ("e2e-Schritt hinter Gate verschoben", {REL: [move(E2E_STEP, GATE, after=True)]},
      f"R3 Schritt „e2e grün auf dem Tag-Commit“ liegt nach dem Schritt „Gate“"),
@@ -332,7 +336,9 @@ def main():
                 failed += 1
                 continue
             rc, out = run(d)
-        ok = rc == 0 and "Workflow-Anschlüsse ok" in out if expect is None else (rc == 1 and expect in out)
+        expects = (expect,) if isinstance(expect, str) else expect
+        ok = (rc == 0 and "Workflow-Anschlüsse ok" in out if expect is None
+              else (rc == 1 and all(e in out for e in expects)))
         print(("OK    " if ok else "FALSCH") + f" {name}" + ("" if ok else f" (rc={rc}): {out.strip()}"))
         failed += not ok
     rc, out = run(REPO)
