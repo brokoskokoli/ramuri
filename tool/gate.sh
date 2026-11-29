@@ -173,6 +173,10 @@ step tools "ci_e2e Selbsttest (Attrappen)" sh tool/ci_e2e_test.sh
 step tools "ci_ndk Selbsttest (Attrappen)" bash tool/ci_ndk_test.sh
 step tools "ci_sysimage Selbsttest (Attrappen)" bash tool/ci_sysimage_test.sh
 step tools "check_e2e_green Selbsttest (Attrappen)" bash tool/check_e2e_green_test.sh
+# Anschlüsse der Werkzeuge in den Workflows: e2e-Bedingung im Release, ci_ndk und ci_sysimage ohne Bedingung vor
+# Gate bzw. Emulator (statisch, ohne YAML-Bibliothek; der Selbsttest verändert Kopien der echten Workflows).
+step tools "Workflow-Anschlüsse" python3 tool/check_workflows.py
+step tools "Workflow-Anschlüsse Selbsttest" python3 tool/check_workflows_test.py
 step tools "Gate-Stufen Selbsttest" sh tool/gate_stages_test.sh
 
 # --- Flutter und Dart: je Paket (app und app/packages/*) ---
