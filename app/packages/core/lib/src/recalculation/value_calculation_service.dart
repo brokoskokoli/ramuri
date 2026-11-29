@@ -4,10 +4,14 @@ import '../../ports/storage_runs.dart';
 import '../../ports/storage_values.dart';
 import '../fitness/aerobic_efficiency.dart';
 import '../fitness/algorithm_lookup.dart';
+import '../fitness/banister_trimp.dart';
+import '../fitness/edwards_trimp.dart';
 import '../fitness/fitness_parameters.dart';
 import '../fitness/heart_rate_basis.dart';
+import '../fitness/heart_rate_reserve.dart';
 import '../fitness/high_heart_rate_time.dart';
 import '../fitness/load_profile.dart';
+import '../fitness/reserve_zones.dart';
 import '../fitness/vo2max_estimator.dart';
 import '../fitness/vo2max_long_term.dart';
 import '../preprocessing/preprocessing_chain.dart';
@@ -132,6 +136,9 @@ class ValueCalculationService {
        longTerm = algorithms.active(vo2maxLongTermFamily),
        efficiency = algorithms.active(aerobicEfficiencyFamily),
        highHeartRateTime = algorithms.active(highHeartRateTimeFamily),
+       loadModel = _edwardsProfileModel(algorithms),
+       reserve = algorithms.active(heartRateReserveFamily),
+       zones = algorithms.active(reserveZonesFamily),
        preprocessingVersion =
            preprocessingVersion ?? preprocessingChainVersion();
 
@@ -161,6 +168,32 @@ class ValueCalculationService {
 
   /// Zeit bei mindestens 80 % HFmax ([highHeartRateTimeFamily]).
   final HighHeartRateTimeModel highHeartRateTime;
+
+  /// TRIMP-Modell des Edwards-Profils ([loadModelFamily], FR-0197). Banister
+  /// kommt nie von hier, sondern aus den Koeffizienten des Nutzers.
+  final LoadModel loadModel;
+
+  /// Herzfrequenzreserve ([heartRateReserveFamily], FR-0060): Anwendbarkeit
+  /// von Banister und Grund eines nicht verfügbaren TRIMP.
+  final HeartRateReserveModel reserve;
+
+  /// Reservezonen der Zonenzeiten eines Laufs ([reserveZonesFamily],
+  /// FR-0061).
+  final ReserveZoneModel zones;
+
+  /// Aktive Variante von [loadModelFamily]. Ist sie ein [BanisterTrimp],
+  /// [StateError]: das Edwards-Profil rechnete sonst still mit Banister
+  /// (FR-0197), fail-closed wie eine Familie ohne Variante.
+  static LoadModel _edwardsProfileModel(AlgorithmLookup algorithms) {
+    final model = algorithms.active(loadModelFamily);
+    if (model is BanisterTrimp) {
+      throw StateError(
+        'Aktive Variante von ${loadModelFamily.id} ist Banister '
+        '(${model.method}); das Edwards-Profil darf nicht mit Banister rechnen',
+      );
+    }
+    return model;
+  }
 
   /// Methode und Methodenversion, mit denen dieser Dienst jeden Tageswert aus
   /// [dayValueKeys] rechnet (die Parameterversion ist die der
@@ -203,6 +236,8 @@ class ValueCalculationService {
         ? coefficients.value
         : await LoadSettings.coefficients(session.settings),
     fitness: fitness,
+    edwards: loadModel,
+    reserve: reserve,
   );
 
   /// Basis des gespeicherten Profils für die Auflösung des Belastungsprofils.
@@ -323,6 +358,8 @@ class ValueCalculationService {
       computedAt: now,
       preprocessingVersion: preprocessingVersion,
       loadProfile: await loadResolution(profile),
+      zones: zones,
+      reserve: reserve,
       trimpHeartRate: analysis.fitnessHeartRate,
     );
     // Zeit bei mindestens 80 % HFmax (PAR-058) mit der Basis zum Laufende.
@@ -907,6 +944,8 @@ class ValueCalculationService {
         computedAt: now,
         preprocessingVersion: preprocessingVersion,
         loadProfile: resolution,
+        zones: zones,
+        reserve: reserve,
         trimpHeartRate: analysis.fitnessHeartRate,
       ))
         if (v.key == trimpRunValueKey) v,

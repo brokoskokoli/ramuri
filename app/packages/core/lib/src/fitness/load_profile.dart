@@ -45,30 +45,31 @@ class LoadProfileResolution {
 }
 
 /// Wählt das Modell zum [requested] Profil. Edwards ist immer anwendbar (die
-/// HFmax-Prüfung macht das Modell selbst). Banister nur mit Ruhepuls UND
-/// Koeffizientenangabe, und nur, wenn `r` nach FR-0060 berechenbar ist
-/// (PAR-018, PAR-019 über [HeartRateReserve.check]); sonst nicht anwendbar mit
-/// den fehlenden Angaben.
+/// HFmax-Prüfung macht das Modell selbst); das Modell ist [edwards], die
+/// aktive Variante von `loadModelFamily` (ADR-0004, NFR-0005). Banister nur
+/// mit Ruhepuls UND Koeffizientenangabe, und nur, wenn `r` nach FR-0060 mit
+/// [reserve] (aktive Variante von `heartRateReserveFamily`) berechenbar ist
+/// (PAR-018, PAR-019 über [HeartRateReserveModel.check]); sonst nicht
+/// anwendbar mit den fehlenden Angaben. Banister wird aus [coefficients]
+/// gebaut, nie aus der Registry.
 LoadProfileResolution resolveLoadProfile({
   required LoadProfile requested,
   required HeartRateBasis basis,
   required LoadCoefficients? coefficients,
   required FitnessParameters fitness,
+  required LoadModel edwards,
+  required HeartRateReserveModel reserve,
 }) {
   switch (requested) {
     case LoadProfile.edwards:
-      return const LoadProfileResolution._(
-        LoadProfile.edwards,
-        EdwardsTrimp(),
-        [],
-      );
+      return LoadProfileResolution._(LoadProfile.edwards, edwards, const []);
     case LoadProfile.banister:
       final issues = [
         if (basis.usableRestingBpm == null)
           LoadProfileIssue.missingRestingHeartRate,
         if (coefficients == null) LoadProfileIssue.missingCoefficients,
         if (basis.usableRestingBpm != null &&
-            const HeartRateReserve().check(basis, fitness) != null)
+            reserve.check(basis, fitness) != null)
           LoadProfileIssue.heartRateReserveUnusable,
       ];
       if (issues.isNotEmpty) {
