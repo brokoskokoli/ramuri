@@ -1,7 +1,7 @@
 import '../../ports/storage_runs.dart';
 import '../../ports/storage_values.dart';
 import '../fitness/banister_trimp.dart';
-import '../fitness/edwards_trimp.dart';
+import '../fitness/edwards_trimp.dart' show LoadModel, TrimpResult;
 import '../fitness/fitness_parameters.dart';
 import '../fitness/fitness_result.dart';
 import '../fitness/heart_rate_basis.dart';
@@ -44,13 +44,16 @@ final Set<String> runLoadValueKeys = Set.unmodifiable({
 /// nie 0. [pre] ist `null` bei einem Lauf ohne Dauer. [fitness] trägt die
 /// Zonengrenzen zum Laufende, [basis] die Herzfrequenzbasis (wird als
 /// Schnappschuss an jeden Wert geschrieben). [loadProfile] ist das aufgelöste
-/// Belastungsprofil (FR-0197); `null` = Edwards. Ist es nicht anwendbar, steht
+/// Belastungsprofil (FR-0197). Ist es nicht anwendbar, steht
 /// der TRIMP „nicht verfügbar“ mit Grund, nie mit einem anderen Modell
 /// gerechnet (kein stiller Wechsel). [preprocessingVersion] ist die
 /// Kettenversion der Vorverarbeitung an jedem Wert (ADR-0004).
 /// [trimpHeartRate]: Puls für den TRIMP (Fitnesssicht nach PAR-247 und
 /// PAR-248, [RunAnalysis.fitnessHeartRate]); ohne Angabe der aus [pre].
-/// Zonenzeiten nehmen immer den Puls aus [pre].
+/// Zonenzeiten nehmen immer den Puls aus [pre]. [zones] und [reserve] sind
+/// die aktiven Varianten von `reserveZonesFamily` und
+/// `heartRateReserveFamily` (ADR-0004, NFR-0005); [reserve] liefert den
+/// Grund, wenn Banister an der Reserve scheitert.
 List<ComputedValue> buildRunLoadValues({
   required StoredRun run,
   required RunPreprocessing? pre,
@@ -59,7 +62,9 @@ List<ComputedValue> buildRunLoadValues({
   required Set<String> sources,
   required DateTime computedAt,
   required String preprocessingVersion,
-  LoadProfileResolution? loadProfile,
+  required LoadProfileResolution loadProfile,
+  required ReserveZoneModel zones,
+  required HeartRateReserveModel reserve,
   HeartRateResult? trimpHeartRate,
 }) {
   final snapshot = snapshotOf(basis);
@@ -94,9 +99,7 @@ List<ComputedValue> buildRunLoadValues({
     );
   }
 
-  final LoadModel? model = loadProfile == null
-      ? const EdwardsTrimp()
-      : loadProfile.model;
+  final LoadModel? model = loadProfile.model;
   FitnessUnavailable<T> unavailable<T>(
     UnavailableReason reason,
     String method,
@@ -109,9 +112,13 @@ List<ComputedValue> buildRunLoadValues({
     maxIsEstimated: basis.maxIsEstimated,
   );
 
-  final FitnessResult<ReserveZoneTimes> zones = pre == null
-      ? unavailable(UnavailableReason.noMovingTime, ReserveZones.methodId, 1)
-      : const ReserveZones(reserve: HeartRateReserve()).timeInZones(
+  final FitnessResult<ReserveZoneTimes> zoneTimes = pre == null
+      ? unavailable(
+          UnavailableReason.noMovingTime,
+          zones.method,
+          zones.methodVersion,
+        )
+      : zones.timeInZones(
           basis: basis,
           heartRate: pre.heartRate,
           movement: pre.movement,
@@ -120,16 +127,14 @@ List<ComputedValue> buildRunLoadValues({
   final FitnessResult<TrimpResult> trimp;
   if (model == null) {
     trimp = unavailable(
-      switch (loadProfile!.issues) {
+      switch (loadProfile.issues) {
         final i when i.contains(LoadProfileIssue.missingRestingHeartRate) =>
           UnavailableReason.missingRestingHeartRate,
         final i when i.contains(LoadProfileIssue.missingCoefficients) =>
           UnavailableReason.missingLoadCoefficients,
         // Ruhepuls und Angabe da, aber die Reserve unbrauchbar: der Grund
         // des Reservemodells (fehlende HFmax, PAR-018, PAR-019).
-        _ =>
-          const HeartRateReserve().check(basis, fitness) ??
-              UnavailableReason.reserveTooSmall,
+        _ => reserve.check(basis, fitness) ?? UnavailableReason.reserveTooSmall,
       },
       BanisterTrimp.methodIdUnresolved,
       1,
@@ -150,21 +155,23 @@ List<ComputedValue> buildRunLoadValues({
   }
   final count = pre?.heartRate.acceptedValues.length ?? 0;
   double seconds(int micros) => micros / Duration.microsecondsPerSecond;
-  final z = zones is FitnessAvailable<ReserveZoneTimes> ? zones.value : null;
+  final z = zoneTimes is FitnessAvailable<ReserveZoneTimes>
+      ? zoneTimes.value
+      : null;
   final t = trimp is FitnessAvailable<TrimpResult> ? trimp.value : null;
   return [
     for (var i = 0; i < zoneValueCount; i++)
       make(
         key: zoneTimeValueKey(i + 1),
         unit: secondsUnit,
-        result: zones,
+        result: zoneTimes,
         value: z == null ? null : seconds(z.zoneMicros[i]),
         measurements: count,
       ),
     make(
       key: zoneBelowValueKey,
       unit: secondsUnit,
-      result: zones,
+      result: zoneTimes,
       value: z == null ? null : seconds(z.belowZone1Micros),
       measurements: count,
     ),
