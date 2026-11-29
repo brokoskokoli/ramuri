@@ -228,6 +228,38 @@ void main() {
       final t = [run(40, minutes: 5), run(2, minutes: 500)];
       expect(code(inputs(trainings: t, allRecorded: true)), isNull);
     });
+
+    // Grenzen der Fenster: 0 = heute, 0 bis 6 sind die letzten 7 Tage,
+    // 7 bis 27 die 21 Tage davor, ab 28 zählt nichts mehr.
+    (num, num) windows(int probeAgo) {
+      final h = selectHint(
+        inputs(
+          trainings: [...base(last7: 200), run(probeAgo, minutes: 30)],
+          allRecorded: true,
+        ),
+      ).hint!;
+      expect(h.code, HintCode.steepIncrease);
+      return (
+        h.evidenceOf(EvidenceKey.activeMinutes7d) as num,
+        h.evidenceOf(EvidenceKey.weeklyAverageMinutes21d) as num,
+      );
+    }
+
+    test('Training vor 6 Tagen zählt zu den letzten 7 Tagen', () {
+      expect(windows(6), (230, 60.0));
+    });
+
+    test('Training vor 7 Tagen zählt zum Vergleichsfenster', () {
+      expect(windows(7), (200, 70.0));
+    });
+
+    test('Training vor 27 Tagen zählt noch zum Vergleichsfenster', () {
+      expect(windows(27), (200, 70.0));
+    });
+
+    test('Training vor 28 Tagen zählt zu keinem Fenster', () {
+      expect(windows(28), (200, 60.0));
+    });
   });
 
   group('PAR-180/181 Pause', () {

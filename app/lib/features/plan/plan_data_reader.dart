@@ -222,8 +222,13 @@ class PlanDataReader implements PlanWorkflowReader {
       final last = byTime.last;
       final day = _parseDay(last.day);
       final w = subjective[last.runId]?.subjective.wellbeing;
+      // PAR-188: Befinden 1 bis fatigueMaxWellbeing, höchstens
+      // fatigueMaxAgeDays Tage alt.
       fatigue =
-          day != null && w != null && w <= 2 && t.difference(day).inDays <= 3;
+          day != null &&
+          w != null &&
+          w <= parameters.fatigueMaxWellbeing &&
+          t.difference(day).inDays <= parameters.fatigueMaxAgeDays;
     }
     return WeekEvidence(
       doneMinutes: done,
