@@ -34,6 +34,14 @@ R1_NOT_EXACT = (f"{REL}:40: R1 Schritt „e2e grün auf dem Tag-Commit“: run i
                 + NOT_EXACT)
 DEFAULTS = "    defaults:\n      run:\n        shell: bash {0}\n"
 TOP_DEFAULTS = "defaults:\n  run:\n    shell: bash {0}\nconcurrency:\n"
+GH_TOKEN_LINE = "          GH_TOKEN: ${{ github.token }}\n"
+REL_TAG = "      TAG: ${{ github.ref_name }}\n"
+E2E_SHARD = "      E2E_SHARD: ${{ matrix.shard }}\n"
+NIGHTLY_SHA = "      SHA: ${{ github.sha }}\n"
+
+
+def bash_env(path, line, rule):
+    return f"{path}:{line}: {rule} {path} nennt BASH_ENV (nicht erlaubt; die Shell liest die Datei vor jedem run)"
 
 
 def e2e_run(new):
@@ -124,6 +132,23 @@ CASES = [
      f"{REL}:17: R2 Job release hat defaults: (nicht erlaubt)"),
     ("defaults: auf oberster Ebene von release.yml", {REL: [sub("concurrency:\n", TOP_DEFAULTS)]},
      f"{REL}:8: R2 {REL} hat defaults: auf oberster Ebene (nicht erlaubt)"),
+    ("BASH_ENV im env des e2e-Schritts",
+     {REL: [sub(E2E_STEP, E2E_STEP.replace(GH_TOKEN_LINE, GH_TOKEN_LINE + "          BASH_ENV: /tmp/x\n"))]},
+     bash_env(REL, 40, "R2")),
+    ("BASH_ENV im env des Jobs release", {REL: [sub(REL_TAG, REL_TAG + "      BASH_ENV: /tmp/x\n")]},
+     bash_env(REL, 24, "R2")),
+    ("BASH_ENV im env auf oberster Ebene von release.yml",
+     {REL: [sub("concurrency:\n", "env:\n  BASH_ENV: /tmp/x\nconcurrency:\n")]}, bash_env(REL, 9, "R2")),
+    ("gequoteter Schlüssel \"BASH_ENV\" im env des e2e-Schritts",
+     {REL: [sub(E2E_STEP, E2E_STEP.replace(GH_TOKEN_LINE, GH_TOKEN_LINE + "          \"BASH_ENV\": /tmp/x\n"))]},
+     bash_env(REL, 40, "R2")),
+    ("BASH_ENV über $GITHUB_ENV in einem Schritt vor dem e2e-Schritt",
+     {REL: [sub(E2E_STEP, "      - name: Vorab\n        run: echo \"BASH_ENV=/tmp/x\" >> \"$GITHUB_ENV\"\n" + E2E_STEP)]},
+     bash_env(REL, 38, "R2")),
+    ("BASH_ENV im env des Jobs release und des e2e-Schritts: je Zeile eine Meldung",
+     {REL: [sub(REL_TAG, REL_TAG + "      BASH_ENV: /tmp/x\n"),
+            sub(E2E_STEP, E2E_STEP.replace(GH_TOKEN_LINE, GH_TOKEN_LINE + "          BASH_ENV: /tmp/y\n"))]},
+     (bash_env(REL, 24, "R2"), bash_env(REL, 41, "R2"))),
     # R3
     ("e2e-Schritt hinter Gate verschoben", {REL: [move(E2E_STEP, GATE, after=True)]},
      f"R3 Schritt „e2e grün auf dem Tag-Commit“ liegt nach dem Schritt „Gate“"),
@@ -193,6 +218,11 @@ CASES = [
      f"{E2E}:81: R5 Schritt „Systemimage installieren“ hat shell: (nicht erlaubt)"),
     ("defaults: auf oberster Ebene von e2e.yml", {E2E: [sub("concurrency:\n", TOP_DEFAULTS)]},
      f"{E2E}:13: R5 {E2E} hat defaults: auf oberster Ebene (nicht erlaubt)"),
+    ("BASH_ENV im env des Jobs e2e", {E2E: [sub(E2E_SHARD, E2E_SHARD + "      BASH_ENV: /tmp/x\n")]},
+     bash_env(E2E, 25, "R5")),
+    ("BASH_ENV im env des ci_sysimage-Schritts",
+     {E2E: [sub(SYSIMAGE, SYSIMAGE.replace("installieren\n", "installieren\n        env:\n          BASH_ENV: /tmp/x\n"))]},
+     bash_env(E2E, 81, "R5")),
     ("kein Emulator-Schritt in e2e.yml", {E2E: [("all", "ReactiveCircus/android-emulator-runner@", "x/emu@")]},
      f"{E2E}: R5 Job e2e: kein Schritt mit uses: ReactiveCircus/android-emulator-runner@"),
     # R6
@@ -217,6 +247,8 @@ CASES = [
      f"{NIGHTLY}:76: R6 Schritt „Android-NDK installieren“ hat shell: (nicht erlaubt)"),
     ("defaults: auf oberster Ebene von nightly.yml", {NIGHTLY: [sub("concurrency:\n", TOP_DEFAULTS)]},
      f"{NIGHTLY}:12: R6 {NIGHTLY} hat defaults: auf oberster Ebene (nicht erlaubt)"),
+    ("BASH_ENV im env des Jobs nightly", {NIGHTLY: [sub(NIGHTLY_SHA, NIGHTLY_SHA + "      BASH_ENV: /tmp/x\n")]},
+     bash_env(NIGHTLY, 57, "R6")),
     ("Gate-Schritt in nightly.yml fehlt", {NIGHTLY: [sub(GATE, "")]},
      f"{NIGHTLY}: R6 Job nightly: kein Schritt mit sh tool/gate.sh"),
     # fail-closed
@@ -244,6 +276,10 @@ CASES = [
     ("„Tag prüfen“ mit --print-version und Shell-Kommentar grün",
      {REL: [sub("          tool/build_signed.sh --print-version \"$TAG\"\n",
                 "          tool/build_signed.sh --print-version \"$TAG\" # nur Version\n")]}, None),
+    ("Kommentarzeile mit BASH_ENV im Job release grün",
+     {REL: [sub(REL_TAG, REL_TAG + "      # BASH_ENV ist hier verboten\n")]}, None),
+    ("BASH_ENV im Kommentar am Zeilenende grün",
+     {REL: [sub(REL_TAG, "      TAG: ${{ github.ref_name }} # kein BASH_ENV\n")]}, None),
     ("Schlüssel in anderer Reihenfolge grün",
      {REL: [sub(E2E_STEP, "      - run: bash tool/check_e2e_green.sh \"$(git rev-parse 'HEAD^{commit}')\"\n"
                           "        env:\n          GH_TOKEN: ${{ github.token }}\n"
@@ -300,7 +336,9 @@ def main():
                 failed += 1
                 continue
             rc, out = run(d)
-        ok = rc == 0 and "Workflow-Anschlüsse ok" in out if expect is None else (rc == 1 and expect in out)
+        expects = (expect,) if isinstance(expect, str) else expect
+        ok = (rc == 0 and "Workflow-Anschlüsse ok" in out if expect is None
+              else (rc == 1 and all(e in out for e in expects)))
         print(("OK    " if ok else "FALSCH") + f" {name}" + ("" if ok else f" (rc={rc}): {out.strip()}"))
         failed += not ok
     rc, out = run(REPO)
