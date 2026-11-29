@@ -22,16 +22,20 @@ Regeln (Meldung `<datei>:<zeile>: <regel> …`, ohne Zeile, wenn etwas fehlt):
      env des Schritts.
   R2 Dieser Schritt hat kein if:, kein continue-on-error und kein shell:; der Job release hat kein
      continue-on-error und kein defaults:, release.yml kein defaults: auf oberster Ebene.
+     BASH_ENV kommt in release.yml außerhalb von Kommentaren nicht vor (jede Zeile, gleich ob env von Schritt,
+     Job oder Datei oder $GITHUB_ENV im run; die Standard-Shell liest die genannte Datei vor jedem run ein).
   R3 Dieser Schritt liegt nach „Tag prüfen“ und vor jedem Schritt mit tool/gate.sh, tool/build_signed.sh, gh release
      oder secrets. Ausgenommen ist nur eine Codezeile, die mit tool/build_signed.sh --print-version beginnt und
      keinen weiteren Befehl enthält (kein ; & | ` oder $( ).
   R4 release.yml hat unter on: nur den Auslöser push.
   R5 e2e.yml, Job e2e: genau ein Schritt mit genau bash tool/ci_sysimage.sh ${{ matrix.api }} und genau einer mit
      genau bash tool/ci_ndk.sh, ohne if:, continue-on-error und shell:, beide vor dem ersten Emulator-Schritt; der
-     Job e2e und e2e.yml haben kein defaults:.
+     Job e2e und e2e.yml haben kein defaults:, und BASH_ENV kommt in e2e.yml außerhalb von Kommentaren nicht vor
+     (wie bei R2).
   R6 release.yml (Job release) und nightly.yml (Job nightly): genau ein Schritt mit genau bash tool/ci_ndk.sh, ohne
      if:, continue-on-error und shell:, vor dem Schritt mit sh tool/gate.sh; der Job nightly und nightly.yml haben
-     kein defaults: (für release.yml meldet das R2).
+     kein defaults: (für release.yml meldet das R2), und BASH_ENV kommt in nightly.yml außerhalb von Kommentaren
+     nicht vor (wie bei R2).
 Fehlt eine Datei, ein Job oder ein Bezugsschritt, ist das rot. Exit 0 mit „Workflow-Anschlüsse ok“, sonst alle
 Meldungen und Exit 1.
 """
@@ -206,9 +210,10 @@ def parse_step(lines, lo, hi, item_col):
 
 
 class Job:
-    def __init__(self, name, line, keys, steps, top):
+    def __init__(self, name, line, keys, steps, top, lines):
         self.name, self.line, self.keys, self.steps = name, line, keys, steps
         self.top = top            # Schlüssel auf oberster Ebene der Datei -> Zeile (1-basiert)
+        self.lines = lines        # alle Zeilen der Datei
 
 
 def read(root, rel):
@@ -267,7 +272,7 @@ def parse_job(lines, rel, job):
             kv = split_key(l.strip())
             if kv and kv[0] not in top:
                 top[kv[0]] = i + 1
-    return Job(job, j + 1, keys, steps, top)
+    return Job(job, j + 1, keys, steps, top, lines)
 
 
 def load(root, rel, job, out):
@@ -311,6 +316,15 @@ def no_defaults(rel, rule, job, out):
         out.append(f"{rel}:{job.keys['defaults'][0]}: {rule} Job {job.name} hat defaults: (nicht erlaubt)")
     if "defaults" in job.top:
         out.append(f"{rel}:{job.top['defaults']}: {rule} {rel} hat defaults: auf oberster Ebene (nicht erlaubt)")
+
+
+def no_bash_env(rel, rule, job, out):
+    """BASH_ENV kommt in der ganzen Datei außerhalb von Kommentaren nicht vor (env von Schritt, Job oder Datei,
+    $GITHUB_ENV im run): Die Standard-Shell liest die dort genannte Datei vor jedem run ein."""
+    for i, l in enumerate(job.lines):
+        if not is_skip(l) and "BASH_ENV" in shell_code(l):
+            out.append(f"{rel}:{i + 1}: {rule} {rel} nennt BASH_ENV (nicht erlaubt; die Shell liest die Datei vor "
+                       "jedem run)")
 
 
 def first_index(job, pred):
@@ -415,6 +429,7 @@ def check(root):
             out.append(f"{rel}:{rel_job.keys['continue-on-error'][0]}: R2 Job release hat continue-on-error: "
                        "(nicht erlaubt)")
         no_defaults(rel, "R2", rel_job, out)
+        no_bash_env(rel, "R2", rel_job, out)
         ndk_before_gate(rel, rel_job, out)
     check_on(root, rel, out)
 
@@ -430,11 +445,13 @@ def check(root):
                 unconditional(rel, "R5", hit[1], what, out)
                 before(rel, "R5", job, hit, emu, f"mit uses: {EMULATOR}", what, out)
         no_defaults(rel, "R5", job, out)
+        no_bash_env(rel, "R5", job, out)
 
     rel = f"{WF}/nightly.yml"
     job = load(root, rel, "nightly", out)
     if job:
         no_defaults(rel, "R6", job, out)
+        no_bash_env(rel, "R6", job, out)
         ndk_before_gate(rel, job, out)
     return out
 
