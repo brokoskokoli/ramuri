@@ -28,6 +28,25 @@ NDK = "      - name: Android-NDK installieren\n        run: bash tool/ci_ndk.sh\
 SYSIMAGE = "      - name: Systemimage installieren\n        run: bash tool/ci_sysimage.sh ${{ matrix.api }}\n"
 EMU_NEXT = "      # Reste des gescheiterten Versuchs"
 HARMLESS = "      - name: Harmlos\n        run: echo nichts\n"
+E2E_CMD = "bash tool/check_e2e_green.sh \"$(git rev-parse 'HEAD^{commit}')\""
+NOT_EXACT = "(nichts davor, dahinter oder daneben)"
+R1_NOT_EXACT = (f"{REL}:40: R1 Schritt „e2e grün auf dem Tag-Commit“: run ist nicht genau „{E2E_CMD}“ "
+                + NOT_EXACT)
+DEFAULTS = "    defaults:\n      run:\n        shell: bash {0}\n"
+TOP_DEFAULTS = "defaults:\n  run:\n    shell: bash {0}\nconcurrency:\n"
+
+
+def e2e_run(new):
+    """e2e-Aufruf durch new ersetzen (new: Inhalt nach „run:“, ggf. mit Folgezeilen)."""
+    return {REL: [sub(E2E_RUN, f"        run: {new}\n")]}
+
+
+def e2e_block(*lines):
+    return {REL: [sub(E2E_RUN, "        run: |\n" + "".join(f"          {l}\n" for l in lines))]}
+
+
+def not_exact(path, line, rule, name, cmd):
+    return f"{path}:{line}: {rule} Schritt „{name}“: run ist nicht genau „{cmd}“ {NOT_EXACT}"
 
 
 def sub(old, new):
@@ -70,6 +89,22 @@ CASES = [
      f"{REL}: R1 Job release: kein Schritt mit tool/check_e2e_green.sh"),
     ("zweiter Schritt mit demselben Aufruf", {REL: [sub(E2E_STEP, E2E_STEP + E2E_STEP)]},
      f"{REL}:41: R1 Job release: mehr als ein Schritt mit tool/check_e2e_green.sh"),
+    ("zweiter Schritt nennt den Aufruf entschärft",
+     {REL: [sub(E2E_STEP, E2E_STEP + "      - name: Nochmal\n        run: true || bash tool/check_e2e_green.sh x\n")]},
+     f"{REL}:41: R1 Job release: mehr als ein Schritt mit tool/check_e2e_green.sh"),
+    # R1: genauer Aufruf (kein verschluckter Exit-Code)
+    ("Aufruf mit angehängtem || true", e2e_run(E2E_CMD + " || true"), R1_NOT_EXACT),
+    ("Aufruf mit angehängtem ; true", e2e_run(E2E_CMD + " ; true"), R1_NOT_EXACT),
+    ("Aufruf mit angehängtem || :", e2e_run(E2E_CMD + " || :"), R1_NOT_EXACT),
+    ("Aufruf mit angehängtem &", e2e_run(E2E_CMD + " &"), R1_NOT_EXACT),
+    ("Aufruf in Klammern mit || true", e2e_run("(" + E2E_CMD + ") || true"), R1_NOT_EXACT),
+    ("Aufruf mit vorangestelltem true ||", e2e_run("true || " + E2E_CMD), R1_NOT_EXACT),
+    ("run: | mit exit 0 vor dem Aufruf", e2e_block("exit 0", E2E_CMD), R1_NOT_EXACT),
+    ("run: | mit set +e vor dem Aufruf", e2e_block("set +e", E2E_CMD), R1_NOT_EXACT),
+    ("run: | mit set -eu vor dem Aufruf", e2e_block("set -eu", E2E_CMD), R1_NOT_EXACT),
+    ("run: | mit true nach dem Aufruf", e2e_block(E2E_CMD, "true"), R1_NOT_EXACT),
+    ("run: > mit zwei Codezeilen",
+     {REL: [sub(E2E_RUN, "        run: >\n          " + E2E_CMD + "\n          || true\n")]}, R1_NOT_EXACT),
     # R2
     ("if: false am e2e-Schritt",
      {REL: [sub("      - name: e2e grün auf dem Tag-Commit\n", "      - name: e2e grün auf dem Tag-Commit\n        if: false\n")]},
@@ -79,6 +114,13 @@ CASES = [
     ("continue-on-error am Job release",
      {REL: [sub("    timeout-minutes: 105\n", "    timeout-minutes: 105\n    continue-on-error: true\n")]},
      f"{REL}:17: R2 Job release hat continue-on-error:"),
+    ("shell: bash {0} am e2e-Schritt", {REL: [sub(E2E_RUN, E2E_RUN + "        shell: bash {0}\n")]},
+     f"{REL}:41: R2 Schritt „e2e grün auf dem Tag-Commit“ hat shell: (nicht erlaubt)"),
+    ("defaults: am Job release",
+     {REL: [sub("    timeout-minutes: 105\n", "    timeout-minutes: 105\n" + DEFAULTS)]},
+     f"{REL}:17: R2 Job release hat defaults: (nicht erlaubt)"),
+    ("defaults: auf oberster Ebene von release.yml", {REL: [sub("concurrency:\n", TOP_DEFAULTS)]},
+     f"{REL}:8: R2 {REL} hat defaults: auf oberster Ebene (nicht erlaubt)"),
     # R3
     ("e2e-Schritt hinter Gate verschoben", {REL: [move(E2E_STEP, GATE, after=True)]},
      f"R3 Schritt „e2e grün auf dem Tag-Commit“ liegt nach dem Schritt „Gate“"),
@@ -96,6 +138,14 @@ CASES = [
     ("gh release vor dem e2e-Schritt",
      {REL: [sub(E2E_STEP, "      - name: Vorab\n        run: |\n          gh release view \"$TAG\"\n" + E2E_STEP)]},
      f"R3 Schritt „e2e grün auf dem Tag-Commit“ liegt nach dem Schritt „Vorab“"),
+    ("--print-version mit ; und signiertem Build vor dem e2e-Schritt",
+     {REL: [sub(E2E_STEP, "      - name: Vorab\n        run: tool/build_signed.sh --print-version \"$TAG\"; "
+                          "tool/build_signed.sh \"$TAG\"\n" + E2E_STEP)]},
+     f"{REL}:39: R3 Schritt „e2e grün auf dem Tag-Commit“ liegt nach dem Schritt „Vorab“ (Zeile 37;"),
+    ("--print-version mit && und signiertem Build vor dem e2e-Schritt",
+     {REL: [sub(E2E_STEP, "      - name: Vorab\n        run: tool/build_signed.sh --print-version \"$TAG\" && "
+                          "tool/build_signed.sh \"$TAG\"\n" + E2E_STEP)]},
+     f"{REL}:39: R3 Schritt „e2e grün auf dem Tag-Commit“ liegt nach dem Schritt „Vorab“ (Zeile 37;"),
     # R4
     ("workflow_dispatch mit inputs",
      {REL: [sub("on:\n  push:\n    tags: ['v*']\n",
@@ -125,6 +175,18 @@ CASES = [
      f"{E2E}:66: R5 Schritt „Android-NDK installieren“ hat continue-on-error:"),
     ("ci_ndk-Schritt in e2e.yml hinter den ersten Emulator-Schritt verschoben", {E2E: [move(NDK, EMU_NEXT)]},
      f"R5 Schritt „Android-NDK installieren“ liegt nach dem Schritt mit uses: ReactiveCircus/android-emulator-runner@"),
+    ("ci_sysimage-Aufruf mit || true",
+     {E2E: [sub(SYSIMAGE, SYSIMAGE.replace("${{ matrix.api }}\n", "${{ matrix.api }} || true\n"))]},
+     not_exact(E2E, 80, "R5", "Systemimage installieren", "bash tool/ci_sysimage.sh ${{ matrix.api }}")),
+    ("ci_ndk-Aufruf in e2e.yml mit || true", {E2E: [sub(NDK, NDK.replace("ci_ndk.sh\n", "ci_ndk.sh || true\n"))]},
+     not_exact(E2E, 65, "R5", "Android-NDK installieren", "bash tool/ci_ndk.sh")),
+    ("ci_sysimage-Aufruf mit sh statt bash",
+     {E2E: [sub(SYSIMAGE, SYSIMAGE.replace("run: bash", "run: sh"))]},
+     not_exact(E2E, 80, "R5", "Systemimage installieren", "bash tool/ci_sysimage.sh ${{ matrix.api }}")),
+    ("shell: am ci_sysimage-Schritt", {E2E: [sub(SYSIMAGE, SYSIMAGE + "        shell: bash {0}\n")]},
+     f"{E2E}:81: R5 Schritt „Systemimage installieren“ hat shell: (nicht erlaubt)"),
+    ("defaults: auf oberster Ebene von e2e.yml", {E2E: [sub("concurrency:\n", TOP_DEFAULTS)]},
+     f"{E2E}:13: R5 {E2E} hat defaults: auf oberster Ebene (nicht erlaubt)"),
     ("kein Emulator-Schritt in e2e.yml", {E2E: [("all", "ReactiveCircus/android-emulator-runner@", "x/emu@")]},
      f"{E2E}: R5 Job e2e: kein Schritt mit uses: ReactiveCircus/android-emulator-runner@"),
     # R6
@@ -137,6 +199,15 @@ CASES = [
      f"{NIGHTLY}:76: R6 Job nightly: mehr als ein Schritt mit bash tool/ci_ndk.sh"),
     ("ci_ndk-Schritt in release.yml hinter Gate verschoben", {REL: [move(NDK, GATE, after=True)]},
      f"R6 Schritt „Android-NDK installieren“ liegt nach dem Schritt mit sh tool/gate.sh"),
+    ("ci_ndk-Aufruf in nightly.yml mit || true",
+     {NIGHTLY: [sub(NDK, NDK.replace("ci_ndk.sh\n", "ci_ndk.sh || true\n"))]},
+     not_exact(NIGHTLY, 75, "R6", "Android-NDK installieren", "bash tool/ci_ndk.sh")),
+    ("ci_ndk-Aufruf in release.yml mit || true", {REL: [sub(NDK, NDK.replace("ci_ndk.sh\n", "ci_ndk.sh || true\n"))]},
+     not_exact(REL, 53, "R6", "Android-NDK installieren", "bash tool/ci_ndk.sh")),
+    ("shell: am ci_ndk-Schritt in nightly.yml", {NIGHTLY: [sub(NDK, NDK + "        shell: bash {0}\n")]},
+     f"{NIGHTLY}:76: R6 Schritt „Android-NDK installieren“ hat shell: (nicht erlaubt)"),
+    ("defaults: auf oberster Ebene von nightly.yml", {NIGHTLY: [sub("concurrency:\n", TOP_DEFAULTS)]},
+     f"{NIGHTLY}:12: R6 {NIGHTLY} hat defaults: auf oberster Ebene (nicht erlaubt)"),
     ("Gate-Schritt in nightly.yml fehlt", {NIGHTLY: [sub(GATE, "")]},
      f"{NIGHTLY}: R6 Job nightly: kein Schritt mit sh tool/gate.sh"),
     # fail-closed
@@ -156,9 +227,14 @@ CASES = [
     ("geänderte Einrückung des env-Blocks grün",
      {REL: [sub("          GH_TOKEN: ${{ github.token }}\n        run: bash tool/check_e2e_green.sh",
                 "              GH_TOKEN: ${{ github.token }}\n        run: bash tool/check_e2e_green.sh")]}, None),
-    ("Aufruf in mehrzeiligem run: | grün",
-     {REL: [sub(E2E_RUN, "        run: |\n          set -eu\n"
-                         "          bash tool/check_e2e_green.sh \"$(git rev-parse 'HEAD^{commit}')\"\n")]}, None),
+    ("Aufruf in mehrzeiligem run: | mit Kommentarzeile davor grün",
+     e2e_block("# nur dieser eine Befehl", E2E_CMD), None),
+    ("Aufruf mit Shell-Kommentar am Zeilenende grün", e2e_run(E2E_CMD + " # Kommentar"), None),
+    ("Aufruf mit Leerraum am Zeilenende grün", e2e_run(E2E_CMD + "   "), None),
+    ("Aufruf in run: | mit Leerzeile und Leerraum am Zeilenende grün", e2e_block("", E2E_CMD + "  "), None),
+    ("„Tag prüfen“ mit --print-version und Shell-Kommentar grün",
+     {REL: [sub("          tool/build_signed.sh --print-version \"$TAG\"\n",
+                "          tool/build_signed.sh --print-version \"$TAG\" # nur Version\n")]}, None),
     ("Schlüssel in anderer Reihenfolge grün",
      {REL: [sub(E2E_STEP, "      - run: bash tool/check_e2e_green.sh \"$(git rev-parse 'HEAD^{commit}')\"\n"
                           "        env:\n          GH_TOKEN: ${{ github.token }}\n"

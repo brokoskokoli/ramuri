@@ -9,17 +9,28 @@ zeilenweise gelesen; der Block `steps:` eines benannten Jobs wird an den Einrüc
 `continue-on-error`, `env`, `run` samt mehrzeiligem `run: |`, und Zeilennummer). Kommentarzeilen zählen nie als
 Aufruf.
 
+Genauer Aufruf: Ein Schritt, der das Skript im Code seines run nennt (Teilzeichenkette ohne Shell-Kommentar),
+muss genau eine Codezeile haben (Leer- und Kommentarzeilen zählen nicht; Shell-Kommentar am Zeilenende und Leerraum
+abgetrennt), und diese ist genau der erwartete Befehl – nichts davor, dahinter oder daneben, gleich ob run: einzeilig,
+run: | oder run: > ist (bei > sind mehrere Codezeilen ebenfalls rot). So verschluckt kein angehängtes || true und
+kein vorangestelltes exit 0 den Exit-Code. Ein zweiter Schritt, der das Skript nennt, ist rot („genau ein“).
+
 Regeln (Meldung `<datei>:<zeile>: <regel> …`, ohne Zeile, wenn etwas fehlt):
-  R1 release.yml, Job release: genau ein Schritt ruft tool/check_e2e_green.sh auf, mit dem Argument
-     "$(git rev-parse 'HEAD^{commit}')" und GH_TOKEN: ${{ github.token }} im env des Schritts.
-  R2 Dieser Schritt hat kein if: und kein continue-on-error; der Job release hat kein continue-on-error.
-  R3 Dieser Schritt liegt nach „Tag prüfen“ und vor jedem Schritt mit tool/gate.sh, tool/build_signed.sh (ohne
-     --print-version), gh release oder secrets.
+  R1 release.yml, Job release: genau ein Schritt nennt tool/check_e2e_green.sh, sein run ist genau
+     bash tool/check_e2e_green.sh "$(git rev-parse 'HEAD^{commit}')", und GH_TOKEN: ${{ github.token }} steht im
+     env des Schritts.
+  R2 Dieser Schritt hat kein if:, kein continue-on-error und kein shell:; der Job release hat kein
+     continue-on-error und kein defaults:, release.yml kein defaults: auf oberster Ebene.
+  R3 Dieser Schritt liegt nach „Tag prüfen“ und vor jedem Schritt mit tool/gate.sh, tool/build_signed.sh, gh release
+     oder secrets. Ausgenommen ist nur eine Codezeile, die mit tool/build_signed.sh --print-version beginnt und
+     keinen weiteren Befehl enthält (kein ; & | ` oder $( ).
   R4 release.yml hat unter on: nur den Auslöser push.
-  R5 e2e.yml, Job e2e: genau ein Schritt mit bash tool/ci_sysimage.sh ${{ matrix.api }} und genau einer mit
-     bash tool/ci_ndk.sh, ohne if: und continue-on-error, beide vor dem ersten Emulator-Schritt.
-  R6 release.yml (Job release) und nightly.yml (Job nightly): genau ein Schritt mit bash tool/ci_ndk.sh, ohne if:
-     und continue-on-error, vor dem Schritt mit sh tool/gate.sh.
+  R5 e2e.yml, Job e2e: genau ein Schritt mit genau bash tool/ci_sysimage.sh ${{ matrix.api }} und genau einer mit
+     genau bash tool/ci_ndk.sh, ohne if:, continue-on-error und shell:, beide vor dem ersten Emulator-Schritt; der
+     Job e2e und e2e.yml haben kein defaults:.
+  R6 release.yml (Job release) und nightly.yml (Job nightly): genau ein Schritt mit genau bash tool/ci_ndk.sh, ohne
+     if:, continue-on-error und shell:, vor dem Schritt mit sh tool/gate.sh; der Job nightly und nightly.yml haben
+     kein defaults: (für release.yml meldet das R2).
 Fehlt eine Datei, ein Job oder ein Bezugsschritt, ist das rot. Exit 0 mit „Workflow-Anschlüsse ok“, sonst alle
 Meldungen und Exit 1.
 """
@@ -30,9 +41,15 @@ import sys
 WF = ".github/workflows"
 E2E_CALL = "tool/check_e2e_green.sh"
 E2E_ARG = "tool/check_e2e_green.sh \"$(git rev-parse 'HEAD^{commit}')\""
+E2E_CMD = "bash " + E2E_ARG
 GH_TOKEN = "${{ github.token }}"
+SYSIMAGE_CALL = "tool/ci_sysimage.sh"
 SYSIMAGE = "bash tool/ci_sysimage.sh ${{ matrix.api }}"
+NDK_CALL = "tool/ci_ndk.sh"
 NDK = "bash tool/ci_ndk.sh"
+BUILD_SIGNED = "tool/build_signed.sh"
+PRINT_VERSION = "tool/build_signed.sh --print-version "
+MORE_COMMANDS = (";", "&", "|", "`", "$(")
 GATE = "sh tool/gate.sh"
 EMULATOR = "ReactiveCircus/android-emulator-runner@"
 TAG_STEP = "Tag prüfen"
@@ -119,7 +136,19 @@ class Step:
         return self.keys.get("uses", (0, ""))[1]
 
     def calls(self, text):
+        """text kommt im Code einer Zeile des run vor (Teilzeichenkette); für Auswahl und „genau ein“."""
         return any(text in shell_code(l) for l in self.run)
+
+    def code_lines(self):
+        """Codezeilen des run: ohne Shell-Kommentar, getrimmt, ohne leere."""
+        return [c for c in (shell_code(l).strip() for l in self.run) if c]
+
+    def runs_exactly(self, cmd):
+        """Das run hat genau eine Codezeile, und sie ist gleich cmd."""
+        code = self.code_lines()
+        if len(code) != 1:
+            return False
+        return code[0] == cmd
 
     def has(self, key):
         return key in self.keys
@@ -172,8 +201,9 @@ def parse_step(lines, lo, hi, item_col):
 
 
 class Job:
-    def __init__(self, name, line, keys, steps):
+    def __init__(self, name, line, keys, steps, top):
         self.name, self.line, self.keys, self.steps = name, line, keys, steps
+        self.top = top            # Schlüssel auf oberster Ebene der Datei -> Zeile (1-basiert)
 
 
 def read(root, rel):
@@ -226,7 +256,13 @@ def parse_job(lines, rel, job):
             begin = i
     if begin is not None:
         steps.append(parse_step(lines, begin, send, item_col))
-    return Job(job, j + 1, keys, steps)
+    top = {}
+    for i, l in enumerate(lines):
+        if not is_skip(l) and indent(l) == 0:
+            kv = split_key(l.strip())
+            if kv and kv[0] not in top:
+                top[kv[0]] = i + 1
+    return Job(job, j + 1, keys, steps, top)
 
 
 def load(root, rel, job, out):
@@ -251,9 +287,25 @@ def one(job, rel, rule, pred, what, out):
 
 
 def unconditional(rel, rule, st, what, out):
-    for key in ("if", "continue-on-error"):
+    for key in ("if", "continue-on-error", "shell"):
         if st.has(key):
             out.append(f"{rel}:{st.keys[key][0]}: {rule} Schritt {what} hat {key}: (nicht erlaubt)")
+
+
+def exact(rel, rule, st, cmd, what, out):
+    """Das run des Schritts ist genau cmd (eine Codezeile, nichts davor, dahinter oder daneben)."""
+    if not st.runs_exactly(cmd):
+        line = st.keys.get("run", (st.line, ""))[0]
+        out.append(f"{rel}:{line}: {rule} Schritt {what}: run ist nicht genau „{cmd}“ "
+                   "(nichts davor, dahinter oder daneben)")
+
+
+def no_defaults(rel, rule, job, out):
+    """Weder der Job noch die Workflow-Datei setzen defaults: (eigene Shell für alle run)."""
+    if "defaults" in job.keys:
+        out.append(f"{rel}:{job.keys['defaults'][0]}: {rule} Job {job.name} hat defaults: (nicht erlaubt)")
+    if "defaults" in job.top:
+        out.append(f"{rel}:{job.top['defaults']}: {rule} {rel} hat defaults: auf oberster Ebene (nicht erlaubt)")
 
 
 def first_index(job, pred):
@@ -270,10 +322,16 @@ def before(rel, rule, job, hit, pred, ref, what, out):
                    f"(Zeile {job.steps[k].line})")
 
 
+def print_version_only(line):
+    """Codezeile ist nur tool/build_signed.sh --print-version … ohne weiteren Befehl."""
+    code = shell_code(line).strip()
+    return code.startswith(PRINT_VERSION) and not any(t in code for t in MORE_COMMANDS)
+
+
 def release_sensitive(st):
     if st.calls(GATE) or any("gh release" in l for l in st.run):
         return True
-    if any("tool/build_signed.sh" in l and "--print-version" not in l for l in st.run):
+    if any(BUILD_SIGNED in l and not print_version_only(l) for l in st.run):
         return True
     return any("secrets." in l for l in st.raw if not is_skip(l))
 
@@ -331,6 +389,7 @@ def check(root):
         if hit:
             st = hit[1]
             what = f"„{st.name or E2E_CALL}“"
+            exact(rel, "R1", st, E2E_CMD, what, out)
             if not st.calls(E2E_ARG):
                 out.append(f"{rel}:{st.line}: R1 Schritt {what} ruft {E2E_CALL} nicht mit dem Argument "
                            f"\"$(git rev-parse 'HEAD^{{commit}}')\" auf")
@@ -350,6 +409,7 @@ def check(root):
         if "continue-on-error" in rel_job.keys:
             out.append(f"{rel}:{rel_job.keys['continue-on-error'][0]}: R2 Job release hat continue-on-error: "
                        "(nicht erlaubt)")
+        no_defaults(rel, "R2", rel_job, out)
         ndk_before_gate(rel, rel_job, out)
     check_on(root, rel, out)
 
@@ -357,24 +417,28 @@ def check(root):
     job = load(root, rel, "e2e", out)
     if job:
         emu = lambda st: st.uses.startswith(EMULATOR)
-        for cmd in (SYSIMAGE, NDK):
-            hit = one(job, rel, "R5", lambda st, c=cmd: st.calls(c), f"mit {cmd}", out)
+        for call, cmd in ((SYSIMAGE_CALL, SYSIMAGE), (NDK_CALL, NDK)):
+            hit = one(job, rel, "R5", lambda st, c=call: st.calls(c), f"mit {cmd}", out)
             if hit:
                 what = f"„{hit[1].name or cmd}“"
+                exact(rel, "R5", hit[1], cmd, what, out)
                 unconditional(rel, "R5", hit[1], what, out)
                 before(rel, "R5", job, hit, emu, f"mit uses: {EMULATOR}", what, out)
+        no_defaults(rel, "R5", job, out)
 
     rel = f"{WF}/nightly.yml"
     job = load(root, rel, "nightly", out)
     if job:
+        no_defaults(rel, "R6", job, out)
         ndk_before_gate(rel, job, out)
     return out
 
 
 def ndk_before_gate(rel, job, out):
-    hit = one(job, rel, "R6", lambda st: st.calls(NDK), f"mit {NDK}", out)
+    hit = one(job, rel, "R6", lambda st: st.calls(NDK_CALL), f"mit {NDK}", out)
     if hit:
         what = f"„{hit[1].name or NDK}“"
+        exact(rel, "R6", hit[1], NDK, what, out)
         unconditional(rel, "R6", hit[1], what, out)
         before(rel, "R6", job, hit, lambda st: st.calls(GATE), f"mit {GATE}", what, out)
 
