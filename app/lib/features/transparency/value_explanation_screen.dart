@@ -8,6 +8,7 @@ import '../../ui/section_heading.dart';
 import '../../ui/format/unit_format.dart';
 import '../../ui/format/reason_text.dart';
 import 'quality_text.dart';
+import 'section_reason_text.dart';
 
 /// Schlüssel für die Quellen eines Laufs (SEC-0005); kein gespeicherter Wert.
 const String runSourcesKey = 'run_sources';
@@ -353,7 +354,7 @@ class _ValueExplanationScreenState extends State<ValueExplanationScreen> {
         ),
       );
       final start = value.dataFrom;
-      for (final s in value.sections) {
+      for (final (i, s) in value.sections.indexed) {
         final offset = start == null
             ? 0
             : s.start.difference(start).inMinutes.clamp(0, 1 << 30);
@@ -366,6 +367,10 @@ class _ValueExplanationScreenState extends State<ValueExplanationScreen> {
                 : l10n.explSectionNotUsed('$offset', minutes),
           ),
         );
+        final reasons = sectionReasonsText(l10n, s, used: used);
+        if (reasons != null) {
+          out.add(Text(reasons, key: Key('expl_section_${i}_reasons')));
+        }
       }
     }
     // 4 Methode
