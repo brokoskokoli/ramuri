@@ -4,10 +4,11 @@
 Kopiert die echten Workflows (.github/workflows/) in ein temporäres Verzeichnis und verändert die Kopie je Fall per
 Textersetzung; die echten Dateien bleiben unberührt. Jede Ersetzung muss ihren Ausgangstext genau einmal finden,
 sonst ist der Fall selbst rot (damit kein Fall still ins Leere geht, wenn sich ein Workflow ändert). Erwartet wird je
-Fall Exit 1 mit einer Meldung, die Datei und Regel nennt, bzw. Exit 0 für die Gegenfälle. Wird eine Regel im
+Fall Exit 1 mit einer Meldung, die Datei und Regel nennt, bzw. Exit 0 für die Gegenfälle. Dazu ruft er shell_code direkt
+mit Paaren aus Zeile und erwartetem Code auf (SHELL_CODE). Wird eine Regel im
 Prüfskript entfernt oder aufgeweicht, wird der zugehörige Fall grün und dieser Test rot.
 Aufruf: python3 tool/check_workflows_test.py"""
-import os, shutil, subprocess, sys, tempfile
+import importlib.util, os, shutil, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHECK = os.path.join(HERE, "check_workflows.py")
@@ -38,6 +39,11 @@ GH_TOKEN_LINE = "          GH_TOKEN: ${{ github.token }}\n"
 REL_TAG = "      TAG: ${{ github.ref_name }}\n"
 E2E_SHARD = "      E2E_SHARD: ${{ matrix.shard }}\n"
 NIGHTLY_SHA = "      SHA: ${{ github.sha }}\n"
+
+
+def before_e2e(run):
+    """Schritt „Vorab“ mit diesem run (Inhalt nach „run:“, ggf. mit Folgezeilen) vor dem e2e-Schritt einfügen."""
+    return {REL: [sub(E2E_STEP, f"      - name: Vorab\n        run: {run}\n" + E2E_STEP)]}
 
 
 def bash_env(path, line, rule):
@@ -145,6 +151,18 @@ CASES = [
     ("BASH_ENV über $GITHUB_ENV in einem Schritt vor dem e2e-Schritt",
      {REL: [sub(E2E_STEP, "      - name: Vorab\n        run: echo \"BASH_ENV=/tmp/x\" >> \"$GITHUB_ENV\"\n" + E2E_STEP)]},
      bash_env(REL, 38, "R2")),
+    ("BASH_ENV über $GITHUB_ENV hinter \"a #\" in einzeiligem run",
+     before_e2e("echo \"a #\"; echo BASH_ENV=/tmp/x >> \"$GITHUB_ENV\""), bash_env(REL, 38, "R2")),
+    ("BASH_ENV über $GITHUB_ENV hinter \"a #\" in run: |",
+     before_e2e("|\n          set -eu\n          echo \"a #\"; echo BASH_ENV=/tmp/x >> \"$GITHUB_ENV\""),
+     bash_env(REL, 40, "R2")),
+    ("BASH_ENV über $GITHUB_ENV hinter 'a #'",
+     before_e2e("echo 'a #'; echo BASH_ENV=/tmp/x >> \"$GITHUB_ENV\""), bash_env(REL, 38, "R2")),
+    ("BASH_ENV über $GITHUB_ENV hinter \"x\\\" #\" (escaptes Anführungszeichen in \"…\")",
+     before_e2e("echo \"x\\\" #\"; echo BASH_ENV=/tmp/x >> \"$GITHUB_ENV\""), bash_env(REL, 38, "R2")),
+    ("BASH_ENV über $GITHUB_ENV vor offenem \"a # am Zeilenende",
+     before_e2e("echo BASH_ENV=/tmp/x >> \"$GITHUB_ENV\"; echo \"a #"), bash_env(REL, 38, "R2")),
+    ("BASH_ENV hinter offenem \"a # am Zeilenende", before_e2e("echo \"a # BASH_ENV"), bash_env(REL, 38, "R2")),
     ("BASH_ENV im env des Jobs release und des e2e-Schritts: je Zeile eine Meldung",
      {REL: [sub(REL_TAG, REL_TAG + "      BASH_ENV: /tmp/x\n"),
             sub(E2E_STEP, E2E_STEP.replace(GH_TOKEN_LINE, GH_TOKEN_LINE + "          BASH_ENV: /tmp/y\n"))]},
@@ -174,6 +192,12 @@ CASES = [
      {REL: [sub(E2E_STEP, "      - name: Vorab\n        run: tool/build_signed.sh --print-version \"$TAG\" && "
                           "tool/build_signed.sh \"$TAG\"\n" + E2E_STEP)]},
      f"{REL}:39: R3 Schritt „e2e grün auf dem Tag-Commit“ liegt nach dem Schritt „Vorab“ (Zeile 37;"),
+    ("--print-version mit \" #\" und signiertem Build vor dem e2e-Schritt",
+     before_e2e("tool/build_signed.sh --print-version \"$TAG\" \" #\"; tool/build_signed.sh \"$TAG\""),
+     f"{REL}:39: R3 Schritt „e2e grün auf dem Tag-Commit“ liegt nach dem Schritt „Vorab“ "
+     "(Zeile 37; Gate, Build, Release oder Secrets)"),
+    ("Gate-Aufruf hinter \" #\" vor dem e2e-Schritt", before_e2e("echo \" #\"; sh tool/gate.sh"),
+     f"{REL}:39: R3 Schritt „e2e grün auf dem Tag-Commit“ liegt nach dem Schritt „Vorab“ (Zeile 37"),
     # R4
     ("workflow_dispatch mit inputs",
      {REL: [sub("on:\n  push:\n    tags: ['v*']\n",
@@ -280,11 +304,40 @@ CASES = [
      {REL: [sub(REL_TAG, REL_TAG + "      # BASH_ENV ist hier verboten\n")]}, None),
     ("BASH_ENV im Kommentar am Zeilenende grün",
      {REL: [sub(REL_TAG, "      TAG: ${{ github.ref_name }} # kein BASH_ENV\n")]}, None),
+    ("escaptes \\\" vor # BASH_ENV in einem Schritt vor dem e2e-Schritt grün",
+     before_e2e("echo \\\"a # BASH_ENV"), None),
+    ("BASH_ENV im Kommentar nach 'x\\' grün (kein Escape in '…')", before_e2e("echo 'x\\' # BASH_ENV"), None),
+    ("BASH_ENV im Kommentar nach geschlossenen Anführungszeichen grün", before_e2e("echo \"a\" # BASH_ENV"), None),
     ("Schlüssel in anderer Reihenfolge grün",
      {REL: [sub(E2E_STEP, "      - run: bash tool/check_e2e_green.sh \"$(git rev-parse 'HEAD^{commit}')\"\n"
                           "        env:\n          GH_TOKEN: ${{ github.token }}\n"
                           "        name: e2e grün auf dem Tag-Commit\n")]}, None),
 ]
+
+
+# shell_code direkt: (Zeile, erwarteter Code)
+SHELL_CODE = [
+    ("a # b", "a "),
+    ("# b", ""),
+    ('echo "a #" x', 'echo "a #" x'),
+    ("echo 'a #' x", "echo 'a #' x"),
+    ('echo \\"a # b', 'echo \\"a '),
+    ('echo "a # b', 'echo "a # b'),
+    ("version=${TAG#v}", "version=${TAG#v}"),
+    ('echo "x\\" #" y # z', 'echo "x\\" #" y '),
+    ("echo 'x\\' # z", "echo 'x\\' "),
+    ('echo "a"# b', 'echo "a"# b'),
+    ("echo \\# b", "echo \\# b"),
+    ("echo \\ # b", "echo \\ # b"),
+    ("echo 'a # b", "echo 'a # b"),
+]
+
+
+def load_check():
+    spec = importlib.util.spec_from_file_location("check_workflows", CHECK)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def apply(root, changes):
@@ -326,6 +379,12 @@ def run(root):
 
 def main():
     failed = 0
+    shell_code = load_check().shell_code
+    for line, want in SHELL_CODE:
+        got = shell_code(line)
+        ok = got == want
+        print(("OK    " if ok else "FALSCH") + f" shell_code({line!r}) == {want!r}" + ("" if ok else f" (ist {got!r})"))
+        failed += not ok
     src = os.path.join(REPO, WF)
     for name, changes, expect in CASES:
         with tempfile.TemporaryDirectory() as d:

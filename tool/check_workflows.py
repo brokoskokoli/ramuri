@@ -9,8 +9,8 @@ zeilenweise gelesen; der Block `steps:` eines benannten Jobs wird an den Einrüc
 `continue-on-error`, `env`, `run` samt mehrzeiligem `run: |`, und Zeilennummer). Kommentarzeilen zählen nie als
 Aufruf.
 
-Genauer Aufruf: Ein Schritt, der das Skript im Code seines run nennt (Teilzeichenkette ohne Shell-Kommentar),
-muss genau eine Codezeile haben (Leer- und Kommentarzeilen zählen nicht; Shell-Kommentar am Zeilenende und Leerraum
+Genauer Aufruf: Ein Schritt, der das Skript im Code seines run nennt (Teilzeichenkette ohne Shell-Kommentar; ein #
+in '…' oder "…" ist kein Kommentar, siehe shell_code), muss genau eine Codezeile haben (Leer- und Kommentarzeilen zählen nicht; Shell-Kommentar am Zeilenende und Leerraum
 abgetrennt), und diese ist genau der erwartete Befehl – nichts davor, dahinter oder daneben, gleich ob run: einzeilig,
 run: | oder run: > ist (bei > sind mehrere Codezeilen ebenfalls rot; ebenso tiefer eingerückte Folgezeilen
 eines einzeiligen run:, die YAML an den Wert anhängt). So verschluckt kein angehängtes || true und
@@ -80,9 +80,47 @@ def unquote(v):
     return v
 
 
+def quote_end(line, i):
+    """Index des Anführungszeichens, das line[i] schließt, oder None (bis zum Zeilenende offen).
+    In '…' gibt es keine Escapes; in "…" überspringt \\ das nächste Zeichen."""
+    q = line[i]
+    j = i + 1
+    while j < len(line):
+        if line[j] == "\\" and q == '"':
+            j += 2
+            continue
+        if line[j] == q:
+            return j
+        j += 1
+    return None
+
+
 def shell_code(line):
-    """Befehlszeile ohne Shell-Kommentar (# am Anfang oder nach Leerraum)."""
-    return re.split(r"(?:^|\s)#", line, maxsplit=1)[0]
+    """Befehlszeile ohne Shell-Kommentar, von links nach rechts gelesen: Ein # außerhalb von Anführungszeichen am
+    Zeilenanfang oder nach Leerraum beginnt den Kommentar; ein # in '…' oder "…" ist kein Kommentar. Außerhalb von
+    '…' ist \\ ein Escape für das nächste Zeichen (\\" öffnet und schließt nichts, \\# ist kein Kommentar).
+    Bleibt ein Anführungszeichen bis zum Zeilenende offen, ist der ganze Rest Code (fail-closed); ein Zustand über
+    mehrere Zeilen wird nicht geführt."""
+    i = 0
+    boundary = True               # Zeilenanfang oder nach (nicht escaptem) Leerraum
+    while i < len(line):
+        c = line[i]
+        if c == "\\":
+            i += 2
+            boundary = False
+            continue
+        if c in "'\"":
+            end = quote_end(line, i)
+            if end is None:
+                return line
+            i = end + 1
+            boundary = False
+            continue
+        if c == "#" and boundary:
+            return line[:i]
+        boundary = c.isspace()
+        i += 1
+    return line
 
 
 def split_key(text):
