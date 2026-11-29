@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Gate-Schritt "Architektur": Zyklen-Ratsche für core-Module und App-Features, lib/ui ohne Feature-Importe. Aufruf: check_architecture.py [Repo-Wurzel].
+"""Gate-Schritt "Architektur": Zyklen-Ratsche für core-Module und App-Features, lib/ui ohne Feature-Importe, Fakes
+nur in Debug und Tests. Aufruf: check_architecture.py [Repo-Wurzel].
 
 Modulbegriff (Regel in docs/architecture/code-map.md):
 - core: Ordner unter app/packages/core/lib/src/<modul>/. ports, fakes, testing und Barrels (core.dart, fakes.dart …)
@@ -25,6 +26,12 @@ Dateien unter app/lib/ außerhalb von features/ und ui/ (Wurzeldateien wie app_d
 Diese werden transitiv verfolgt (jede Datei höchstens einmal). Rot ist die Direktive der ui-Datei, die die Kette
 beginnt, mit Feature und Kette. Ein fehlendes oder unlesbares Ziel in der Kette ist rot, außer unter app/lib/l10n/
 (generierte Lokalisierung, nicht eingecheckt). Fehlt app/lib/ui/, ist das rot.
+
+Fakes (CORE_FAKES): Das Barrel package:core/fakes.dart und Dateien unter app/packages/core/lib/fakes/ dürfen nur
+app/lib/main_debug.dart, Dateien unter app/lib/debug/ (FAKES_ALLOWED) sowie die Fakes selbst importieren, exportieren
+oder einbinden; Testordner und integration_test/ liegen außerhalb von lib/ und werden nicht geprüft. Jede andere Datei
+unter app/lib/ oder app/packages/<paket>/lib/ mit einer solchen Direktive (relativ, über package:core/… oder in einem
+bedingten Import) ist rot, auch core.dart selbst. Gibt es unter app/packages/ kein Paket mit lib/, ist das rot.
 
 Fail-closed: fehlende Suchpfade, unlesbare Dateien, symbolische Links, Direktiven ohne lesbare URI, unbekannte
 URI-Schemata und der Barrel-Import package:core/core.dart innerhalb von core/lib/src sind rot."""
@@ -188,11 +195,24 @@ def resolve(rel, line, uri, package_uri):
     """Zielpfad relativ zur Wurzel oder None (außerhalb des Graphen). package_uri: (Paketname, Pfadpräfix im Repo)."""
     if uri.startswith("dart:"):
         return None
+    if "%" in uri:  # Prozent-Kodierung könnte Pfade verdecken
+        err(rel, line, f"Prozent-Kodierung in URI nicht erlaubt: {uri!r} (fail-closed)")
+        return None
     m = re.match(r"package:([^/]+)/(.*)$", uri)
     if m:
         name, path = m.groups()
+        norm = os.path.normpath(path).replace(os.sep, "/")  # wie Dart: ./, ../ und // auflösen
+        if "\\" in path:
+            err(rel, line, f"Backslash in URI nicht erlaubt: {uri!r} (fail-closed)")
+            return None
+        if norm.startswith("/"):
+            err(rel, line, f"Package-URI mit leerem Pfadabschnitt: {uri!r} (fail-closed)")
+            return None
+        if norm in (".", "..") or norm.startswith("../"):
+            err(rel, line, f"Package-URI verlässt das Paket: {uri!r} (fail-closed)")
+            return None
         pkg, base = package_uri
-        return base + path if name == pkg else None
+        return base + norm if name == pkg else None
     if re.match(r"[A-Za-z][\w+.\-]*:", uri) or uri.startswith("/") or "\\" in uri:
         err(rel, line, f"URI-Schema nicht erlaubt: {uri!r} (fail-closed)")
         return None
@@ -217,7 +237,7 @@ def build_graph(root, prefix, package_uri, barrel=None):
         src = module_of(rel, prefix)
         raw.setdefault(src, {})
         for line, uri in directives(rel, text):
-            if barrel and uri == barrel:
+            if barrel and resolve(rel, line, uri, package_uri) == resolve(rel, line, barrel, package_uri):
                 err(rel, line, f"Barrel {uri} innerhalb der Module verdeckt Kanten; Datei direkt importieren")
                 continue
             target = resolve(rel, line, uri, package_uri)
@@ -337,6 +357,10 @@ def check_tops(name, graph, tops, const):
                 err(f, l, f"Modul {src} importiert oberes Modul {m} ({const}; Regeln: docs/architecture/code-map.md)")
 
 APP_LIB = "app/lib/"
+APP_PACKAGES = "app/packages/"
+CORE_LIB = "app/packages/core/lib/"
+CORE_FAKES = (CORE_LIB + "fakes.dart", CORE_LIB + "fakes/")  # Barrel und Ordner der Fakes
+FAKES_ALLOWED = ("app/lib/main_debug.dart", "app/lib/debug/")  # Debug-Einstieg; Fakes selbst: CORE_FAKES
 APP_L10N = "app/lib/l10n/"  # generierte Lokalisierung: fehlt sie (nicht eingecheckt), wird sie übersprungen
 
 def lib_targets(root, rel, cache):
@@ -413,6 +437,38 @@ def check_ui(root):
                 err(rel, line, f"lib/ui: Ziel {short(chain[-1])} fehlt oder ist nicht lesbar (über {via}, fail-closed)")
     return len(files)
 
+def is_fake(path):
+    return path == CORE_FAKES[0] or path.startswith(CORE_FAKES[1])
+
+def check_fakes(root):
+    """Fakes nur im Debug-Einstieg (FAKES_ALLOWED) und in den Fakes selbst; geprüft werden app/lib/ und
+    app/packages/<paket>/lib/ (Regel in docs/architecture/code-map.md)."""
+    dirs = [APP_LIB]
+    base = os.path.join(root, APP_PACKAGES)
+    if os.path.isdir(base) and not os.path.islink(base.rstrip("/")):
+        for name in sorted(os.listdir(base)):
+            if os.path.isdir(os.path.join(base, name, "lib")):
+                dirs.append(f"{APP_PACKAGES}{name}/lib/")
+    if len(dirs) == 1:
+        err(APP_PACKAGES, 0, "keine Pakete mit lib/ gefunden (fail-closed)")
+    n = 0
+    for d in dirs:
+        for rel in collect(root, d):
+            if is_fake(rel) or rel == FAKES_ALLOWED[0] or rel.startswith(FAKES_ALLOWED[1]):
+                continue
+            n += 1
+            try:
+                text = open(os.path.join(root, rel), encoding="utf-8").read()
+            except (OSError, UnicodeDecodeError):
+                err(rel, 0, "nicht lesbar (fail-closed)")
+                continue
+            for line, uri in directives(rel, text):
+                target = resolve(rel, line, uri, ("core", CORE_LIB))  # andere Pakete enthalten keine Fakes
+                if target is not None and is_fake(target):
+                    err(rel, line, f"Fakes ({uri}) außerhalb von Debug und Tests; nur app/lib/main_debug.dart, "
+                                   f"app/lib/debug/ und Testordner (Regeln: docs/architecture/code-map.md)")
+    return n
+
 def main():
     root = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else ".")
     core, nc = build_graph(root, CORE_SRC, ("core", "app/packages/core/lib/"), barrel="package:core/core.dart")
@@ -422,11 +478,13 @@ def main():
     check_tops("core", core, CORE_TOP_MODULES, "CORE_TOP_MODULES")
     check("app", app, sccs(app), APP_CYCLE_FEATURES, "APP_CYCLE_FEATURES")
     nu = check_ui(root)
+    nf = check_fakes(root)
     if errors:
         print("Architekturprüfung rot:")
         print("\n".join(list(dict.fromkeys(errors))[:60]))
         sys.exit(1)
-    print(f"{nc + na + nu} Dateien geprüft, keine neuen Zyklen, lib/ui ohne Feature-Importe")
+    print(f"{nc + na + nu + nf} Dateien geprüft, keine neuen Zyklen, lib/ui ohne Feature-Importe, Fakes nur in Debug "
+          f"und Tests")
 
 if __name__ == "__main__":
     main()

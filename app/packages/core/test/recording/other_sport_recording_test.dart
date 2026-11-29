@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 import 'package:test/test.dart';
 
 // Synthetische Werte, keine echten Pulsreihen (SEC-0001 bis SEC-0010).

@@ -33,6 +33,7 @@ import 'dart:io';
 
 import 'package:adapters/adapters.dart' show reminderChannelName;
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 import 'package:core/fakes/fake_storage_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';

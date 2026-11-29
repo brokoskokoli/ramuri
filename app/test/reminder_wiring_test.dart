@@ -2,6 +2,7 @@
 // FakeReminderScheduler. Stornieren bei „Alles löschen“, Neuplanen nach einer Änderung auf der Plan-Seite, nach einer
 // DataChanges-Meldung und nach der Rückkehr in die App.
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:running_app/features/home/app_shell.dart';

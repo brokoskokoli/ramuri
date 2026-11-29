@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:ui';
 
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 import 'package:core/fakes/fake_storage_settings.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';

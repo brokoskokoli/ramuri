@@ -8,6 +8,7 @@ import 'dart:ui' as ui;
 import 'package:adapters/adapters.dart';
 import 'package:adapters/map_testing.dart';
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';

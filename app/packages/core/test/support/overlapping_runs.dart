@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 
 /// Zwei Läufe, die sich nach einem Rücksprung der Wanduhr überlappen
 /// (ADR-0005 Punkt 7 „Zeitbasis“). Synthetische Daten, aufgezeichnet mit dem

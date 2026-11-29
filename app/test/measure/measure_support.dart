@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:running_app/features/measure/resting_measure_controller.dart';
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 
 /// Synthetische Bildstatistik (keine Messdaten): Pulsform mit dikroter Welle,
 /// Schlagabstand 0,85 s (ca. 70,6/min) mit leichter Schwankung; `weak`: nur Rauschen.

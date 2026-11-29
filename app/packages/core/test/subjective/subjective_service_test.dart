@@ -1,4 +1,5 @@
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 import 'package:core/testing/contract_support.dart' show at;
 import 'package:test/test.dart';
 

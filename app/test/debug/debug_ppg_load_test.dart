@@ -1,4 +1,5 @@
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:running_app/debug/debug_test_ppg_camera.dart';
 import 'package:running_app/features/measure/resting_measure_controller.dart';

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 import 'package:test/test.dart';
 
 // Gerüst der Tests der Plan-Abläufe ([PlanWorkflowService]). Synthetische

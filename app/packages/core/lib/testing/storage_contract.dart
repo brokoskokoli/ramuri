@@ -14,9 +14,10 @@ import 'storage_contract_warning.dart';
 export 'contract_support.dart'
     show StorageContractCase, StorageContractHarness, ContractViolation;
 
-/// Der Vertrag des Speichers. Läuft gegen den [FakeStorage] in `core` und
-/// gegen die echte verschlüsselte Datenbank in `adapters`, damit Folgepakete
-/// dem Fake trauen können. Fehlerarten sind Teil des Vertrags.
+/// Der Vertrag des Speichers. Läuft gegen den `FakeStorage`
+/// (`package:core/fakes.dart`) und gegen die echte verschlüsselte Datenbank in
+/// `adapters`, damit Folgepakete dem Fake trauen können. Fehlerarten sind Teil
+/// des Vertrags.
 List<StorageContractCase> storageContractCases() => [
   ...runContractCases,
   ...rawContractCases,

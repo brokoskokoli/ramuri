@@ -1,4 +1,5 @@
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 import 'package:test/test.dart';
 
 /// Zählender Leser: merkt jeden Aufruf mit seinen Argumenten.

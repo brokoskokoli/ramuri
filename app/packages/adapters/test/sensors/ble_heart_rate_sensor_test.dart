@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:adapters/adapters.dart';
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class FakeLink implements BleLink {
