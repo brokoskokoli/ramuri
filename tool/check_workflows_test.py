@@ -192,6 +192,10 @@ CASES = [
      {REL: [sub(E2E_STEP, "      - name: Vorab\n        run: tool/build_signed.sh --print-version \"$TAG\" && "
                           "tool/build_signed.sh \"$TAG\"\n" + E2E_STEP)]},
      f"{REL}:39: R3 Schritt „e2e grün auf dem Tag-Commit“ liegt nach dem Schritt „Vorab“ (Zeile 37;"),
+    ("--print-version mit \" #\" und signiertem Build vor dem e2e-Schritt",
+     before_e2e("tool/build_signed.sh --print-version \"$TAG\" \" #\"; tool/build_signed.sh \"$TAG\""),
+     f"{REL}:39: R3 Schritt „e2e grün auf dem Tag-Commit“ liegt nach dem Schritt „Vorab“ "
+     "(Zeile 37; Gate, Build, Release oder Secrets)"),
     ("Gate-Aufruf hinter \" #\" vor dem e2e-Schritt", before_e2e("echo \" #\"; sh tool/gate.sh"),
      f"{REL}:39: R3 Schritt „e2e grün auf dem Tag-Commit“ liegt nach dem Schritt „Vorab“ (Zeile 37"),
     # R4
