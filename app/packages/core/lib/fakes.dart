@@ -19,7 +19,6 @@ export 'fakes/fake_location_access.dart';
 export 'fakes/fake_location_source.dart';
 export 'fakes/fake_permission_status.dart';
 export 'fakes/fake_ppg_camera.dart';
-export 'fakes/fake_recording_service.dart';
 export 'fakes/fake_reminder_scheduler.dart';
 export 'fakes/fake_storage.dart';
 export 'fakes/fake_storage_data.dart';
