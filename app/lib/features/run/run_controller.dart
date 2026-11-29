@@ -4,7 +4,6 @@ import 'package:core/core.dart';
 import 'package:flutter/foundation.dart';
 
 import '../sensors/run_heart_rate.dart';
-import 'run_ports.dart';
 import 'voice_texts.dart';
 
 /// Einordnung der Herzfrequenzzone für die Anzeige (FR-0026, OQ-0012).

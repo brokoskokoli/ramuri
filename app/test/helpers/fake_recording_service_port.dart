@@ -1,4 +1,4 @@
-import 'package:running_app/features/run/run_ports.dart';
+import 'package:core/core.dart';
 
 /// Fake für Tests: zählt Aufrufe, kann den Start scheitern lassen und
 /// lässt ihn auf Wunsch warten.

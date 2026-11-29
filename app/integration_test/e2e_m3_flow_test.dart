@@ -18,6 +18,7 @@
 //    Speicher und in der Erholung, Schlaf fehlt auf der Detailseite (SEC-0007)
 // Nur synthetische Werte. Ausgabe: Zeilen "E2E_<zeit> ..."; oeffentlich nur
 // Schrittmarken (step). Marker "SHOT <name>".
+import 'package:adapters/adapters.dart';
 import 'package:core/core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,7 +27,6 @@ import 'package:running_app/app_dependencies.dart';
 import 'package:running_app/debug/debug_test_health_connect.dart';
 import 'package:running_app/debug/debug_test_ppg_camera.dart';
 import 'package:running_app/debug/debug_test_sensor.dart';
-import 'package:running_app/features/measure/device_info.dart';
 import 'package:running_app/features/readiness/readiness_service.dart';
 import 'package:running_app/l10n/app_localizations.dart';
 import 'package:running_app/system_clock.dart';

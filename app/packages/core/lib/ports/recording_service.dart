@@ -1,6 +1,8 @@
 enum RecordingServiceState { stopped, running }
 
-/// Port: Aufzeichnungsdienst (Foreground Service, ADR-0005).
+/// Port: Aufzeichnungsdienst (Foreground Service, ADR-0005) mit Zustandsstrom.
+/// Die App nutzt `RecordingServicePort` (recording_service_port.dart); diesen
+/// Port implementiert nur `FakeRecordingService`.
 abstract interface class RecordingService {
   /// [withConnectedDevice]: Diensttyp `connectedDevice` nur bei erteiltem
   /// `BLUETOOTH_CONNECT` (ADR-0005 Punkt 2). Start im laufenden Dienst ist

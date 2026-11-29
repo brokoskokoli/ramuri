@@ -1,6 +1,6 @@
+import 'package:adapters/adapters.dart';
 import 'package:core/core.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import 'camera_finder_gate.dart';
 import 'resting_measure_controller.dart';
@@ -64,30 +64,6 @@ RestingMeasureLauncher restingMeasureLauncher({
   );
   return outcome ?? RestingMeasureOutcome.discarded;
 };
-
-/// Kanal zum Signal am Ende der Ruhephase (Kotlin: RestingSignal.kt).
-const String restingSignalChannelName = 'ramuri/resting_signal';
-
-/// Ton oder Vibration am Ende der Ruhephase über einen kleinen Kanal (Android:
-/// Benachrichtigungston bzw. Vibrator mit einmaligem Muster). Flutters
-/// SystemSound ist auf Android wirkungslos und die Haptik hängt an der
-/// Berührungsfeedback-Einstellung. Ton an: Ton; Ton aus: Vibration.
-class SystemRestingSignal implements RestingMeasureSignal {
-  SystemRestingSignal(this._soundOn, {MethodChannel? channel})
-    : _channel = channel ?? const MethodChannel(restingSignalChannelName);
-
-  final ValueNotifier<bool> _soundOn;
-  final MethodChannel _channel;
-
-  @override
-  Future<void> restEnded() async {
-    try {
-      await _channel.invokeMethod<void>(_soundOn.value ? 'tone' : 'vibrate');
-    } catch (_) {
-      // Ohne Ton oder Vibration (Kanal fehlt, Gerät ohne Vibrator) läuft die Messung trotzdem weiter.
-    }
-  }
-}
 
 /// Hält Controller und Ton-Schalter der Messung: legt sie an, gibt sie frei und
 /// schließt die Seite mit dem Ausgang der Messung.

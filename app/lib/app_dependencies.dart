@@ -5,7 +5,6 @@ import 'error_counter.dart';
 import 'features/reminders/reminder_controller.dart';
 import 'features/archive/archive_wiring.dart';
 import 'features/map/map_services.dart';
-import 'features/run/method_channel_recording_service.dart';
 import 'features/run/run_ports.dart';
 import 'features/sensors/run_heart_rate.dart';
 import 'features/sensors/sensor_manager.dart';

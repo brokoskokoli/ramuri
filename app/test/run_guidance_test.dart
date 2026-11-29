@@ -7,7 +7,6 @@ import 'package:core/fakes.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:running_app/features/run/run_controller.dart';
-import 'package:running_app/features/run/run_ports.dart';
 import 'package:running_app/features/run/voice_texts.dart';
 import 'package:running_app/features/sensors/run_heart_rate.dart';
 import 'package:running_app/features/sensors/sensor_manager.dart';
