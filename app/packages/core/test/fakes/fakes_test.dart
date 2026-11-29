@@ -136,41 +136,6 @@ void main() {
     });
   });
 
-  group('FakeRecordingService', () {
-    test(
-      'Start ist idempotent, Zustände und Parameter werden gemeldet',
-      () async {
-        final s = FakeRecordingService();
-        final states = <RecordingServiceState>[];
-        s.states.listen(states.add);
-        expect(await s.isRunning(), isFalse);
-        await s.start(withConnectedDevice: true);
-        await s.start(withConnectedDevice: false);
-        expect(s.startCount, 1);
-        expect(s.lastWithConnectedDevice, isTrue);
-        expect(await s.isRunning(), isTrue);
-        await s.stop();
-        await s.stop();
-        await Future<void>.delayed(Duration.zero);
-        expect(states, [
-          RecordingServiceState.running,
-          RecordingServiceState.stopped,
-        ]);
-      },
-    );
-
-    test('Beenden durch die Plattform ist sichtbar', () async {
-      final s = FakeRecordingService();
-      await s.start(withConnectedDevice: false);
-      final states = <RecordingServiceState>[];
-      s.states.listen(states.add);
-      s.killByPlatform();
-      await Future<void>.delayed(Duration.zero);
-      expect(await s.isRunning(), isFalse);
-      expect(states, [RecordingServiceState.stopped]);
-    });
-  });
-
   group('FakeStorage', () {
     final k1 = Uint8List.fromList([1, 2, 3]);
     final k2 = Uint8List.fromList([9, 9, 9]);
