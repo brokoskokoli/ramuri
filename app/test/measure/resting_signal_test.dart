@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:adapters/adapters.dart';
 import 'package:core/core.dart';
 import 'package:core/fakes.dart';
 import 'package:flutter/material.dart';

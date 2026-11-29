@@ -922,9 +922,11 @@ class ValueCalculationService {
 
   /// TRIMP des Laufs mit der neuen Basis, wenn der Lauf schon einen gespeicherten
   /// TRIMP hat (FR-0006, OQ-0031: TRIMP hängt an HFmax; `original` bleibt).
-  /// Zonenzeiten werden nie neu gerechnet (L11), ein Lauf ohne gespeicherten
-  /// TRIMP (vor dieser Entscheidung) bekommt keinen. [hasTrimp]: hat der Lauf
-  /// einen gespeicherten TRIMP (auch „nicht verfügbar“)?
+  /// Die Neuberechnung rechnet nur den TRIMP ([buildRunTrimpValue]);
+  /// Zonenzeiten werden nie neu gerechnet, auch nicht nebenbei (L11). Ein Lauf
+  /// ohne gespeicherten TRIMP (vor dieser Entscheidung) bekommt keinen.
+  /// [hasTrimp]: hat der Lauf einen gespeicherten TRIMP (auch „nicht
+  /// verfügbar“)?
   List<ComputedValue> _trimpSwap(
     StoredRun r,
     RunAnalysis analysis,
@@ -935,7 +937,7 @@ class ValueCalculationService {
   }) {
     if (!hasTrimp || !resolution.applicable) return const [];
     return [
-      for (final v in buildRunLoadValues(
+      buildRunTrimpValue(
         run: r,
         pre: analysis.preprocessing,
         basis: profile,
@@ -943,12 +945,9 @@ class ValueCalculationService {
         sources: analysis.sources,
         computedAt: now,
         preprocessingVersion: preprocessingVersion,
-        loadProfile: resolution,
-        zones: zones,
-        reserve: reserve,
+        model: resolution.model!,
         trimpHeartRate: analysis.fitnessHeartRate,
-      ))
-        if (v.key == trimpRunValueKey) v,
+      ),
     ];
   }
 

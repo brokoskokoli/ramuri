@@ -1,3 +1,4 @@
+import 'package:adapters/adapters.dart';
 import 'package:core/core.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -6,7 +7,6 @@ import '../../l10n/app_localizations.dart';
 import '../../ui/ui.dart';
 import '../plan/plan_recovery_trigger.dart';
 import '../reminders/morning_reminder_tile.dart';
-import 'device_info.dart';
 import 'morning_trend_logic.dart';
 import 'resting_widgets.dart';
 

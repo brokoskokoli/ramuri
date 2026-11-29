@@ -31,6 +31,29 @@ Future<int> _run(
   return id;
 }
 
+/// Alle Felder eines Werts, die die Neuberechnung speichert.
+Object _fields(ComputedValue v) => (
+  v.key,
+  v.value,
+  v.unavailableReason,
+  v.method,
+  v.methodVersion,
+  v.parameterVersion,
+  v.quality,
+  v.measurementCount,
+  v.unit,
+  v.computedAt,
+  v.dataFrom,
+  v.dataTo,
+  v.sources.join(','),
+  v.preprocessingVersion,
+  (
+    v.heartRateBasis?.maxBpm,
+    v.heartRateBasis?.restingBpm,
+    v.heartRateBasis?.maxIsEstimated,
+  ),
+);
+
 void main() {
   group('Zonenzeiten und TRIMP als Laufwerte', () {
     test(
@@ -302,5 +325,82 @@ void main() {
         expect(byId[old]!.load.zonesStored, isFalse);
       },
     );
+  });
+
+  group('buildRunTrimpValue', () {
+    // Mit und ohne Bewegungszeit; unvollständige Pulsabdeckung für die
+    // Qualität „vorläufig“.
+    for (final (name, minutes, share) in [
+      ('mit Bewegungszeit, volle Pulsabdeckung', 10, 1.0),
+      ('mit Bewegungszeit, Pulsabdeckung 90 %', 10, 0.9),
+      ('ohne Bewegungszeit (pre == null)', 0, 1.0),
+    ]) {
+      test('$name: feldgleich mit trimp_run aus buildRunLoadValues', () async {
+        final w = await RecalcWorld.create();
+        final id = await _run(
+          w,
+          10,
+          minutes: minutes,
+          heartRateShare: share,
+          calculate: false,
+        );
+        final run = (await w.session.runs.get(id))!;
+        final pre = minutes == 0
+            ? null
+            : replayRunPreprocessing(
+                run: run,
+                end: run.endedAt!,
+                raw: await w.session.rawData.read(id),
+                gaps: const [],
+                parameters: const PreprocessingParameters.v5(),
+              );
+        final calc = w.calc();
+        const basis = HeartRateBasis(
+          maxBpm: 190,
+          restingBpm: 60,
+          maxIsEstimated: true,
+        );
+        final resolution = await calc.loadResolution(basis);
+        const fitness = FitnessParameters.v5();
+        final at = DateTime.utc(2030, 1, 10, 12);
+        final all = buildRunLoadValues(
+          run: run,
+          pre: pre,
+          basis: basis,
+          fitness: fitness,
+          sources: {'strap', 'gps'},
+          computedAt: at,
+          preprocessingVersion: 'test-chain',
+          loadProfile: resolution,
+          zones: calc.zones,
+          reserve: calc.reserve,
+        );
+        final single = buildRunTrimpValue(
+          run: run,
+          pre: pre,
+          basis: basis,
+          fitness: fitness,
+          sources: {'strap', 'gps'},
+          computedAt: at,
+          preprocessingVersion: 'test-chain',
+          model: resolution.model!,
+        );
+        final expected = all.singleWhere((v) => v.key == trimpRunValueKey);
+        expect(_fields(single), _fields(expected));
+        if (pre == null) {
+          expect(single.unavailableReason, UnavailableReason.noMovingTime);
+          expect(
+            (single.method, single.methodVersion),
+            (resolution.model!.method, resolution.model!.methodVersion),
+          );
+        } else {
+          expect(single.value, isNotNull);
+          expect(
+            single.quality,
+            share < 1 ? ValueQuality.provisional : ValueQuality.good,
+          );
+        }
+      });
+    }
   });
 }

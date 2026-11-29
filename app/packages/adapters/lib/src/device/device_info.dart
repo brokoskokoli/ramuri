@@ -1,5 +1,7 @@
 import 'package:flutter/services.dart';
 
+import '../permissions/method_channel_permission_status.dart';
+
 /// Hersteller und Modell des Geräts (`Build.MANUFACTURER`, `Build.MODEL`) für
 /// die Morgenmessung (FR-0215, PAR-160K: neue Reihe bei neuem Gerät). Keine
 /// Seriennummer, keine Kennung.
@@ -12,7 +14,7 @@ typedef DeviceInfoReader = Future<DeviceInfo> Function();
 /// `deviceInfo`). Ohne Plattform oder bei Fehler leer: Hersteller und Modell
 /// dürfen leer gespeichert werden, die Messung scheitert daran nicht.
 Future<DeviceInfo> readDeviceInfo([MethodChannel? channel]) async {
-  final c = channel ?? const MethodChannel('ramuri/permissions');
+  final c = channel ?? permissionChannel;
   try {
     final m = await c.invokeMapMethod<String, dynamic>('deviceInfo');
     return (manufacturer: _text(m?['manufacturer']), model: _text(m?['model']));

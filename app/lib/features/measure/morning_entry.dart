@@ -1,10 +1,10 @@
+import 'package:adapters/adapters.dart';
 import 'package:core/core.dart';
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../ui/ui.dart';
 import '../plan/plan_recovery_trigger.dart';
-import 'device_info.dart';
 import 'morning_belt.dart';
 import 'morning_launcher.dart';
 import 'morning_measure_controller.dart';

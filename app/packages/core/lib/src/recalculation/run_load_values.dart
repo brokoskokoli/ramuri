@@ -39,21 +39,24 @@ final Set<String> runLoadValueKeys = Set.unmodifiable({
   trimpRunValueKey,
 });
 
-/// Rechnet die Laufwerte für Zonen und TRIMP. Fehlt ein Ergebnis (Basis oder
-/// Daten), steht jeder Wert ohne Zahl mit [ComputedValue.unavailableReason],
-/// nie 0. [pre] ist `null` bei einem Lauf ohne Dauer. [fitness] trägt die
-/// Zonengrenzen zum Laufende, [basis] die Herzfrequenzbasis (wird als
-/// Schnappschuss an jeden Wert geschrieben). [loadProfile] ist das aufgelöste
-/// Belastungsprofil (FR-0197). Ist es nicht anwendbar, steht
-/// der TRIMP „nicht verfügbar“ mit Grund, nie mit einem anderen Modell
-/// gerechnet (kein stiller Wechsel). [preprocessingVersion] ist die
-/// Kettenversion der Vorverarbeitung an jedem Wert (ADR-0004).
+/// Rechnet die Laufwerte für Zonen und TRIMP nach einem Lauf. Fehlt ein
+/// Ergebnis (Basis oder Daten), steht jeder Wert ohne Zahl mit
+/// [ComputedValue.unavailableReason], nie 0. [pre] ist `null` bei einem Lauf
+/// ohne Dauer. [fitness] trägt die Zonengrenzen zum Laufende, [basis] die
+/// Herzfrequenzbasis (wird als Schnappschuss an jeden Wert geschrieben).
+/// [loadProfile] ist das aufgelöste Belastungsprofil (FR-0197). Ist es nicht
+/// anwendbar, steht der TRIMP „nicht verfügbar“ mit Grund, nie mit einem
+/// anderen Modell gerechnet (kein stiller Wechsel); sonst rechnet
+/// [buildRunTrimpValue] ihn. [preprocessingVersion] ist die Kettenversion der
+/// Vorverarbeitung an jedem Wert (ADR-0004).
 /// [trimpHeartRate]: Puls für den TRIMP (Fitnesssicht nach PAR-247 und
 /// PAR-248, [RunAnalysis.fitnessHeartRate]); ohne Angabe der aus [pre].
 /// Zonenzeiten nehmen immer den Puls aus [pre]. [zones] und [reserve] sind
 /// die aktiven Varianten von `reserveZonesFamily` und
 /// `heartRateReserveFamily` (ADR-0004, NFR-0005); [reserve] liefert den
-/// Grund, wenn Banister an der Reserve scheitert.
+/// Grund, wenn Banister an der Reserve scheitert. Die Neuberechnung ruft
+/// diese Funktion nicht auf: sie rechnet nur den TRIMP
+/// ([buildRunTrimpValue]), Zonenzeiten nie (L11).
 List<ComputedValue> buildRunLoadValues({
   required StoredRun run,
   required RunPreprocessing? pre,
@@ -69,54 +72,14 @@ List<ComputedValue> buildRunLoadValues({
 }) {
   final snapshot = snapshotOf(basis);
   final sorted = (sources.toList()..sort());
-  ComputedValue make({
-    required String key,
-    required String unit,
-    required FitnessResult<Object?> result,
-    double? value,
-    ValueQuality? quality,
-    int measurements = 0,
-  }) {
-    final reason = result is FitnessUnavailable ? result.reason : null;
-    return ComputedValue(
-      key: key,
-      value: reason == null ? value : null,
-      unavailableReason: reason,
-      heartRateBasis: snapshot,
-      preprocessingVersion: preprocessingVersion,
-      unit: unit,
-      computedAt: computedAt,
-      dataFrom: run.startedAt,
-      dataTo: run.endedAt,
-      measurementCount: measurements,
-      sources: sorted,
-      method: result.method,
-      methodVersion: result.methodVersion,
-      parameterVersion: result.parameterVersion,
-      quality: reason != null
-          ? ValueQuality.undeterminable
-          : (quality ?? ValueQuality.good),
-    );
-  }
-
   final LoadModel? model = loadProfile.model;
-  FitnessUnavailable<T> unavailable<T>(
-    UnavailableReason reason,
-    String method,
-    int version,
-  ) => FitnessUnavailable(
-    reason: reason,
-    method: method,
-    methodVersion: version,
-    parameterVersion: fitness.parameterVersion,
-    maxIsEstimated: basis.maxIsEstimated,
-  );
-
   final FitnessResult<ReserveZoneTimes> zoneTimes = pre == null
-      ? unavailable(
+      ? _unavailable(
           UnavailableReason.noMovingTime,
           zones.method,
           zones.methodVersion,
+          fitness,
+          basis,
         )
       : zones.timeInZones(
           basis: basis,
@@ -124,67 +87,175 @@ List<ComputedValue> buildRunLoadValues({
           movement: pre.movement,
           p: fitness,
         );
-  final FitnessResult<TrimpResult> trimp;
-  if (model == null) {
-    trimp = unavailable(
-      switch (loadProfile.issues) {
-        final i when i.contains(LoadProfileIssue.missingRestingHeartRate) =>
-          UnavailableReason.missingRestingHeartRate,
-        final i when i.contains(LoadProfileIssue.missingCoefficients) =>
-          UnavailableReason.missingLoadCoefficients,
-        // Ruhepuls und Angabe da, aber die Reserve unbrauchbar: der Grund
-        // des Reservemodells (fehlende HFmax, PAR-018, PAR-019).
-        _ => reserve.check(basis, fitness) ?? UnavailableReason.reserveTooSmall,
-      },
-      BanisterTrimp.methodIdUnresolved,
-      1,
-    );
-  } else if (pre == null) {
-    trimp = unavailable(
-      UnavailableReason.noMovingTime,
-      model.method,
-      model.methodVersion,
-    );
-  } else {
-    trimp = model.compute(
-      basis: basis,
-      heartRate: trimpHeartRate ?? pre.heartRate,
-      movement: pre.movement,
-      p: fitness,
-    );
-  }
   final count = pre?.heartRate.acceptedValues.length ?? 0;
   double seconds(int micros) => micros / Duration.microsecondsPerSecond;
   final z = zoneTimes is FitnessAvailable<ReserveZoneTimes>
       ? zoneTimes.value
       : null;
-  final t = trimp is FitnessAvailable<TrimpResult> ? trimp.value : null;
+  ComputedValue zoneValue(String key, double? value) => _makeValue(
+    run: run,
+    key: key,
+    unit: secondsUnit,
+    result: zoneTimes,
+    value: value,
+    measurements: count,
+    snapshot: snapshot,
+    sources: sorted,
+    computedAt: computedAt,
+    preprocessingVersion: preprocessingVersion,
+  );
   return [
     for (var i = 0; i < zoneValueCount; i++)
-      make(
-        key: zoneTimeValueKey(i + 1),
-        unit: secondsUnit,
-        result: zoneTimes,
-        value: z == null ? null : seconds(z.zoneMicros[i]),
-        measurements: count,
+      zoneValue(
+        zoneTimeValueKey(i + 1),
+        z == null ? null : seconds(z.zoneMicros[i]),
       ),
-    make(
-      key: zoneBelowValueKey,
-      unit: secondsUnit,
-      result: zoneTimes,
-      value: z == null ? null : seconds(z.belowZone1Micros),
-      measurements: count,
+    zoneValue(
+      zoneBelowValueKey,
+      z == null ? null : seconds(z.belowZone1Micros),
     ),
-    make(
-      key: trimpRunValueKey,
-      unit: pointsUnit,
-      result: trimp,
-      value: t?.points,
-      // Zu wenig Pulsabdeckung für die volle Bewegungszeit: vorläufig.
-      quality: t != null && t.incomplete ? ValueQuality.provisional : null,
-      measurements: count,
-    ),
+    if (model == null)
+      _makeValue(
+        run: run,
+        key: trimpRunValueKey,
+        unit: pointsUnit,
+        result: _unavailable<TrimpResult>(
+          switch (loadProfile.issues) {
+            final i when i.contains(LoadProfileIssue.missingRestingHeartRate) =>
+              UnavailableReason.missingRestingHeartRate,
+            final i when i.contains(LoadProfileIssue.missingCoefficients) =>
+              UnavailableReason.missingLoadCoefficients,
+            // Ruhepuls und Angabe da, aber die Reserve unbrauchbar: der Grund
+            // des Reservemodells (fehlende HFmax, PAR-018, PAR-019).
+            _ =>
+              reserve.check(basis, fitness) ??
+                  UnavailableReason.reserveTooSmall,
+          },
+          BanisterTrimp.methodIdUnresolved,
+          1,
+          fitness,
+          basis,
+        ),
+        measurements: count,
+        snapshot: snapshot,
+        sources: sorted,
+        computedAt: computedAt,
+        preprocessingVersion: preprocessingVersion,
+      )
+    else
+      buildRunTrimpValue(
+        run: run,
+        pre: pre,
+        basis: basis,
+        fitness: fitness,
+        sources: sources,
+        computedAt: computedAt,
+        preprocessingVersion: preprocessingVersion,
+        model: model,
+        trimpHeartRate: trimpHeartRate,
+      ),
   ];
+}
+
+/// Der Laufwert [trimpRunValueKey] mit dem anwendbaren Lastmodell [model]
+/// (FR-0197), ohne Zonenzeiten. Ohne Bewegungszeit ([pre] `null`) steht er
+/// „nicht verfügbar“ (`noMovingTime`) mit Methode und Version von [model],
+/// sonst rechnet [model]; reicht die Pulsabdeckung nicht für die volle
+/// Bewegungszeit, ist er vorläufig. Die übrigen Parameter wie bei
+/// [buildRunLoadValues]. Die Neuberechnung nach einer Basisänderung rechnet
+/// je Lauf nur diesen Wert neu, Zonenzeiten nie (L11, FR-0006, FR-0061).
+ComputedValue buildRunTrimpValue({
+  required StoredRun run,
+  required RunPreprocessing? pre,
+  required HeartRateBasis basis,
+  required FitnessParameters fitness,
+  required Set<String> sources,
+  required DateTime computedAt,
+  required String preprocessingVersion,
+  required LoadModel model,
+  HeartRateResult? trimpHeartRate,
+}) {
+  final FitnessResult<TrimpResult> trimp = pre == null
+      ? _unavailable(
+          UnavailableReason.noMovingTime,
+          model.method,
+          model.methodVersion,
+          fitness,
+          basis,
+        )
+      : model.compute(
+          basis: basis,
+          heartRate: trimpHeartRate ?? pre.heartRate,
+          movement: pre.movement,
+          p: fitness,
+        );
+  final t = trimp is FitnessAvailable<TrimpResult> ? trimp.value : null;
+  return _makeValue(
+    run: run,
+    key: trimpRunValueKey,
+    unit: pointsUnit,
+    result: trimp,
+    value: t?.points,
+    // Zu wenig Pulsabdeckung für die volle Bewegungszeit: vorläufig.
+    quality: t != null && t.incomplete ? ValueQuality.provisional : null,
+    measurements: pre?.heartRate.acceptedValues.length ?? 0,
+    snapshot: snapshotOf(basis),
+    sources: (sources.toList()..sort()),
+    computedAt: computedAt,
+    preprocessingVersion: preprocessingVersion,
+  );
+}
+
+FitnessUnavailable<T> _unavailable<T>(
+  UnavailableReason reason,
+  String method,
+  int version,
+  FitnessParameters fitness,
+  HeartRateBasis basis,
+) => FitnessUnavailable(
+  reason: reason,
+  method: method,
+  methodVersion: version,
+  parameterVersion: fitness.parameterVersion,
+  maxIsEstimated: basis.maxIsEstimated,
+);
+
+/// Ein Laufwert aus [result]: ohne Zahl mit Grund, wenn [result] nicht
+/// verfügbar ist (Qualität „nicht bestimmbar“), sonst [value] mit [quality]
+/// (Standard „gut“).
+ComputedValue _makeValue({
+  required StoredRun run,
+  required String key,
+  required String unit,
+  required FitnessResult<Object?> result,
+  required HeartRateBasis snapshot,
+  required List<String> sources,
+  required DateTime computedAt,
+  required String preprocessingVersion,
+  double? value,
+  ValueQuality? quality,
+  int measurements = 0,
+}) {
+  final reason = result is FitnessUnavailable ? result.reason : null;
+  return ComputedValue(
+    key: key,
+    value: reason == null ? value : null,
+    unavailableReason: reason,
+    heartRateBasis: snapshot,
+    preprocessingVersion: preprocessingVersion,
+    unit: unit,
+    computedAt: computedAt,
+    dataFrom: run.startedAt,
+    dataTo: run.endedAt,
+    measurementCount: measurements,
+    sources: sources,
+    method: result.method,
+    methodVersion: result.methodVersion,
+    parameterVersion: result.parameterVersion,
+    quality: reason != null
+        ? ValueQuality.undeterminable
+        : (quality ?? ValueQuality.good),
+  );
 }
 
 /// Zonenzeiten und TRIMP eines Laufs, wie sie am Lauf gespeichert sind. Ein

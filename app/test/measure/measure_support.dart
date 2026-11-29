@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:running_app/features/measure/resting_measure_controller.dart';
 import 'package:core/core.dart';
 import 'package:core/fakes.dart';
 

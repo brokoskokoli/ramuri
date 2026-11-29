@@ -14,6 +14,8 @@ export 'ports/location_access.dart';
 export 'ports/permission_status.dart';
 export 'ports/ppg_camera.dart';
 export 'ports/recording_service.dart';
+export 'ports/recording_service_port.dart';
+export 'ports/resting_measure_signal.dart';
 export 'ports/voice.dart';
 export 'ports/reminder_scheduler.dart';
 export 'ports/database_files.dart';

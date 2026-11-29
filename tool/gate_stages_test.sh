@@ -25,7 +25,11 @@ PFLICHT='tools|Debug-Quellen nur im Debug-Einstieg|python3 tool/check_debug_code
 tools|Debug-Prüfung Selbsttest|python3 tool/check_debug_code_test.py
 tools|Release-APK-Prüfung Selbsttest (Attrappen)|sh tool/check_release_apk_test.sh
 tools|Workflow-Anschlüsse|python3 tool/check_workflows.py
-tools|Workflow-Anschlüsse Selbsttest|python3 tool/check_workflows_test.py'
+tools|Workflow-Anschlüsse Selbsttest|python3 tool/check_workflows_test.py
+tools|Architektur (keine neuen Zyklen)|python3 tool/check_architecture.py
+tools|Architekturprüfung Selbsttest|python3 tool/check_architecture_test.py
+tools|Kanalvertrag|python3 tool/check_channels.py
+tools|Kanalvertrag Selbsttest|python3 tool/check_channels_test.py'
 
 # pflicht <gate-skript> <PLAN-Zeilen des vollen Laufs>: 0 = alle Pflichtschritte vorhanden; sonst je Abweichung "ABW ...".
 pflicht() {

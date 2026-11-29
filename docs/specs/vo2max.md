@@ -93,7 +93,7 @@ Das Modell ist bewusst ein nachvollziehbarer erster Schätzer. Es muss durch Ref
 ### FR-0073 — Auswahl geeigneter Abschnitte
 - **Status:** Approved | **Phase:** 1
 - **Quelle:** SRC-001 §8.4, Z. 413–425
-- **Verwandt:** FR-0075, OQ-0019, PAR-247, PAR-248
+- **Verwandt:** FR-0059, FR-0075, OQ-0019, PAR-247, PAR-248
 
 Nicht jeder Abschnitt ist geeignet; verwendet werden bevorzugt gleichmäßige Belastungsphasen. Vorläufige Auswahlregeln:
 

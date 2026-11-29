@@ -1,6 +1,6 @@
+import 'package:adapters/adapters.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:running_app/features/settings/app_version.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
