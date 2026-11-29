@@ -747,7 +747,7 @@ void main() {
         _section(0, reasons: ['paceVariation', 'heartRatePaceMismatch']),
       ]);
       expect(
-        text('expl_section_0_reasons'),
+        _reasons(0),
         'Gründe: Tempo zu ungleichmäßig, '
         'Puls passt nicht zum Tempo (Gurtkontakt?)',
       );
@@ -758,7 +758,7 @@ void main() {
         _section(0, reasons: ['paceVariation', 'heartRatePaceMismatch']),
       ]);
       expect(
-        text('expl_section_0_reasons'),
+        _reasons(0),
         "Reasons: pace too uneven, Heart rate doesn't match pace "
         '(strap contact?)',
       );
@@ -782,10 +782,7 @@ void main() {
         expect(find.textContaining('ging mit Gewicht'), findsNWidgets(2));
         expect(key('expl_section_0_reasons'), findsNothing);
         expect(key('expl_section_2_reasons'), findsNothing);
-        expect(
-          text('expl_section_1_reasons'),
-          'Gründe: zu steil bergauf oder bergab',
-        );
+        expect(_reasons(1), 'Gründe: zu steil bergauf oder bergab');
       },
     );
 
@@ -796,10 +793,7 @@ void main() {
         _section(0, discard: EstimateDiscard.implausible),
         _section(10),
       ]);
-      expect(
-        text('expl_section_0_reasons'),
-        'Gründe: Ergebnis außerhalb des plausiblen Bereichs',
-      );
+      expect(_reasons(0), 'Gründe: Ergebnis außerhalb des plausiblen Bereichs');
       expect(key('expl_section_1_reasons'), findsNothing);
       expect(
         find.textContaining('ging nicht in die Schätzung ein'),
@@ -812,7 +806,7 @@ void main() {
         _section(0, reasons: ['unknownFutureRule', 'gpsGap']),
         _section(10, reasons: ['unknownFutureRule']),
       ]);
-      expect(text('expl_section_0_reasons'), 'Gründe: GPS-Lücke');
+      expect(_reasons(0), 'Gründe: GPS-Lücke');
       expect(key('expl_section_1_reasons'), findsNothing);
       expect(find.textContaining('unknownFutureRule'), findsNothing);
       expect(tester.takeException(), isNull);
@@ -834,6 +828,13 @@ void main() {
       }
     });
   });
+}
+
+/// Zweite Zeile des Abschnitts [i]; prüft zuerst, dass es sie genau einmal
+/// gibt.
+String _reasons(int i) {
+  expect(key('expl_section_${i}_reasons'), findsOneWidget);
+  return text('expl_section_${i}_reasons');
 }
 
 /// Abschnitt ab Minute [minute] des Laufs vom 1.6. (5 min); [used] mit
