@@ -2,7 +2,9 @@ import 'package:core/core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:running_app/features/transparency/section_reason_text.dart';
 import 'package:running_app/features/transparency/value_explanation_screen.dart';
+import 'package:running_app/l10n/app_localizations.dart';
 
 import 'app_harness.dart';
 import 'history_summary_test.dart' show openHistory, seedRun, started, text;
@@ -736,6 +738,145 @@ void main() {
       handle.dispose();
     });
   });
+
+  group('Gründe je VO₂max-Abschnitt (FR-0059, FR-0073)', () {
+    testWidgets('abgelehnter Abschnitt nennt die Regeln in Reihenfolge (de)', (
+      tester,
+    ) async {
+      await _explainSections(tester, [
+        _section(0, reasons: ['paceVariation', 'heartRatePaceMismatch']),
+      ]);
+      expect(
+        text('expl_section_0_reasons'),
+        'Gründe: Tempo zu ungleichmäßig, '
+        'Puls passt nicht zum Tempo (Gurtkontakt?)',
+      );
+    });
+
+    testWidgets('abgelehnter Abschnitt nennt die Regeln (en)', (tester) async {
+      await _explainSections(tester, locale: 'en', [
+        _section(0, reasons: ['paceVariation', 'heartRatePaceMismatch']),
+      ]);
+      expect(
+        text('expl_section_0_reasons'),
+        "Reasons: pace too uneven, Heart rate doesn't match pace "
+        '(strap contact?)',
+      );
+    });
+
+    testWidgets(
+      'verwendeter Abschnitt ohne Gründe, Einschränkung übersprungen',
+      (tester) async {
+        await _explainSections(tester, [
+          _section(0, reasons: ['noAltitude'], used: true),
+          _section(10, reasons: ['gradient', 'noAltitude']),
+        ]);
+        expect(find.textContaining('ging mit Gewicht'), findsOneWidget);
+        expect(key('expl_section_0_reasons'), findsNothing);
+        expect(
+          text('expl_section_1_reasons'),
+          'Gründe: zu steil bergauf oder bergab',
+        );
+      },
+    );
+
+    testWidgets('ohne Regel: Verwerfungsgrund, ohne beides keine Zeile', (
+      tester,
+    ) async {
+      await _explainSections(tester, [
+        _section(0, discard: EstimateDiscard.implausible),
+        _section(10),
+      ]);
+      expect(
+        text('expl_section_0_reasons'),
+        'Gründe: Ergebnis außerhalb des plausiblen Bereichs',
+      );
+      expect(key('expl_section_1_reasons'), findsNothing);
+      expect(
+        find.textContaining('ging nicht in die Schätzung ein'),
+        findsNWidgets(2),
+      );
+    });
+
+    testWidgets('unbekannte Namen werden übersprungen', (tester) async {
+      await _explainSections(tester, [
+        _section(0, reasons: ['unknownFutureRule', 'gpsGap']),
+        _section(10, reasons: ['unknownFutureRule']),
+      ]);
+      expect(text('expl_section_0_reasons'), 'Gründe: GPS-Lücke');
+      expect(key('expl_section_1_reasons'), findsNothing);
+      expect(find.textContaining('unknownFutureRule'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    test('jede Regel und jeder Verwerfungsgrund hat einen Text (de, en)', () {
+      for (final lang in ['de', 'en']) {
+        final l10n = lookupAppLocalizations(Locale(lang));
+        for (final rule in SectionRule.values) {
+          final t = sectionRuleText(l10n, rule);
+          expect(t.trim(), isNotEmpty, reason: '$lang ${rule.name}');
+          expect(t, isNot(rule.name), reason: '$lang ${rule.name}');
+        }
+        for (final discard in EstimateDiscard.values) {
+          final t = sectionDiscardText(l10n, discard);
+          expect(t.trim(), isNotEmpty, reason: '$lang ${discard.name}');
+          expect(t, isNot(discard.name), reason: '$lang ${discard.name}');
+        }
+      }
+    });
+  });
+}
+
+/// Abschnitt ab Minute [minute] des Laufs vom 1.6. (5 min); [used] mit
+/// Schätzung und Gewicht 1, sonst abgelehnt bzw. verworfen.
+ValueSection _section(
+  int minute, {
+  List<String> reasons = const [],
+  EstimateDiscard? discard,
+  bool used = false,
+}) {
+  final start = DateTime.utc(2026, 6, 1, 8, minute);
+  return ValueSection(
+    start: start,
+    end: start.add(const Duration(minutes: 5)),
+    weight: used ? 1 : 0,
+    lateFactor: 1,
+    status: used || reasons.isEmpty
+        ? SectionStatus.eligible
+        : SectionStatus.rejected,
+    reasons: reasons,
+    discard: discard,
+    estimate: used ? 45 : null,
+  );
+}
+
+/// Lauf mit gespeicherter VO₂max aus [sections]; öffnet deren Erklärung.
+Future<void> _explainSections(
+  WidgetTester tester,
+  List<ValueSection> sections, {
+  String locale = 'de',
+}) async {
+  final d = await started(tester, locale: locale);
+  d.clock.set(DateTime.utc(2026, 6, 3, 12));
+  final id = await seedRun(d.session, DateTime.utc(2026, 6, 1, 8));
+  await d.session.values.createOriginals(ValueOwner.run(id), [
+    ComputedValue(
+      key: vo2maxRunValueKey,
+      value: 45,
+      unit: vo2maxUnit,
+      computedAt: d.clock.now(),
+      dataFrom: DateTime.utc(2026, 6, 1, 8),
+      dataTo: DateTime.utc(2026, 6, 1, 8, 30),
+      measurementCount: sections.where((s) => s.estimate != null).length,
+      sources: const ['gps', 'strap'],
+      method: 'm',
+      methodVersion: 1,
+      parameterVersion: 1,
+      quality: ValueQuality.good,
+      sections: sections,
+    ),
+  ]);
+  await showExplanationFor(tester, d, vo2maxRunValueKey, runId: id);
 }
 
 /// Öffnet die Erklärung ohne Umweg über eine Liste (Tageswert).
