@@ -186,6 +186,46 @@ class _UnusableReserve extends HeartRateReserveModel {
   );
 }
 
+/// Zählendes Test-Zonenmodell: rechnet wie die Reservezonen (gleiche Methode
+/// und Version) und zählt die Aufrufe von [timeInZones].
+class _CountingZones extends ReserveZoneModel {
+  _CountingZones();
+
+  static const _inner = ReserveZones(reserve: HeartRateReserve());
+
+  int timeInZonesCalls = 0;
+
+  @override
+  String get method => 'test-counting-zones';
+  @override
+  int get methodVersion => _inner.methodVersion;
+  @override
+  AlgorithmCategory get category => _inner.category;
+
+  @override
+  FitnessResult<ReserveZonePlacement> zoneFor(
+    HeartRateBasis basis,
+    int bpm,
+    FitnessParameters p,
+  ) => _inner.zoneFor(basis, bpm, p);
+
+  @override
+  FitnessResult<ReserveZoneTimes> timeInZones({
+    required HeartRateBasis basis,
+    required HeartRateResult heartRate,
+    required MovementResult movement,
+    required FitnessParameters p,
+  }) {
+    timeInZonesCalls++;
+    return _inner.timeInZones(
+      basis: basis,
+      heartRate: heartRate,
+      movement: movement,
+      p: p,
+    );
+  }
+}
+
 AlgorithmRegistry _withLoadModel() => AlgorithmRegistry.standard()
   ..register(loadModelFamily, const _OtherLoadModel())
   ..setActive(loadModelFamily, 'test-trimp', 9);
@@ -373,6 +413,66 @@ void main() {
         }
       },
     );
+
+    test('Neuberechnung nach Basisänderung: nur der TRIMP, keine '
+        'Zonenzeiten gerechnet (L11)', () async {
+      final counting = _CountingZones();
+      final reg = AlgorithmRegistry.standard()
+        ..register(reserveZonesFamily, counting)
+        ..setActive(
+          reserveZonesFamily,
+          counting.method,
+          counting.methodVersion,
+        );
+      // Lauf mit TRIMP und VO2max-Laufwert.
+      final full = await w.seedRun(DateTime.utc(2030, 2, 18, 8));
+      await w.calc(algorithms: reg).calculateAfterRun(full);
+      expect(counting.timeInZonesCalls, greaterThan(0));
+      final fullValues = {
+        for (final p in await w.session.values.read(ValueOwner.run(full)))
+          p.original.key: p.original,
+      };
+      // Lauf nur mit TRIMP (ohne Laufwert).
+      final trimpOnly = await w.seedRun(DateTime.utc(2030, 2, 19, 8));
+      await w.session.values.createOriginals(ValueOwner.run(trimpOnly), [
+        fullValues[trimpRunValueKey]!,
+      ]);
+      // Lauf ohne gespeicherten TRIMP (nur Laufwert).
+      final noTrimp = await w.seedRun(DateTime.utc(2030, 2, 20, 8));
+      await w.session.values.createOriginals(ValueOwner.run(noTrimp), [
+        fullValues[vo2maxRunValueKey]!,
+      ]);
+      final zonesBefore = {
+        for (final k in _zoneKeys)
+          k: (await _loadValues(w, full))[k]!.heartRateBasis!.maxBpm,
+      };
+
+      counting.timeInZonesCalls = 0;
+      final s = w.recalc(algorithms: reg);
+      await w.session.profile.save(profile180);
+      final offer = await s.profileChanged(
+        before: profile190,
+        after: profile180,
+      );
+      await s.confirm(offer!);
+
+      expect(counting.timeInZonesCalls, 0, reason: 'keine Zonenzeiten');
+      for (final id in [full, trimpOnly]) {
+        final t = (await _loadValues(w, id))[trimpRunValueKey]!;
+        expect(t.heartRateBasis!.maxBpm, 180, reason: 'Lauf $id');
+        expect(t.value, isNotNull, reason: 'Lauf $id');
+        expect(t.dataFrom, (await w.session.runs.get(id))!.startedAt);
+      }
+      final stored = (await w.session.values.readRunValues(
+        runLoadValueKeys,
+      ))[noTrimp];
+      expect(stored?[trimpRunValueKey], isNull, reason: 'kein TRIMP neu');
+      expect({
+        for (final k in _zoneKeys)
+          k: (await _loadValues(w, full))[k]!.heartRateBasis!.maxBpm,
+      }, zonesBefore);
+      await s.dispose();
+    });
 
     test('checkVersions: kein Angebot für Zonenzeiten (L11)', () async {
       final id = await w.seedRun(DateTime.utc(2030, 2, 20, 8));
