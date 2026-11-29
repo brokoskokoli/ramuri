@@ -19,8 +19,9 @@ Gefunden wird auf beiden Seiten:
   Funktion fun f(p: String, …), an die call.method als erstes Argument geht.
 Zuordnung zum Kanal: über die Dateien der Tabellenzeile (eine Datei darf mehrere Kanäle bedienen).
 
-Rot ist jeder Name, der in der Tabelle fehlt, nur in der Tabelle steht oder auf einer Seite fehlt; dazu falsche Art,
-eine Datei, die einen Kanal nutzt, aber nicht in seiner Zeile steht, und eine Datei der Zeile ohne Bezug zum Kanal.
+Rot ist jeder Name, der in der Tabelle fehlt (auch ein Konstruktor-Name ohne PREFIX), nur in der Tabelle steht oder auf einer Seite fehlt; dazu falsche Art,
+eine Datei, die einen Kanal nutzt, aber nicht in seiner Zeile steht, eine Datei der Zeile ohne Bezug zum Kanal und
+eine Dart-Datei der Tabelle außerhalb der Kanalregel (check_architecture.CHANNEL_ALLOWED).
 Fail-closed: fehlende Tabelle oder Spalten, doppelte Zeilen, fehlende oder unlesbare Dateien, symbolische Links,
 Kanalnamen mit Ausdrücken, nicht auflösbare Namen und jede andere Form von Methodenaufruf, call.method,
 setMethodCallHandler oder Rückrufen von Kotlin nach Dart (invokeMethod in Kotlin, Handler in Dart)."""
@@ -215,6 +216,9 @@ def read_contract(root):
         if name in channels:
             err(CONTRACT, line, f"Kanal {name} doppelt in der Tabelle")
             continue
+        for f in dart:
+            if not any(f == a or (a.endswith("/") and f.startswith(a)) for a in ca.CHANNEL_ALLOWED):
+                err(CONTRACT, line, f"Datei {f} von {name} liegt außerhalb von {' und '.join(ca.CHANNEL_ALLOWED)}")
         for f in dart + kotlin:
             p = os.path.join(root, f)
             if os.path.islink(p) or not os.path.isfile(p):
@@ -512,6 +516,10 @@ def compare(channels, methods, side, key, names, ctors, meths):
         for f, l in sorted(where.items()):
             if f not in channels[name][key]:
                 err(f, l, f"Kanal {name}: Datei steht nicht in der Spalte {side} der Tabelle {CONTRACT}")
+    for name, arts in sorted(ctors.items()):
+        if name not in channels and name not in names:  # Name ohne PREFIX: nur über den Konstruktor gefunden
+            for art, (f, l) in sorted(arts.items()):
+                err(f, l, f"Kanal {name} ({side}, {art}) fehlt in der Tabelle {CONTRACT}")
     for name, c in sorted(channels.items()):
         if name not in names:
             err(CONTRACT, c["line"], f"Kanal {name} nur in der Tabelle, fehlt in {side}")
