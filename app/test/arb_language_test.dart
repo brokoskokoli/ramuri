@@ -77,6 +77,15 @@ final Map<String, RegExp> negated = {
     r'^(Kamera-Bildverarbeitung \(Diagnose\)|'
     r'Camera image processing \(diagnostics\))$',
   ),
+  // FR-0073, PAR-025: Gründe eines VO₂max-Abschnitts; „accurate“ meint die
+  // gemeldete Genauigkeit der GPS-Punkte, keine Aussage über den Wert. Nur
+  // genau diese beiden Texte.
+  'sectionReasonGpsMedianAccuracy': RegExp(
+    r'^(GPS zu ungenau|GPS too inaccurate)$',
+  ),
+  'sectionReasonGpsAccuracyShare': RegExp(
+    r'^(zu wenige genaue GPS-Punkte|too few accurate GPS points)$',
+  ),
   // FR-0203: fester Text, Wortlaut vorbehaltlich OQ-0048.
   'planWarnBannerText': RegExp(
     r'Diese App stellt keine Diagnose|This app does not provide a diagnosis',

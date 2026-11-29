@@ -200,6 +200,7 @@ Der Nutzer kann nachvollziehen, warum ein Fitnesswert berechnet oder nicht berec
 **Akzeptanzkriterien:**
 - [ ] Alle sechs Fragen lassen sich für einen berechneten Wert in der App beantworten.
 - [ ] Bei einem nicht berechneten Wert ist der Grund sichtbar (ACC-06).
+- [ ] In der Erklärung einer VO₂max des Laufs steht je bewertetem Abschnitt, der nicht einging, der Grund (verletzte Regeln nach FR-0073 oder der Verwerfungsgrund nach PAR-032/PAR-033); unbekannte gespeicherte Gründe werden nicht angezeigt.
 
 ## Offene Fragen
 <!-- BEGIN OQ -->
