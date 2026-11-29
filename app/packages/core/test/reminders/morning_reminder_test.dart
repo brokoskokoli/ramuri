@@ -2,6 +2,9 @@
 import 'dart:typed_data';
 
 import 'package:core/core.dart';
+
+import '../support/process_zone_clock.dart';
+
 import 'package:core/fakes.dart';
 import 'package:test/test.dart';
 
@@ -18,7 +21,7 @@ const _validated = {ValidationQuantity.lnRmssdSupine: ValidationState.passed};
 
 void main() {
   // Ortszeit 05:00; Erinnerung 06:30.
-  final clock = FakeClock(DateTime(2026, 11, 15, 5));
+  final clock = ProcessZoneClock(DateTime(2026, 11, 15, 5));
   late StorageSession session;
   late FakeReminderScheduler scheduler;
 
@@ -64,7 +67,7 @@ void main() {
           expected,
         );
         if (expected == MorningReminderSyncResult.scheduled) {
-          expect(scheduler.morningAt, DateTime(2026, 11, 15, 6, 30));
+          expect(scheduler.morningAt, DateTime(2026, 11, 15, 6, 30).toUtc());
         } else {
           expect(scheduler.morningAt, isNull);
         }
@@ -94,7 +97,7 @@ void main() {
   });
 
   test('Neuplanung beim Öffnen: nach 06:30 der nächste Tag', () async {
-    final late = FakeClock(DateTime(2026, 11, 15, 7));
+    final late = ProcessZoneClock(DateTime(2026, 11, 15, 7));
     await MorningReminderSettings(enabled: true)
         .save(session.settings, at: late.now());
     await SettingsDeveloperModeStore(session.settings, late).set(true);
@@ -104,7 +107,7 @@ void main() {
       scheduler: scheduler,
       texts: _Texts(),
     );
-    expect(scheduler.morningAt, DateTime(2026, 11, 16, 6, 30));
+    expect(scheduler.morningAt, DateTime(2026, 11, 16, 6, 30).toUtc());
   });
 
   test('Text und Kanal ohne Werte, eigener Kanal', () async {

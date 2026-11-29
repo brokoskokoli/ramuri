@@ -43,7 +43,7 @@ class ReadinessInputs {
     required this.today,
     required this.now,
     this.utcOffset = Duration.zero,
-    this.dayStart,
+    required this.dayStart,
     this.hrvHealthConnect,
     this.restingHrHealthConnect,
     this.cameraDeviations = const [],
@@ -72,9 +72,9 @@ class ReadinessInputs {
   final Duration utcOffset;
 
   /// Beginn des Ortstags (lokale Mitternacht) als UTC-Zeitpunkt; die
-  /// Hauptschlafphase gilt bis Mitternacht ihres Endtags (PAR-164). Ohne
-  /// Angabe die lokale Mitternacht von [now] ([localDayStart]).
-  final DateTime? dayStart;
+  /// Hauptschlafphase gilt bis Mitternacht ihres Endtags (PAR-164). Der
+  /// Aufrufer bildet ihn über die Uhr ([localDayStart]).
+  final DateTime dayStart;
 
   /// Health-Connect-Reihe je Faktor (Teil A, PAR-189).
   final DeviationResult? hrvHealthConnect;

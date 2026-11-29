@@ -1,4 +1,7 @@
 import 'package:core/core.dart';
+
+import '../support/process_zone_clock.dart';
+
 import 'package:test/test.dart';
 
 final now = DateTime.utc(2026, 11, 14, 8);
@@ -64,14 +67,56 @@ void main() {
       );
       DateTime local(int d, int h, [int m = 0]) =>
           DateTime(2026, 11, d, h, m).toUtc();
-      expect(hp.mainSleep([night], local(14, 7)), isNotNull); // Ende = jetzt
-      expect(hp.mainSleep([night], local(14, 12)), isNotNull);
+      expect(
+        hp.mainSleep(
+          [night],
+          local(14, 7),
+          dayStart: localDayStart(local(14, 7), processZone),
+        ),
+        isNotNull,
+      ); // Ende = jetzt
+      expect(
+        hp.mainSleep(
+          [night],
+          local(14, 12),
+          dayStart: localDayStart(local(14, 12), processZone),
+        ),
+        isNotNull,
+      );
       // 23:59 liegt 16 h 59 min nach dem Ende und zählt noch.
-      expect(hp.mainSleep([night], local(14, 23, 59)), isNotNull);
-      expect(hp.mainSleep([night], local(15, 0)), isNull);
-      expect(hp.mainSleep([night], local(15, 6)), isNull);
+      expect(
+        hp.mainSleep(
+          [night],
+          local(14, 23, 59),
+          dayStart: localDayStart(local(14, 23, 59), processZone),
+        ),
+        isNotNull,
+      );
+      expect(
+        hp.mainSleep(
+          [night],
+          local(15, 0),
+          dayStart: localDayStart(local(15, 0), processZone),
+        ),
+        isNull,
+      );
+      expect(
+        hp.mainSleep(
+          [night],
+          local(15, 6),
+          dayStart: localDayStart(local(15, 6), processZone),
+        ),
+        isNull,
+      );
       // Vor dem Ende (Zukunft) zählt sie nicht.
-      expect(hp.mainSleep([night], local(14, 6, 59)), isNull);
+      expect(
+        hp.mainSleep(
+          [night],
+          local(14, 6, 59),
+          dayStart: localDayStart(local(14, 6, 59), processZone),
+        ),
+        isNull,
+      );
     });
     test('Mitternacht einschließlich: Ende 00:00 zählt für diesen Tag', () {
       final s = SleepSession(
@@ -80,13 +125,19 @@ void main() {
         end: DateTime(2026, 11, 14).toUtc(),
       );
       final at = DateTime(2026, 11, 14, 10).toUtc();
-      expect(hp.mainSleep([s], at), isNotNull);
+      expect(
+        hp.mainSleep([s], at, dayStart: localDayStart(at, processZone)),
+        isNotNull,
+      );
       final before = SleepSession(
         origin: 'a',
         start: s.start,
         end: s.end.subtract(const Duration(minutes: 1)),
       );
-      expect(hp.mainSleep([before], at), isNull);
+      expect(
+        hp.mainSleep([before], at, dayStart: localDayStart(at, processZone)),
+        isNull,
+      );
     });
     test('Ende am Vortag zählt nicht, auch wenn weniger als 16 h her', () {
       // Ende 23:30 am Vortag, jetzt 08:00: 8,5 h her, aber anderer Ortstag.
@@ -95,7 +146,17 @@ void main() {
         start: DateTime(2026, 11, 13, 19).toUtc(),
         end: DateTime(2026, 11, 13, 23, 30).toUtc(),
       );
-      expect(hp.mainSleep([s], DateTime(2026, 11, 14, 8).toUtc()), isNull);
+      expect(
+        hp.mainSleep(
+          [s],
+          DateTime(2026, 11, 14, 8).toUtc(),
+          dayStart: localDayStart(
+            DateTime(2026, 11, 14, 8).toUtc(),
+            processZone,
+          ),
+        ),
+        isNull,
+      );
     });
     test('Zeitzone: Mitternacht ist lokal (Versatz +14 h und −10 h)', () {
       // Gleiche UTC-Zeitpunkte, verschiedene Ortstage.

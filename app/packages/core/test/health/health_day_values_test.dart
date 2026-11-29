@@ -1,4 +1,7 @@
 import 'package:core/core.dart';
+
+import '../support/process_zone_clock.dart';
+
 import 'package:test/test.dart';
 
 void main() {
@@ -88,15 +91,21 @@ void main() {
     'localDayStart: lokale Mitternacht des Ortstags, wie localDayRanges',
     () {
       final at = DateTime(2026, 3, 29, 23, 59);
-      expect(localDayStart(at), DateTime(2026, 3, 29).toUtc());
-      expect(localDayStart(at), localDayRanges(at, 1).single.start);
-      expect(localDayStart(at.toUtc()), DateTime(2026, 3, 29).toUtc());
-      expect(localDayStart(at).toLocal().hour, 0);
+      expect(localDayStart(at, processZone), DateTime(2026, 3, 29).toUtc());
+      expect(
+        localDayStart(at, processZone),
+        localDayRanges(at, 1, processZone).single.start,
+      );
+      expect(
+        localDayStart(at.toUtc(), processZone),
+        DateTime(2026, 3, 29).toUtc(),
+      );
+      expect(localDayStart(at, processZone).toLocal().hour, 0);
     },
   );
 
   test('localDayRanges: lokale Mitternacht, Länge folgt der Ortszeit', () {
-    final r = localDayRanges(DateTime(2026, 3, 29, 12), 3);
+    final r = localDayRanges(DateTime(2026, 3, 29, 12), 3, processZone);
     expect(r, hasLength(3));
     expect(r[0].end, r[1].start);
     expect(r[0].start, DateTime(2026, 3, 29).toUtc());

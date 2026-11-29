@@ -1,6 +1,9 @@
 // Gründe fehlender Faktoren (FR-0111): je Grund feste Eingaben, fester
 // Ortstag und feste Versätze (keine Wanduhr, keine Zeitzone des Rechners).
 import 'package:core/core.dart';
+
+import '../support/process_zone_clock.dart';
+
 import 'package:test/test.dart';
 
 const _cet = Duration(hours: 1);
@@ -698,6 +701,10 @@ void main() {
           release: _dev,
           sleepBand: SleepBand.from7to8,
           morningMeasurements: [_m(_today)],
+          dayStart: localDayStart(
+            _today.add(const Duration(hours: 12)),
+            processZone,
+          ),
         ),
       );
       expect(r.missingReasons.containsKey(ReadinessFactorId.sleep), isFalse);

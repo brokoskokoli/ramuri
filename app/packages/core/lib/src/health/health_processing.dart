@@ -21,17 +21,16 @@ class HealthProcessing {
   /// am Ortstag von [now] geendet hat – ab [dayStart] (lokale Mitternacht,
   /// einschließlich) bis [now] (einschließlich, nicht in der Zukunft) – und
   /// mindestens 3 h dauert (Grenze einschließlich). Sie gilt damit bis
-  /// Mitternacht des Endtags, am Folgetag nicht mehr. Ohne [dayStart] gilt die
-  /// lokale Mitternacht von [now] in der Zeitzone des Systems
-  /// ([localDayStart]). Mehrere Quellen: Quellen mit Schlafphasen vor Quellen
-  /// ohne, darunter die längste. Gleich lang: die später beendete, dann die
+  /// Mitternacht des Endtags, am Folgetag nicht mehr. [dayStart] legt der
+  /// Aufrufer über die Uhr fest ([localDayStart]). Mehrere Quellen: Quellen
+  /// mit Schlafphasen vor Quellen ohne, darunter die längste. Gleich lang: die später beendete, dann die
   /// mit dem kleineren Namen.
   SleepSession? mainSleep(
     Iterable<SleepSession> sessions,
     DateTime now, {
-    DateTime? dayStart,
+    required DateTime dayStart,
   }) {
-    final oldest = dayStart ?? localDayStart(now);
+    final oldest = dayStart;
     final best = <String, SleepSession>{};
     for (final s in sessions) {
       if (s.end.isAfter(now) || s.end.isBefore(oldest)) {

@@ -146,8 +146,9 @@ class ReadinessService {
         await _consents.isGranted(healthSourceKey(HealthDataKind.sleep));
 
     final days = localDayRanges(
-      DateTime(today.year, today.month, today.day - _referenceDays),
+      localInstant(clock, today.year, today.month, today.day - _referenceDays),
       _referenceDays + 1,
+      clock,
     );
     final from = days.first.start;
     final to = days.last.end;
@@ -167,6 +168,7 @@ class ReadinessService {
         samples: samples,
         sessions: sessions,
         days: days,
+        clock: clock,
       );
     }
     final rhr = rhrOn
@@ -179,6 +181,7 @@ class ReadinessService {
               to,
             ),
             days: days,
+            clock: clock,
           )
         : null;
 

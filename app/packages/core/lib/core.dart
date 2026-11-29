@@ -51,6 +51,7 @@ export 'src/archive/archive_restore.dart';
 export 'src/archive/archive_schema.dart';
 export 'src/archive/framed_archive_cipher.dart';
 export 'src/calendar/calendar_day.dart';
+export 'src/calendar/local_time.dart';
 export 'src/calendar/run_day.dart';
 export 'src/consent/consent_service.dart';
 export 'src/consent/consent_sources.dart';

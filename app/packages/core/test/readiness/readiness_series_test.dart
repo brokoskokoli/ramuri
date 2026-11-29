@@ -1,4 +1,7 @@
 import 'package:core/core.dart';
+
+import '../support/process_zone_clock.dart';
+
 import 'package:test/test.dart';
 
 import 'readiness_helpers.dart';
@@ -84,6 +87,7 @@ void main() {
           samples: samples,
           sessions: sessions,
           days: days,
+          clock: processZone,
         );
         expect(r.z, isNotNull);
         expect(r.todayIsFallback, isTrue);
@@ -108,6 +112,7 @@ void main() {
         samples: samples,
         sessions: sessions,
         days: days,
+        clock: processZone,
       );
       expect(r.z, isNotNull);
       expect(r.origin, isNotNull);
@@ -119,6 +124,7 @@ void main() {
         ],
         sessions: sessions,
         days: days,
+        clock: processZone,
       );
       expect(r2.z, r.z);
     });
