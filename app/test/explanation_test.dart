@@ -770,9 +770,18 @@ void main() {
         await _explainSections(tester, [
           _section(0, reasons: ['noAltitude'], used: true),
           _section(10, reasons: ['gradient', 'noAltitude']),
+          // Verwendet ist verwendet: auch ein gespeicherter Regelname oder
+          // Verwerfungsgrund ergibt keine zweite Zeile.
+          _section(
+            20,
+            reasons: ['tooShort'],
+            discard: EstimateDiscard.zeroWeight,
+            used: true,
+          ),
         ]);
-        expect(find.textContaining('ging mit Gewicht'), findsOneWidget);
+        expect(find.textContaining('ging mit Gewicht'), findsNWidgets(2));
         expect(key('expl_section_0_reasons'), findsNothing);
+        expect(key('expl_section_2_reasons'), findsNothing);
         expect(
           text('expl_section_1_reasons'),
           'Gründe: zu steil bergauf oder bergab',
