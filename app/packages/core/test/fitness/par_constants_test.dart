@@ -537,9 +537,9 @@ final Map<String, List<Object>> parCodeValues = {
   'PAR-175': [_hint.maxDaysInRow],
   'PAR-178': [
     _hint.increaseMinDaysOfData,
-    ..._doc([7], 'Fenster der letzten Tage; im Code als Literal.'),
+    _hint.increaseRecentDays,
     _hint.increaseFactor,
-    ..._doc([21], 'Vergleichsfenster davor; im Code als Literal.'),
+    _hint.increaseBaselineDays,
   ],
   'PAR-180': [_hint.pauseMinDays, _hint.longPauseDays / 7],
   'PAR-181': [_hint.longPauseDays / 7],
@@ -548,6 +548,11 @@ final Map<String, List<Object>> parCodeValues = {
     ..._doc([1], 'Unterste Stufe des Befindens.'),
     _hint.wellbeingMax,
     _hint.wellbeingMaxAgeDays,
+  ],
+  'PAR-188': [
+    ..._doc([1], 'Untere Grenze der Befindensskala, keine Schwelle.'),
+    _plan.fatigueMaxWellbeing,
+    _plan.fatigueMaxAgeDays,
   ],
   'PAR-210': [
     treadmillInclineMinPercent,
