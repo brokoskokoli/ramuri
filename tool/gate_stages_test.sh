@@ -6,7 +6,8 @@
 # - falsche Aufrufe (unbekannte Stufe, --stage ohne Namen, zwei Modi, --list-stages mit --dry-run) enden mit Exit 2,
 # - jeder Pflichtschritt (Liste PFLICHT: Stufe, Name, Befehl) steht als "PLAN <stufe> <name>" im vollen Lauf und in
 #   --stage <stufe>, und gate.sh hat genau eine step-Zeile mit dieser Stufe, diesem Namen und genau diesem Befehl.
-#   So fällt ein entfernter, entschärfter oder verschobener Schritt auf (z. B. die Debug-Prüfung, SEC-0009).
+#   So fällt ein entfernter, entschärfter oder verschobener Schritt auf (z. B. die Debug-Prüfung, SEC-0009, oder die
+#   Prüfung der Workflow-Anschlüsse).
 # Gegenprobe: Kopien von gate.sh mit eingebautem Fehler (Schritt in keiner Stufe, Schritt in allen Stufen, Stufe
 # fehlt in der Liste, Pflichtschritt durch ":" ersetzt, Befehl durch "true" ersetzt, in andere Stufe verschoben)
 # müssen rot sein.
@@ -22,7 +23,9 @@ fails=0
 # Pflichtschritte: je Zeile <stufe>|<name>|<befehl>, Befehl genau so wie in der step-Zeile von gate.sh.
 PFLICHT='tools|Debug-Quellen nur im Debug-Einstieg|python3 tool/check_debug_code.py static
 tools|Debug-Prüfung Selbsttest|python3 tool/check_debug_code_test.py
-tools|Release-APK-Prüfung Selbsttest (Attrappen)|sh tool/check_release_apk_test.sh'
+tools|Release-APK-Prüfung Selbsttest (Attrappen)|sh tool/check_release_apk_test.sh
+tools|Workflow-Anschlüsse|python3 tool/check_workflows.py
+tools|Workflow-Anschlüsse Selbsttest|python3 tool/check_workflows_test.py'
 
 # pflicht <gate-skript> <PLAN-Zeilen des vollen Laufs>: 0 = alle Pflichtschritte vorhanden; sonst je Abweichung "ABW ...".
 pflicht() {
