@@ -12,7 +12,8 @@ Aufruf.
 Genauer Aufruf: Ein Schritt, der das Skript im Code seines run nennt (Teilzeichenkette ohne Shell-Kommentar),
 muss genau eine Codezeile haben (Leer- und Kommentarzeilen zählen nicht; Shell-Kommentar am Zeilenende und Leerraum
 abgetrennt), und diese ist genau der erwartete Befehl – nichts davor, dahinter oder daneben, gleich ob run: einzeilig,
-run: | oder run: > ist (bei > sind mehrere Codezeilen ebenfalls rot). So verschluckt kein angehängtes || true und
+run: | oder run: > ist (bei > sind mehrere Codezeilen ebenfalls rot; ebenso tiefer eingerückte Folgezeilen
+eines einzeiligen run:, die YAML an den Wert anhängt). So verschluckt kein angehängtes || true und
 kein vorangestelltes exit 0 den Exit-Code. Ein zweiter Schritt, der das Skript nennt, ist rot („genau ein“).
 
 Regeln (Meldung `<datei>:<zeile>: <regel> …`, ohne Zeile, wenn etwas fehlt):
@@ -186,9 +187,13 @@ def parse_step(lines, lo, hi, item_col):
         if key == "run":
             if value.startswith(("|", ">")):
                 st.run = [t.strip() for t in cont if not is_skip(t)]
-            elif value:
-                v = unquote(strip_comment(value)) if value[0] in "'\"" else value
-                st.run = [v] if not v.startswith("#") else []
+            else:
+                # Einfacher oder gequoteter Wert: tiefer eingerückte Folgezeilen gehören zum Wert
+                # (YAML faltet sie mit Leerzeichen an die erste Zeile). Sie zählen als eigene
+                # Codezeilen, damit ein „|| true“ in der Folgezeile nicht übersehen wird (fail-closed).
+                v = unquote(strip_comment(value)) if value and value[0] in "'\"" else value
+                head = [v] if v and not v.startswith("#") else []
+                st.run = head + [t.strip() for t in cont if not is_skip(t)]
         elif key == "env":
             for t in cont:
                 if is_skip(t):
