@@ -10,11 +10,12 @@ stehen auf beiden Seiten als Zeichenketten; diese Tabelle ist ihre eine maßgebl
 **Prüfung:** `tool/check_channels.py` (Selbsttest `tool/check_channels_test.py`, beide im Gate, auch in `--fast`) liest
 die drei Tabellen unten und durchsucht Dart (`app/lib/`, `app/packages/adapters/lib/`) und Kotlin
 (`app/android/app/src/main/kotlin/`). Rot ist jeder Kanal- oder Methodenname, der auf einer Seite fehlt, in der
-Tabelle fehlt oder nur in der Tabelle steht, ebenso eine falsche Art und eine Datei, die einen Kanal nutzt, aber nicht
-in seiner Zeile steht. Was die Prüfung als Methode erkennt, steht im Kopf des Skripts. Argumente und Antworten sind
+Tabelle fehlt oder nur in der Tabelle steht (auch ein Kanal, dessen Name nicht mit `ramuri/` beginnt), ebenso eine
+falsche Art, eine Datei, die einen Kanal nutzt, aber nicht in seiner Zeile steht, und eine Dart-Datei außerhalb von
+`app/packages/adapters/lib/` und `app/lib/app_dependencies.dart`. Was die Prüfung als Methode erkennt, steht im Kopf des Skripts. Argumente und Antworten sind
 Beschreibung und werden nicht maschinell geprüft.
 
-**Regel:** Kanäle (`MethodChannel`, `EventChannel`, …) stehen in Dart nur unter `app/packages/adapters/lib/` und in
+**Regel:** Kanäle (`MethodChannel`, `EventChannel`, …) und Aufrufe an ihnen (`invokeMethod`, `receiveBroadcastStream`, …) stehen in Dart nur unter `app/packages/adapters/lib/` und in
 `app/lib/app_dependencies.dart` (`tool/check_architecture.py`, Regeln in
 [`docs/architecture/code-map.md`](../architecture/code-map.md)). Neue Kanäle und Methoden kommen zuerst in diese
 Tabelle, dann in Dart und Kotlin.
