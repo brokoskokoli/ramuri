@@ -203,7 +203,8 @@ CASES = [
      0, 0, None),
     ("Kanal nur in Kommentar, Zeichenkette oder längerem Bezeichner",
      {A + "x/v.dart": "// MethodChannel('a')\n/// [EventChannel]\nfinal s = 'BasicMessageChannel';\n"
-                      "final v = MethodChannelVoice();\nfinal w = MyEventChannel2;\n"}, 0, 0, None),
+                      "final v = MethodChannelVoice();\nfinal w = MyEventChannel2;\n"
+                      "// c.invokeMethod('a')\nfinal t = 'receiveBroadcastStream';\nfinal u = myInvokeMethod;\n"}, 0, 0, None),
     ("Feature nutzt MethodChannel", {A + "x/ch.dart": "import 'package:flutter/services.dart';\n"
                                                       "const c = MethodChannel('ramuri/x');\n"}, 0, 0,
      r"app/lib/features/x/ch\.dart:2: Plattformkanal \(MethodChannel\) außerhalb von app/packages/adapters/lib/"),
@@ -225,6 +226,24 @@ CASES = [
      r"app/packages/core/lib/ports/p\.dart:1: Plattformkanal \(BinaryMessenger\) außerhalb"),
     ("anderes Paket nutzt Kanal", {"app/packages/other/lib/o.dart": "const c = MethodChannel('a');\n"}, 0, 0,
      r"app/packages/other/lib/o\.dart:1: Plattformkanal \(MethodChannel\) außerhalb"),
+    ("Feature ruft exportierten Kanal auf", {A + "x/ch.dart": "import 'package:adapters/adapters.dart';\n"
+                                                              "Future<void> f() => permissionChannel.invokeMethod('status');\n"},
+     0, 0, r"app/lib/features/x/ch\.dart:2: Plattformkanal \(invokeMethod\) außerhalb"),
+    ("Feature ruft invokeMapMethod mit Typparameter", {A + "x/ch.dart": "final r = c.invokeMapMethod<String, int>('a');\n"},
+     0, 0, r"app/lib/features/x/ch\.dart:1: Plattformkanal \(invokeMapMethod\) außerhalb"),
+    ("Feature hält Tear-off von invokeListMethod", {A + "x/ch.dart": "final f = c.invokeListMethod;\n"}, 0, 0,
+     r"app/lib/features/x/ch\.dart:1: Plattformkanal \(invokeListMethod\) außerhalb"),
+    ("lib/ui abonniert Ereigniskanal", {U + "format/f.dart": "final s = e.receiveBroadcastStream();\n"}, 0, 0,
+     r"app/lib/ui/format/f\.dart:1: Plattformkanal \(receiveBroadcastStream\) außerhalb"),
+    ("Feature setzt Rückruf", {A + "y/y.dart": "void f() => c.setMethodCallHandler(null);\n"}, 0, 0,
+     r"app/lib/features/y/y\.dart:1: Plattformkanal \(setMethodCallHandler\) außerhalb"),
+    ("Feature setzt Nachrichten-Rückruf", {A + "y/y.dart": "void f() => c.setMessageHandler(null);\n"}, 0, 0,
+     r"app/lib/features/y/y\.dart:1: Plattformkanal \(setMessageHandler\) außerhalb"),
+    ("core greift auf binaryMessenger zu", {L + "ports/p.dart": "final m = c.binaryMessenger;\n"}, 0, 0,
+     r"app/packages/core/lib/ports/p\.dart:1: Plattformkanal \(binaryMessenger\) außerhalb"),
+    ("Kanalaufruf in adapters erlaubt",
+     {"app/packages/adapters/lib/src/v/v.dart": "Future<void> f() => c.invokeMethod('a');\n"
+                                                "final s = e.receiveBroadcastStream();\n"}, 0, 0, None),
     ("Kanal in Zeichenketten-Ausdruck", {A + "x/ch.dart": "final s = '${MethodChannel('a')}';\n"}, 0, 0,
      r"app/lib/features/x/ch\.dart:1: Plattformkanal \(MethodChannel\) außerhalb"),
     ("lib/ui fehlt", {U + "ui.dart": None, U + "format/f.dart": None}, 0, 0, r"app/lib/ui/: Suchpfad fehlt"),

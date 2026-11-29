@@ -34,8 +34,10 @@ unter app/lib/ oder app/packages/<paket>/lib/ mit einer solchen Direktive (relat
 bedingten Import) ist rot, auch core.dart selbst. Gibt es unter app/packages/ kein Paket mit lib/, ist das rot.
 
 Plattformkanäle (CHANNEL_ALLOWED): Die Bezeichner MethodChannel, OptionalMethodChannel, EventChannel,
-BasicMessageChannel, BinaryMessenger und defaultBinaryMessenger (CHANNEL_TYPES) stehen im Code (ohne Kommentare und
-Zeichenketten) nur unter app/packages/adapters/lib/ und in app/lib/app_dependencies.dart. Jede andere Datei unter
+BasicMessageChannel, BinaryMessenger und defaultBinaryMessenger (CHANNEL_TYPES) sowie die Kanalaufrufe invokeMethod,
+invokeMapMethod, invokeListMethod, receiveBroadcastStream, setMethodCallHandler, setMessageHandler und binaryMessenger
+(CHANNEL_CALLS, auch an einem aus adapters exportierten Kanal) stehen im Code (ohne Kommentare und Zeichenketten) nur
+unter app/packages/adapters/lib/ und in app/lib/app_dependencies.dart. Jede andere Datei unter
 app/lib/ oder app/packages/<paket>/lib/ mit einem solchen Bezeichner ist rot, auch qualifiziert (services.MethodChannel)
 oder in show/hide. Ausnahmen stehen ausdrücklich in CHANNEL_ALLOWED; der Messweg unter Validierungssperre
 (method_channel_ppg_camera.dart) liegt schon unter adapters und braucht keine.
@@ -372,7 +374,10 @@ FAKES_ALLOWED = ("app/lib/main_debug.dart", "app/lib/debug/")  # Debug-Einstieg;
 CHANNEL_ALLOWED = ("app/packages/adapters/lib/", "app/lib/app_dependencies.dart")
 CHANNEL_TYPES = ("MethodChannel", "OptionalMethodChannel", "EventChannel", "BasicMessageChannel", "BinaryMessenger",
                  "defaultBinaryMessenger")
-CHANNEL_WORD = re.compile(r"(?<![\w$])(" + "|".join(CHANNEL_TYPES) + r")(?![\w$])")
+# Aufrufe an einem Kanal (auch über einen aus adapters exportierten Kanal) zählen wie die Typen selbst.
+CHANNEL_CALLS = ("invokeMethod", "invokeMapMethod", "invokeListMethod", "receiveBroadcastStream",
+                 "setMethodCallHandler", "setMessageHandler", "binaryMessenger")
+CHANNEL_WORD = re.compile(r"(?<![\w$])(" + "|".join(CHANNEL_TYPES + CHANNEL_CALLS) + r")(?![\w$])")
 APP_L10N = "app/lib/l10n/"  # generierte Lokalisierung: fehlt sie (nicht eingecheckt), wird sie übersprungen
 
 def lib_targets(root, rel, cache):
