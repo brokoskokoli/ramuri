@@ -350,6 +350,9 @@ Future<void> _startMeasurement(
   r._t = 0;
 }
 
+/// Kein Hinweis auf ein Zeitfenster (PAR-160K), in beiden Sprachen.
+final RegExp _noWindow = RegExp('fenster|window', caseSensitive: false);
+
 void main() {
   group('Fenstersuche der Morgenmessung (WP37 C1)', () {
     testWidgets('30 s schlecht, dann gut: Fenster der guten Sekunden, '
@@ -1166,7 +1169,7 @@ void main() {
             await r.show(tester, dark: dark);
             await r.runThrough(tester);
             expect(r.c.outcome, outcome);
-            expect(find.byKey(const Key('morning_note_outside')), findsNothing);
+            expect(find.textContaining(_noWindow), findsNothing);
             expect(find.byKey(const Key('morning_footer')), findsOneWidget);
             expect(r.c.canRepeat, isTrue);
             expect(find.byKey(const Key('morning_again')), findsOneWidget);
@@ -1196,7 +1199,7 @@ void main() {
           find.byKey(const Key('morning_note_not_counted')),
           findsOneWidget,
         );
-        expect(find.byKey(const Key('morning_note_outside')), findsNothing);
+        expect(find.textContaining(_noWindow), findsNothing);
         expect(find.byKey(const Key('morning_use_instead')), findsOneWidget);
         expect(await again.stored(tester), hasLength(2));
       });
