@@ -195,16 +195,24 @@ void main() {
       },
     );
 
-    test('außerhalb des Morgenfensters zählt nicht', () {
-      final all = [
+    test('Bestand: Messung mit outsideWindow zählt wie jede andere '
+        '(kein Zeitfenster)', () {
+      List<MorningMeasurement> mk(bool outside) => [
         for (var i = 0; i < 29; i++)
-          morning(dayIdx: i, hr: 55 + (i % 5) * 2, outside: i == 28),
+          morning(dayIdx: i, hr: 55 + (i % 5) * 2, outside: outside && i == 28),
       ];
-      final r = cameraDeviations(all, today: todayKey);
-      expect(
-        pick(r, ReadinessFactor.restingHeartRate).reason,
-        NoDeviationReason.noValueToday,
+      final withFlag = pick(
+        cameraDeviations(mk(true), today: todayKey),
+        ReadinessFactor.restingHeartRate,
       );
+      final without = pick(
+        cameraDeviations(mk(false), today: todayKey),
+        ReadinessFactor.restingHeartRate,
+      );
+      expect(withFlag.reason, isNull);
+      expect(withFlag.hasZ, isTrue);
+      expect(withFlag.byDay, without.byDay);
+      expect(withFlag.z, without.z);
     });
 
     test('RMSSD nur bei Qualität gut und Zeitrauschen unter der Grenze', () {

@@ -705,9 +705,10 @@ CREATE INDEX health_exercise_heart_rates_exercise ON health_exercise_heart_rates
 -- rmssd_ms und timing_noise_ms NULL = nicht verfügbar (nie 0 statt unbekannt).
 -- sleep_band = freiwillige Schlafdauer in Stufen (PAR-164K), NULL = nicht
 -- angegeben. before_validation = intern "vor der Validierung gemessen" (K62
--- Punkt 6), outside_window = "außerhalb des Morgenfensters" (zählt nicht für die
--- Reihe). camera_ibi = Kamera-Schlagabstände in ms als float32 little endian,
--- 4 Byte je Wert (abgeleitete Zahlen, keine Bilder). chosen (Version 16) =
+-- Punkt 6), outside_window = früheres Merkmal "außerhalb des Morgenfensters",
+-- ohne Wirkung (PAR-160K ohne Zeitfenster, neue Messungen 0). camera_ibi =
+-- Kamera-Schlagabstände in ms als float32 little endian, 4 Byte je Wert
+-- (abgeleitete Zahlen, keine Bilder). chosen (Version 16) =
 -- vom Nutzer als gültige Messung des Tages seiner Reihe gewählt (PAR-160K);
 -- 0 = nicht gewählt, dann zählt die früheste wählbare.
 CREATE TABLE morning_measurements (

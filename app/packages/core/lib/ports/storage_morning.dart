@@ -125,7 +125,10 @@ class MorningMeasurement {
   /// noch Rechnung, trennt nur später die Daten.
   final bool beforeValidation;
 
-  /// "außerhalb des Morgenfensters": gespeichert, zählt nicht für die Reihe.
+  /// Früheres Merkmal "außerhalb des Morgenfensters" (bis 2026-12-01). Bleibt
+  /// gespeichert und läuft unverändert durch Archiv und Messpaare-CSV, ist aber
+  /// ohne Wirkung: Ein Zeitfenster gibt es nicht (PAR-160K), Messungen mit
+  /// `true` zählen und sind wählbar wie alle anderen. Neue Messungen: `false`.
   final bool outsideWindow;
 
   /// Anfang und Ende des ausgewerteten Fensters in Sekunden seit
@@ -149,8 +152,8 @@ class MorningMeasurement {
   final bool chosen;
 
   /// Darf der Nutzer sie als gültige Messung des Tages wählen (PAR-160K):
-  /// brauchbar und im Morgenfenster.
-  bool get isChoosable => isUsable && !outsideWindow;
+  /// jede brauchbare Messung, gleich zu welcher Uhrzeit.
+  bool get isChoosable => isUsable;
 
   /// Zählt die Messung überhaupt (nicht unbrauchbar, K68).
   bool get isUsable => quality != PpgQuality.unusable;

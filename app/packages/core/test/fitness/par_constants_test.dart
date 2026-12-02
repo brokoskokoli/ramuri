@@ -623,8 +623,6 @@ final Map<String, List<Object>> parCodeValues = {
   'PAR-160K': [
     morningRestSeconds / 60,
     morningMeasureSeconds,
-    morningWindowDefaultStartHour,
-    morningWindowDefaultEndHour,
     morningRmssdMinMs,
     morningRmssdMaxMs,
   ],
