@@ -9,7 +9,9 @@ Aufruf:
                                                   Dart). Fail-closed rot: %, ?, #, Backslash, fremde Schemata
                                                   (auch file:), absolute Pfade und Package-URIs, die das Paket
                                                   verlassen oder mit leerem Pfadabschnitt beginnen, sowie
-                                                  aneinandergereihte Zeichenketten als URI ('a' 'b').
+                                                  aneinandergereihte Zeichenketten als URI ('a' 'b', auch r'a'
+                                                  r'b'), Interpolation und nicht lesbare Direktiven. Kommentare
+                                                  und Zeichenketten werden wie in Dart zerlegt.
   check_debug_code.py artifact <apk|aab> [<repo>]  Release-Artefakt: Jede Datei app/lib/debug/*.dart trägt einen
                                                   Marker (const String <name>Marker = '…';). Keiner davon darf in
                                                   einer Datei des Artefakts stehen.
