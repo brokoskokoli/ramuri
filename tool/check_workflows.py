@@ -9,8 +9,8 @@ zeilenweise gelesen; der Block `steps:` eines benannten Jobs wird an den Einrüc
 `continue-on-error`, `env`, `run` samt mehrzeiligem `run: |`, und Zeilennummer). Kommentarzeilen zählen nie als
 Aufruf.
 
-Genauer Aufruf: Ein Schritt, der das Skript im Code seines run nennt (Teilzeichenkette ohne Shell-Kommentar),
-muss genau eine Codezeile haben (Leer- und Kommentarzeilen zählen nicht; Shell-Kommentar am Zeilenende und Leerraum
+Genauer Aufruf: Ein Schritt, der das Skript im Code seines run nennt (Teilzeichenkette ohne Shell-Kommentar; ein #
+in '…' oder "…" ist kein Kommentar, siehe shell_code), muss genau eine Codezeile haben (Leer- und Kommentarzeilen zählen nicht; Shell-Kommentar am Zeilenende und Leerraum
 abgetrennt), und diese ist genau der erwartete Befehl – nichts davor, dahinter oder daneben, gleich ob run: einzeilig,
 run: | oder run: > ist (bei > sind mehrere Codezeilen ebenfalls rot; ebenso tiefer eingerückte Folgezeilen
 eines einzeiligen run:, die YAML an den Wert anhängt). So verschluckt kein angehängtes || true und
@@ -22,16 +22,20 @@ Regeln (Meldung `<datei>:<zeile>: <regel> …`, ohne Zeile, wenn etwas fehlt):
      env des Schritts.
   R2 Dieser Schritt hat kein if:, kein continue-on-error und kein shell:; der Job release hat kein
      continue-on-error und kein defaults:, release.yml kein defaults: auf oberster Ebene.
+     BASH_ENV kommt in release.yml außerhalb von Kommentaren nicht vor (jede Zeile, gleich ob env von Schritt,
+     Job oder Datei oder $GITHUB_ENV im run; die Standard-Shell liest die genannte Datei vor jedem run ein).
   R3 Dieser Schritt liegt nach „Tag prüfen“ und vor jedem Schritt mit tool/gate.sh, tool/build_signed.sh, gh release
      oder secrets. Ausgenommen ist nur eine Codezeile, die mit tool/build_signed.sh --print-version beginnt und
      keinen weiteren Befehl enthält (kein ; & | ` oder $( ).
   R4 release.yml hat unter on: nur den Auslöser push.
   R5 e2e.yml, Job e2e: genau ein Schritt mit genau bash tool/ci_sysimage.sh ${{ matrix.api }} und genau einer mit
      genau bash tool/ci_ndk.sh, ohne if:, continue-on-error und shell:, beide vor dem ersten Emulator-Schritt; der
-     Job e2e und e2e.yml haben kein defaults:.
+     Job e2e und e2e.yml haben kein defaults:, und BASH_ENV kommt in e2e.yml außerhalb von Kommentaren nicht vor
+     (wie bei R2).
   R6 release.yml (Job release) und nightly.yml (Job nightly): genau ein Schritt mit genau bash tool/ci_ndk.sh, ohne
      if:, continue-on-error und shell:, vor dem Schritt mit sh tool/gate.sh; der Job nightly und nightly.yml haben
-     kein defaults: (für release.yml meldet das R2).
+     kein defaults: (für release.yml meldet das R2), und BASH_ENV kommt in nightly.yml außerhalb von Kommentaren
+     nicht vor (wie bei R2).
 Fehlt eine Datei, ein Job oder ein Bezugsschritt, ist das rot. Exit 0 mit „Workflow-Anschlüsse ok“, sonst alle
 Meldungen und Exit 1.
 """
@@ -76,9 +80,47 @@ def unquote(v):
     return v
 
 
+def quote_end(line, i):
+    """Index des Anführungszeichens, das line[i] schließt, oder None (bis zum Zeilenende offen).
+    In '…' gibt es keine Escapes; in "…" überspringt \\ das nächste Zeichen."""
+    q = line[i]
+    j = i + 1
+    while j < len(line):
+        if line[j] == "\\" and q == '"':
+            j += 2
+            continue
+        if line[j] == q:
+            return j
+        j += 1
+    return None
+
+
 def shell_code(line):
-    """Befehlszeile ohne Shell-Kommentar (# am Anfang oder nach Leerraum)."""
-    return re.split(r"(?:^|\s)#", line, maxsplit=1)[0]
+    """Befehlszeile ohne Shell-Kommentar, von links nach rechts gelesen: Ein # außerhalb von Anführungszeichen am
+    Zeilenanfang oder nach Leerraum beginnt den Kommentar; ein # in '…' oder "…" ist kein Kommentar. Außerhalb von
+    '…' ist \\ ein Escape für das nächste Zeichen (\\" öffnet und schließt nichts, \\# ist kein Kommentar).
+    Bleibt ein Anführungszeichen bis zum Zeilenende offen, ist der ganze Rest Code (fail-closed); ein Zustand über
+    mehrere Zeilen wird nicht geführt."""
+    i = 0
+    boundary = True               # Zeilenanfang oder nach (nicht escaptem) Leerraum
+    while i < len(line):
+        c = line[i]
+        if c == "\\":
+            i += 2
+            boundary = False
+            continue
+        if c in "'\"":
+            end = quote_end(line, i)
+            if end is None:
+                return line
+            i = end + 1
+            boundary = False
+            continue
+        if c == "#" and boundary:
+            return line[:i]
+        boundary = c.isspace()
+        i += 1
+    return line
 
 
 def split_key(text):
@@ -206,9 +248,10 @@ def parse_step(lines, lo, hi, item_col):
 
 
 class Job:
-    def __init__(self, name, line, keys, steps, top):
+    def __init__(self, name, line, keys, steps, top, lines):
         self.name, self.line, self.keys, self.steps = name, line, keys, steps
         self.top = top            # Schlüssel auf oberster Ebene der Datei -> Zeile (1-basiert)
+        self.lines = lines        # alle Zeilen der Datei
 
 
 def read(root, rel):
@@ -267,7 +310,7 @@ def parse_job(lines, rel, job):
             kv = split_key(l.strip())
             if kv and kv[0] not in top:
                 top[kv[0]] = i + 1
-    return Job(job, j + 1, keys, steps, top)
+    return Job(job, j + 1, keys, steps, top, lines)
 
 
 def load(root, rel, job, out):
@@ -311,6 +354,15 @@ def no_defaults(rel, rule, job, out):
         out.append(f"{rel}:{job.keys['defaults'][0]}: {rule} Job {job.name} hat defaults: (nicht erlaubt)")
     if "defaults" in job.top:
         out.append(f"{rel}:{job.top['defaults']}: {rule} {rel} hat defaults: auf oberster Ebene (nicht erlaubt)")
+
+
+def no_bash_env(rel, rule, job, out):
+    """BASH_ENV kommt in der ganzen Datei außerhalb von Kommentaren nicht vor (env von Schritt, Job oder Datei,
+    $GITHUB_ENV im run): Die Standard-Shell liest die dort genannte Datei vor jedem run ein."""
+    for i, l in enumerate(job.lines):
+        if not is_skip(l) and "BASH_ENV" in shell_code(l):
+            out.append(f"{rel}:{i + 1}: {rule} {rel} nennt BASH_ENV (nicht erlaubt; die Shell liest die Datei vor "
+                       "jedem run)")
 
 
 def first_index(job, pred):
@@ -415,6 +467,7 @@ def check(root):
             out.append(f"{rel}:{rel_job.keys['continue-on-error'][0]}: R2 Job release hat continue-on-error: "
                        "(nicht erlaubt)")
         no_defaults(rel, "R2", rel_job, out)
+        no_bash_env(rel, "R2", rel_job, out)
         ndk_before_gate(rel, rel_job, out)
     check_on(root, rel, out)
 
@@ -430,11 +483,13 @@ def check(root):
                 unconditional(rel, "R5", hit[1], what, out)
                 before(rel, "R5", job, hit, emu, f"mit uses: {EMULATOR}", what, out)
         no_defaults(rel, "R5", job, out)
+        no_bash_env(rel, "R5", job, out)
 
     rel = f"{WF}/nightly.yml"
     job = load(root, rel, "nightly", out)
     if job:
         no_defaults(rel, "R6", job, out)
+        no_bash_env(rel, "R6", job, out)
         ndk_before_gate(rel, job, out)
     return out
 

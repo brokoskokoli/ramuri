@@ -2,9 +2,7 @@ import '../src/recording/treadmill.dart' show RunMode;
 
 // Port des Aufzeichnungsdienstes, wie ihn die App nutzt (ADR-0005): Laufart
 // beim Start, Startverweigerung, Typ nachziehen. Produktiv implementiert ihn
-// `MethodChannelRecordingService` in `adapters`. Getrennt davon steht
-// `RecordingService` (recording_service.dart) mit Zustandsstrom; ihn nutzt
-// nur sein Fake.
+// `MethodChannelRecordingService` in `adapters`.
 
 /// Laufart für den Dienst (ADR-0005 Nachtrag WP25). [gps] startet mit Diensttyp
 /// `location` und verlangt das Standortrecht, [treadmill] mit `health` und
