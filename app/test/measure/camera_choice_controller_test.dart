@@ -55,7 +55,6 @@ class _Setup {
   MorningMeasureController morning() => MorningMeasureController(
     camera: cam,
     store: (session as MorningStorage).morning,
-    windowStore: SettingsMorningWindowStore(session.settings, clock),
     clock: clock,
     device: () async => (manufacturer: 'Testhersteller', model: 'Modell 1'),
     autoTick: false,

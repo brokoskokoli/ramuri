@@ -74,8 +74,8 @@ MorningMeasurement _outOfRange(double bpm) => buildMorningMeasurement(
 )!;
 
 /// Eine Reihe: 5 liegende und 2 sitzende zählende Tage (heute 52,4); dazu
-/// Nicht-Zählendes: zweite Messung heute (70), außerhalb des Fensters gestern
-/// (99), anderes Gerät, ältere als 14 Tage; mit [dev] eine unbrauchbare.
+/// Nicht-Zählendes: zweite Messung heute (70), anderes Gerät, ältere als
+/// 14 Tage; mit [dev] eine unbrauchbare.
 Future<StorageSession> _session({required bool dev, bool optIn = false}) async {
   final s = await FakeStorage().open(testKey);
   if (optIn) {
@@ -92,7 +92,6 @@ Future<StorageSession> _session({required bool dev, bool optIn = false}) async {
   }
   await store.add(_m(_day(9), bpm: 56.0));
   await store.add(_m(_day(0, hour: 7), bpm: 70)); // zweite des Tages
-  await store.add(_m(_day(1, hour: 14), bpm: 99, outside: true));
   await store.add(_m(_day(4), bpm: 88, model: 'Other'));
   await store.add(_m(_day(20), bpm: 77)); // älter als 14 Tage
   await store.add(_m(_day(6), bpm: 58.4, posture: RestingPosture.sitting));
@@ -358,7 +357,7 @@ void main() {
             MorningRowStatus.later,
             MorningRowStatus.counts,
             MorningRowStatus.unusable,
-            MorningRowStatus.outside,
+            MorningRowStatus.counts,
           ],
         );
         final user = rows(false);
@@ -540,8 +539,8 @@ void main() {
           .label;
       expect(label, contains('2 Punkte sitzend'));
       // Liste: Haltung je Zeile und Status; Unbrauchbare fehlt ohne Modus
-      expect(find.textContaining('· sitzend'), findsNWidgets(1));
-      expect(find.text('zählt, in derselben Reihe'), findsNWidgets(1));
+      expect(find.textContaining('· sitzend'), findsNWidgets(2));
+      expect(find.text('zählt, in derselben Reihe'), findsNWidgets(2));
       expect(find.textContaining('unbrauchbar'), findsNothing);
     });
 
@@ -562,10 +561,10 @@ void main() {
           .where((d) => d.shape == BoxShape.circle)
           .toList();
       final c = RamuriColors.light;
-      // 7 neueste Zeilen: 6 liegend (gefüllt), 1 sitzend (hohl)
+      // 7 neueste Zeilen: 5 liegend (gefüllt), 2 sitzend (hohl)
       expect(dots.length, 7);
-      expect(dots.where((d) => d.color != c.surface).length, 6);
-      expect(dots.where((d) => d.color == c.surface).length, 1);
+      expect(dots.where((d) => d.color != c.surface).length, 5);
+      expect(dots.where((d) => d.color == c.surface).length, 2);
     });
 
     testWidgets('Markierung: unbrauchbare liegende Zeile hohl, brauchbare '
@@ -612,11 +611,9 @@ void main() {
       final second = _day(0, hour: 7); // zählt nicht (70)
       expect(_rowText(second, _later), findsOneWidget);
       expect(_text(tester, 'morning_hr_card_last'), '52,4');
-      // Genau eine Zeile mit Aktion: nicht die zählende, nicht außerhalb des
-      // Fensters, nicht unbrauchbar.
+      // Genau eine Zeile mit Aktion: nicht die zählende, nicht unbrauchbar.
       expect(find.byKey(_choose(second)), findsOneWidget);
       expect(find.byKey(_choose(first)), findsNothing);
-      expect(find.byKey(_choose(_day(1, hour: 14))), findsNothing);
       expect(find.byKey(_choose(_day(0, hour: 5))), findsNothing);
       expect(
         find.byWidgetPredicate((w) => '${w.key}'.contains('morning_choose_1')),
@@ -701,36 +698,51 @@ void main() {
       expect(_text(tester, 'morning_hr_card_last'), '52,4');
       expect(recovery.calls, 0);
     });
+  });
 
-    testWidgets('Morgenfenster: Vorgabe, ändern, ungültig gesperrt', (
+  // Bestand aus der Zeit mit Morgenfenster (`outsideWindow = true`): Es gibt
+  // kein Fenster mehr (PAR-160K), die Messung hat den Status nach der Regel.
+  group('Bestand außerhalb des früheren Fensters', () {
+    Future<StorageSession> stock(List<MorningMeasurement> ms) async {
+      final s = await FakeStorage().open(testKey);
+      for (final m in ms) {
+        await (s as MorningStorage).morning.add(m);
+      }
+      return s;
+    }
+
+    testWidgets('einzige Messung des Tages: zählt, kein eigener Status', (
       tester,
     ) async {
-      final s = await _session(dev: true);
+      final old = _day(1, hour: 14);
+      final s = await stock([_m(old, bpm: 61, outside: true)]);
       await _pump(tester, s, state: _state());
-      expect(_text(tester, 'morning_window_value'), '4 bis 11 Uhr');
-      expect(find.byKey(const Key('morning_reminder_slot')), findsOneWidget);
-      await tester.ensureVisible(find.byKey(const Key('morning_window')));
-      await tester.tap(find.byKey(const Key('morning_window')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('morning_window_start')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('12').last);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('morning_window_invalid')), findsOneWidget);
+      expect(find.byKey(const Key('morning_window')), findsNothing);
+      expect(_rowText(old, 'zählt'), findsOneWidget);
+      expect(find.byKey(_choose(old)), findsNothing);
       expect(
-        tester
-            .widget<TextButton>(find.byKey(const Key('morning_window_save')))
-            .onPressed,
-        isNull,
+        find.textContaining('Morgenfensters', findRichText: true),
+        findsNothing,
       );
-      await tester.tap(find.byKey(const Key('morning_window_start')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('5').last);
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('morning_window_save')));
-      await _settle(tester);
-      expect(await s.settings.get(SettingKeys.morningWindow), '5-11');
-      expect(_text(tester, 'morning_window_value'), '5 bis 11 Uhr');
+    });
+
+    testWidgets('2:00 außerhalb vor 7:00: die von 2:00 zählt, die von 7:00 '
+        'ist wählbar und zählt nach der Wahl', (tester) async {
+      final early = _day(1, hour: 2);
+      final late = _day(1, hour: 7);
+      final s = await stock([
+        _m(early, bpm: 61, outside: true),
+        _m(late, bpm: 63),
+      ]);
+      await _pump(tester, s, state: _state());
+      expect(_rowText(early, 'zählt'), findsOneWidget);
+      expect(_rowText(late, _later), findsOneWidget);
+      expect(find.byKey(_choose(early)), findsNothing);
+      await _chooseRow(tester, late);
+      expect(_rowText(late, 'zählt'), findsOneWidget);
+      expect(_rowText(early, _later), findsOneWidget);
+      // Die frühere Messung außerhalb ist ihrerseits wieder wählbar.
+      expect(find.byKey(_choose(early)), findsOneWidget);
     });
   });
 }

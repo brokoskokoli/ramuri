@@ -112,8 +112,6 @@ void main() {
                     code,
                     count: 9,
                     required: 14,
-                    windowStartHour: 4,
-                    windowEndHour: 11,
                     laterIgnored: later,
                   ),
                 ),
