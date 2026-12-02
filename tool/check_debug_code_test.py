@@ -52,6 +52,36 @@ STATIC = [
      "bindet die Debug-Quelle debug/debug_a.dart"),
     ("Datei in Unterordner von debug/", with_file("app/lib/app.dart", "import 'debug/sub/c.dart';\n"),
      "bindet die Debug-Quelle debug/sub/c.dart"),
+    ("Package-URI mit ../ im Pfad", with_file("app/lib/features/x/x.dart", "import 'package:running_app/x/../debug/debug_a.dart';\n"),
+     "app/lib/features/x/x.dart bindet die Debug-Quelle package:running_app/x/../debug/debug_a.dart ein"),
+    ("Package-URI mit ./ im Pfad", with_file("app/lib/features/x/x.dart", "import 'package:running_app/./debug/debug_b.dart';\n"),
+     "app/lib/features/x/x.dart bindet die Debug-Quelle package:running_app/./debug/debug_b.dart ein"),
+    ("Package-URI mit leerem erstem Pfadabschnitt", with_file("app/lib/features/x/x.dart", "import 'package:running_app//debug/debug_a.dart';\n"),
+     "app/lib/features/x/x.dart: Package-URI mit leerem Pfadabschnitt: 'package:running_app//debug/debug_a.dart' "
+     "(fail-closed)"),
+    ("Package-URI verlässt das Paket",
+     with_file("app/lib/features/x/x.dart", "import 'package:running_app/../running_app/debug/debug_a.dart';\n"),
+     "app/lib/features/x/x.dart: Package-URI verlässt das Paket: "
+     "'package:running_app/../running_app/debug/debug_a.dart' (fail-closed)"),
+    ("Package-URI eines anderen Pakets verlässt das Paket",
+     with_file("app/lib/features/x/x.dart", "import 'package:other/../running_app/debug/debug_a.dart';\n"),
+     "app/lib/features/x/x.dart: Package-URI verlässt das Paket: 'package:other/../running_app/debug/debug_a.dart'"),
+    ("Prozent im URI", with_file("app/lib/features/x/x.dart", "import 'package:running_app/debu%67/debug_a.dart';\n"),
+     "app/lib/features/x/x.dart: Zeichen '%' in URI nicht erlaubt: 'package:running_app/debu%67/debug_a.dart' "
+     "(fail-closed)"),
+    ("Fragezeichen im URI", with_file("app/lib/features/x/x.dart", "import 'package:running_app/debug/debug_a.dart?x=1';\n"),
+     "app/lib/features/x/x.dart: Zeichen '?' in URI nicht erlaubt: 'package:running_app/debug/debug_a.dart?x=1'"),
+    ("Raute im URI", with_file("app/lib/features/x/x.dart", "import '../../debug/debug_a.dart#x';\n"),
+     "app/lib/features/x/x.dart: Zeichen '#' in URI nicht erlaubt: '../../debug/debug_a.dart#x'"),
+    ("Backslash im URI", with_file("app/lib/features/x/x.dart", "import '..\\\\..\\\\debug\\\\debug_a.dart';\n"),
+     "app/lib/features/x/x.dart: Backslash in URI nicht erlaubt"),
+    ("file:-URI", with_file("app/lib/features/x/x.dart", "import 'file:///repo/app/lib/debug/debug_a.dart';\n"),
+     "app/lib/features/x/x.dart: URI-Schema nicht erlaubt: 'file:///repo/app/lib/debug/debug_a.dart' (fail-closed)"),
+    ("absoluter Pfad", with_file("app/lib/features/x/x.dart", "import '/repo/app/lib/debug/debug_a.dart';\n"),
+     "app/lib/features/x/x.dart: absoluter Pfad in URI nicht erlaubt: '/repo/app/lib/debug/debug_a.dart'"),
+    ("Package-URI außerhalb von debug/ nach Normalisierung grün",
+     with_file("app/lib/features/x/x.dart", "import 'package:running_app/debug_hint.dart';\n"
+                  "import 'package:running_app/features/../ui/debugging_hint.dart';\n"), None),
     ("Ordner debug/ fehlt", {k: v for k, v in BASE.items() if "/debug/" not in k}, "app/lib/debug fehlt"),
 ]
 
