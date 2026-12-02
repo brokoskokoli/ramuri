@@ -8,7 +8,8 @@ Aufruf:
                                                   package:running_app/debug/; Package-URIs normalisiert wie in
                                                   Dart). Fail-closed rot: %, ?, #, Backslash, fremde Schemata
                                                   (auch file:), absolute Pfade und Package-URIs, die das Paket
-                                                  verlassen oder mit leerem Pfadabschnitt beginnen.
+                                                  verlassen oder mit leerem Pfadabschnitt beginnen, sowie
+                                                  aneinandergereihte Zeichenketten als URI ('a' 'b').
   check_debug_code.py artifact <apk|aab> [<repo>]  Release-Artefakt: Jede Datei app/lib/debug/*.dart trägt einen
                                                   Marker (const String <name>Marker = '…';). Keiner davon darf in
                                                   einer Datei des Artefakts stehen.
@@ -24,6 +25,7 @@ ENTRY = os.path.join(LIB, "main_debug.dart")
 
 _DIRECTIVE = re.compile(r"^\s*(?:import|export|part)\b([^;]*);", re.M | re.S)
 _STRING = re.compile(r"""(?:'([^']*)'|"([^"]*)")""")
+_COMMENT = re.compile(r"/\*.*?(?:\*/|$)|//[^\n]*", re.S)
 _MARKER = re.compile(r"^const String (\w+Marker) = '([^']+)';$", re.M)
 
 
@@ -79,11 +81,21 @@ def check_static(root):
             with open(os.path.join(root, rel), encoding="utf-8") as f:
                 text = f.read()
             for m in _DIRECTIVE.finditer(text):
-                for s in _STRING.finditer(m.group(1)):
-                    uri = s.group(1) if s.group(1) is not None else s.group(2)
-                    error = check_uri(rel, uri)
-                    if error:
-                        errors.append(error)
+                body, prev = m.group(1), None
+                for s in _STRING.finditer(body):
+                    if prev is not None and not _COMMENT.sub("", body[prev:s.start()]).strip():
+                        # Dart fügt direkt aufeinanderfolgende Zeichenketten zu einer URI zusammen; Teilstücke
+                        # einzeln zu prüfen hieße, 'package:running_app/de' 'bug/…' zu übersehen.
+                        errors.append(f"{rel}: aneinandergereihte Zeichenketten im URI nicht erlaubt: "
+                                      f"{m.group(0).strip()!r} (fail-closed)")
+                        break
+                    prev = s.end()
+                else:
+                    for s in _STRING.finditer(body):
+                        uri = s.group(1) if s.group(1) is not None else s.group(2)
+                        error = check_uri(rel, uri)
+                        if error:
+                            errors.append(error)
     return errors
 
 

@@ -84,6 +84,26 @@ STATIC = [
     ("Package-URI außerhalb von debug/ nach Normalisierung grün",
      with_file("app/lib/features/x/x.dart", "import 'package:running_app/debug_hint.dart';\n"
                   "import 'package:running_app/features/../ui/debugging_hint.dart';\n"), None),
+    ("aneinandergereihte Zeichenketten als Package-URI",
+     with_file("app/lib/app.dart", "import 'package:running_app/de' 'bug/debug_a.dart' as zz;\n"),
+     "app/lib/app.dart: aneinandergereihte Zeichenketten im URI nicht erlaubt: "
+     "\"import 'package:running_app/de' 'bug/debug_a.dart' as zz;\" (fail-closed)"),
+    ("aneinandergereihte Zeichenketten als relative URI",
+     with_file("app/lib/app.dart", "import 'deb'\n    \"ug/debug_a.dart\";\n"),
+     "app/lib/app.dart: aneinandergereihte Zeichenketten im URI nicht erlaubt"),
+    ("aneinandergereihte Zeichenketten mit Kommentar dazwischen",
+     with_file("app/lib/app.dart", "import 'deb' /* x */ 'ug/debug_a.dart';\n"),
+     "app/lib/app.dart: aneinandergereihte Zeichenketten im URI nicht erlaubt"),
+    ("aneinandergereihte Zeichenketten im if-Zweig",
+     with_file("app/lib/app.dart", "import 'stub.dart'\n    if (dart.library.io) 'deb' 'ug/debug_a.dart';\n"),
+     "app/lib/app.dart: aneinandergereihte Zeichenketten im URI nicht erlaubt"),
+    ("bedingter Import mit zwei Zweigen, zweiter Zweig Debug",
+     with_file("app/lib/app.dart", "import 'stub.dart'\n    if (dart.library.io) 'io.dart'\n"
+                                   "    if (dart.library.js_interop) 'debug/debug_a.dart';\n"),
+     "app/lib/app.dart bindet die Debug-Quelle debug/debug_a.dart ein"),
+    ("bedingter Import mit zwei Zweigen und Vergleichswert grün",
+     with_file("app/lib/app.dart", "import 'stub.dart'\n    if (dart.library.io == 'true') 'io.dart'\n"
+                                   "    if (dart.library.js_interop) 'web.dart';\n"), None),
     ("Ordner debug/ fehlt", {k: v for k, v in BASE.items() if "/debug/" not in k}, "app/lib/debug fehlt"),
 ]
 
