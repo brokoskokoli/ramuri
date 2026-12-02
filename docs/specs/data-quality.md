@@ -190,7 +190,7 @@ Scheitert die nachgeholte Berechnung eines Laufs dreimal, versucht die App sie b
 
 ### FR-0059 — Nachvollziehbarkeit eines geschätzten Werts
 - **Status:** Approved | **Phase:** 1*
-- **Quelle:** SRC-001 §23.3, Z. 1321–1328; §25 Nr. 6, Z. 1401
+- **Quelle:** SRC-001 §23.3, Z. 1321–1328; §25 Nr. 6, Z. 1401; SRC-003 (Entscheidung Maintainer 2026-12-02)
 - **Verwandt:** CON-0005, FR-0181, ACC-06
 
 Ein geschätzter Fitnesswert soll mindestens beantworten: Aus welchen Daten wurde er berechnet? Wie alt sind diese Daten? Wie viele geeignete Messungen wurden verwendet? Welche Methode wurde verwendet? Ist das Ergebnis ausreichend zuverlässig? Wurde der Wert direkt gemessen oder geschätzt?
@@ -201,6 +201,7 @@ Der Nutzer kann nachvollziehen, warum ein Fitnesswert berechnet oder nicht berec
 - [ ] Alle sechs Fragen lassen sich für einen berechneten Wert in der App beantworten.
 - [ ] Bei einem nicht berechneten Wert ist der Grund sichtbar (ACC-06).
 - [ ] In der Erklärung einer VO₂max des Laufs steht je bewertetem Abschnitt, der nicht einging, der Grund (verletzte Regeln nach FR-0073 oder der Verwerfungsgrund nach PAR-032/PAR-033); unbekannte gespeicherte Gründe werden nicht angezeigt.
+- [ ] Bei einem Abschnitt, der mit Einschränkung einging (PAR-027, PAR-031), steht die Einschränkung als Hinweis; unbekannte gespeicherte Einschränkungen werden nicht angezeigt.
 
 ## Offene Fragen
 <!-- BEGIN OQ -->
