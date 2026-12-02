@@ -12,12 +12,18 @@ import 'package:running_app/l10n/app_localizations_de.dart';
 import 'package:running_app/l10n/app_localizations_en.dart';
 import 'package:running_app/ui/ui.dart';
 
+import 'helpers/local_clock.dart';
+
 // WP34 Teil D2: Detailseite „Erholung“ in den drei Fällen (Zahl,
 // Eingeschränkt, Unzureichend) und Verlauf der Reihen. Snapshots aus dem
 // Modell mit erfundenen Werten; heute ist der 14.11.2026.
 
 const _p = HealthProcessing();
-final _days = localDayRanges(DateTime(2026, 10, 17), 29);
+final _days = localDayRanges(
+  DateTime(2026, 10, 17),
+  29,
+  LocalFakeClock(DateTime.utc(2026)),
+);
 final _today = DateTime.utc(2026, 11, 14);
 final _now = DateTime(2026, 11, 14, 12).toUtc(); // Mittag Ortszeit
 
@@ -72,10 +78,15 @@ DeviationResult _hcHrv(List<HealthSample> s) => healthConnectHrvDeviation(
   samples: s,
   sessions: [for (var i = 0; i < 29; i++) _sleep(i)],
   days: _days,
+  clock: LocalFakeClock(DateTime.utc(2026)),
 );
 
-DeviationResult _hcRhr(List<HealthSample> s) =>
-    healthConnectRestingHrDeviation(processing: _p, samples: s, days: _days);
+DeviationResult _hcRhr(List<HealthSample> s) => healthConnectRestingHrDeviation(
+  processing: _p,
+  samples: s,
+  days: _days,
+  clock: LocalFakeClock(DateTime.utc(2026)),
+);
 
 ReadinessSnapshot _snap(
   ReadinessInputs inputs, {
@@ -104,6 +115,7 @@ ReadinessSnapshot _number({bool full = true}) {
       sleepSessions: [for (var i = 0; i < 29; i++) _sleep(i)],
       tsbPercent: full ? -5 : null,
       wellbeing: full ? ReadinessWellbeing(level: 4, day: _today) : null,
+      dayStart: localDayStart(_now, LocalFakeClock(DateTime.utc(2026))),
     ),
     series: [hrv, rhr],
   );
@@ -117,6 +129,7 @@ ReadinessSnapshot _limited() => _snap(
     hrvHealthConnect: _hcHrv(_hrv('app.a', _wave(40, to: 28))),
     restingHrHealthConnect: _hcRhr(_rhr('app.a', _wave(55))),
     sleepSessions: [for (var i = 0; i < 29; i++) _sleep(i)],
+    dayStart: localDayStart(_now, LocalFakeClock(DateTime.utc(2026))),
   ),
 );
 
@@ -160,8 +173,13 @@ const _hrvFact = ReadinessFact(
   z: 1,
 );
 
-ReadinessSnapshot _insufficient() =>
-    _snap(ReadinessInputs(today: _today, now: _now));
+ReadinessSnapshot _insufficient() => _snap(
+  ReadinessInputs(
+    today: _today,
+    now: _now,
+    dayStart: localDayStart(_now, LocalFakeClock(DateTime.utc(2026))),
+  ),
+);
 
 const _passed = {
   ValidationQuantity.restingHr: ValidationState.passed,
@@ -184,6 +202,7 @@ ReadinessSnapshot _marked() {
         state: _passed,
       ),
       sleepBand: SleepBand.from7to8,
+      dayStart: localDayStart(_now, LocalFakeClock(DateTime.utc(2026))),
     ),
     series: cams,
   );

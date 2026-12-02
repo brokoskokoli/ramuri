@@ -6,6 +6,7 @@ import 'package:running_app/l10n/app_localizations_de.dart';
 import 'package:running_app/l10n/app_localizations_en.dart';
 
 import 'arb_language_test.dart' show load;
+import 'helpers/local_clock.dart';
 
 // WP34 Teil D1: Sprachregeln der Erholung (PAR-172, PAR-174, PAR-184,
 // FR-0118). Kein „erholt“ oder „bereit“ in Sätzen; der Bandname „Gut erholt“
@@ -276,6 +277,10 @@ ReadinessResult _withReason(
     ReadinessInputs(
       today: DateTime.utc(2026, 11, 14),
       now: DateTime.utc(2026, 11, 14, 12),
+      dayStart: localDayStart(
+        DateTime.utc(2026, 11, 14, 12),
+        LocalFakeClock(DateTime.utc(2026)),
+      ),
     ),
   );
   return ReadinessResult(

@@ -3,6 +3,9 @@
 // Zeitumstellung. Läuft in jeder Zeitzone; das Gate führt die Datei zusätzlich
 // unter America/Los_Angeles, Pacific/Auckland und UTC aus.
 import 'package:core/core.dart';
+
+import '../support/process_zone_clock.dart';
+
 import 'package:test/test.dart';
 
 import '../health/time_zone_helpers.dart';
@@ -21,7 +24,11 @@ void main() {
     group('${c.label}:', () {
       final l = c.day.start.toLocal();
       // 28 Tage Referenz plus heute, letzter Tag ist der Ortstag des Falls.
-      final days = localDayRanges(DateTime(l.year, l.month, l.day - 28), 29);
+      final days = localDayRanges(
+        DateTime(l.year, l.month, l.day - 28),
+        29,
+        processZone,
+      );
 
       test('Tage enden mit dem Ortstag des Falls', () {
         expect(days.last.start, c.day.start);
@@ -45,6 +52,7 @@ void main() {
           processing: _p,
           samples: samples,
           days: days,
+          clock: processZone,
         );
         expect(r.reason, isNull);
         expect(r.z, isNotNull);
@@ -75,6 +83,7 @@ void main() {
           samples: samples,
           sessions: sessions,
           days: days,
+          clock: processZone,
         );
         expect(r.reason, isNull);
         expect(r.byDay.keys.toList(), [for (final d in days) _key(d)]);

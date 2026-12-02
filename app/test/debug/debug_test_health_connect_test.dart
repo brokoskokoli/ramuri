@@ -5,6 +5,8 @@ import 'package:drift/native.dart';
 import 'package:running_app/debug/debug_test_health_connect.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/local_clock.dart';
+
 class _Consents implements ConsentStore {
   final data = <String, ConsentState>{};
   @override
@@ -75,7 +77,11 @@ void main() {
         for (final s in store.records(HealthDataKind.sleep)) sleepSessionOf(s),
       ];
       // Die Debug-Quelle legt das Aufwachen auf 06:30 Ortszeit; Ortstag ist der des Systems.
-      final main = p.mainSleep(sessions, now)!;
+      final main = p.mainSleep(
+        sessions,
+        now,
+        dayStart: localDayStart(now, LocalFakeClock(DateTime.utc(2026))),
+      )!;
       expect(main.origin, 'debug.app.a');
       final samples = [
         for (final v in store.records(HealthDataKind.hrvRmssd))
@@ -275,7 +281,11 @@ void main() {
           expect((e.year, e.month, e.day), (at.year, at.month, at.day - n));
           expect((e.hour, e.minute), (6, 30));
         }
-        final main = const HealthProcessing().mainSleep(_sessions(page), at);
+        final main = const HealthProcessing().mainSleep(
+          _sessions(page),
+          at,
+          dayStart: localDayStart(at, LocalFakeClock(DateTime.utc(2026))),
+        );
         expect(main, isNotNull);
         expect(main!.origin, 'debug.app.a');
         expect(main.end, n0.end);
@@ -302,7 +312,14 @@ void main() {
     for (final r in page.records) {
       expect(r.end.isAfter(at), isFalse, reason: r.id);
     }
-    expect(const HealthProcessing().mainSleep(_sessions(page), at), isNull);
+    expect(
+      const HealthProcessing().mainSleep(
+        _sessions(page),
+        at,
+        dayStart: localDayStart(at, LocalFakeClock(DateTime.utc(2026))),
+      ),
+      isNull,
+    );
     for (final k in [
       HealthDataKind.hrvRmssd,
       HealthDataKind.restingHeartRate,

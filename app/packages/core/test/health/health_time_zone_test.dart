@@ -2,6 +2,9 @@
 // des Ortstags. Läuft in jeder Zeitzone; das Gate führt die Datei zusätzlich
 // unter America/Los_Angeles, Pacific/Auckland und UTC aus.
 import 'package:core/core.dart';
+
+import '../support/process_zone_clock.dart';
+
 import 'package:test/test.dart';
 
 import 'time_zone_helpers.dart';
@@ -37,8 +40,8 @@ void main() {
         final l = d.start.toLocal();
         expect((l.hour, l.minute), (0, 0), reason: '$l');
         if (i > 0) expect(d.start, days[i - 1].end);
-        expect(localDayStart(d.start), d.start);
-        expect(localDayStart(d.end.subtract(_ms)), d.start);
+        expect(localDayStart(d.start, processZone), d.start);
+        expect(localDayStart(d.end.subtract(_ms), processZone), d.start);
       }
       final lengths = [
         for (final d in dstDays(2026)) d.end.difference(d.start),
@@ -156,10 +159,38 @@ void main() {
         c.day.start,
       );
       final last = c.day.end.subtract(_ms);
-      expect(_p.mainSleep([before, at], last), same(at));
-      expect(_p.mainSleep([before], last), isNull);
-      expect(_p.mainSleep([before], c.day.start.subtract(_ms)), same(before));
-      expect(_p.mainSleep([at], c.day.end), isNull);
+      expect(
+        _p.mainSleep(
+          [before, at],
+          last,
+          dayStart: localDayStart(last, processZone),
+        ),
+        same(at),
+      );
+      expect(
+        _p.mainSleep(
+          [before],
+          last,
+          dayStart: localDayStart(last, processZone),
+        ),
+        isNull,
+      );
+      expect(
+        _p.mainSleep(
+          [before],
+          c.day.start.subtract(_ms),
+          dayStart: localDayStart(c.day.start.subtract(_ms), processZone),
+        ),
+        same(before),
+      );
+      expect(
+        _p.mainSleep(
+          [at],
+          c.day.end,
+          dayStart: localDayStart(c.day.end, processZone),
+        ),
+        isNull,
+      );
     });
   }
 }

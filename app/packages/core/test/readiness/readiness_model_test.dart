@@ -1,6 +1,9 @@
 import 'dart:math';
 
 import 'package:core/core.dart';
+
+import '../support/process_zone_clock.dart';
+
 import 'package:test/test.dart';
 
 import 'readiness_helpers.dart' as h;
@@ -605,6 +608,7 @@ void main() {
           cameraDeviations: cams,
           release: rel,
           sleepBand: band ?? SleepBand.from7to8,
+          dayStart: localDayStart(now, processZone),
         );
 
     test('Vorlage hat z für beide Faktoren', () {
@@ -699,6 +703,7 @@ void main() {
             state: st(ValidationState.passed, ValidationState.passed),
           ),
           sleepBand: SleepBand.from7to8,
+          dayStart: localDayStart(now, processZone),
         ),
       );
       final lying = run(RestingPosture.lying);
@@ -765,6 +770,7 @@ void main() {
         now: now,
         cameraDeviations: cams,
         release: const CameraRelease(developerMode: true, rmssdOptIn: false),
+        dayStart: localDayStart(now, processZone),
       );
       final r = calc(i);
       expect(r.value, isNull);
@@ -779,6 +785,7 @@ void main() {
         cameraDeviations: cams,
         release: const CameraRelease(developerMode: true, rmssdOptIn: false),
         sleepBand: SleepBand.from7to8,
+        dayStart: localDayStart(now, processZone),
       );
       final r = calc(withHc);
       final f = r.factors.singleWhere((f) => f.id == ReadinessFactorId.hrv);

@@ -337,6 +337,47 @@ void main() {
       );
     });
 
+    for (final offset in const [Duration(hours: 14), Duration(hours: -11)]) {
+      testWidgets(
+        'Uhr in anderer Zone als der Prozess ($offset): Tage und heute '
+        'aus der Zone der Uhr',
+        (tester) async {
+          // 14.11.2026 12:00 in der Zone der Uhr.
+          final now = DateTime.utc(2026, 11, 14, 12).subtract(offset);
+          DateTime at(int i, int h) =>
+              DateTime.utc(2026, 10, 17 + i, h).subtract(offset);
+          final d = Device();
+          final s = await _preopen(d);
+          d.clock.set(now);
+          d.clock.utcOffset = offset;
+          final h = (s as HealthStorage).health;
+          await h.upsertValues([
+            for (var i = 0; i < 29; i++)
+              HealthRecord(
+                kind: HealthDataKind.restingHeartRate,
+                id: 'rhr$i',
+                origin: 'app.a',
+                start: at(i, 7),
+                end: at(i, 7),
+                value: 55.0 + (i % 5) * 2,
+                unit: 'bpm',
+              ),
+          ]);
+          await _grant(s, const [HealthDataKind.restingHeartRate]);
+          final snap = await _service(d, s).load();
+          final rhr = snap.series.singleWhere(
+            (r) =>
+                r.source == ReadinessSource.healthConnect &&
+                r.factor == ReadinessFactor.restingHeartRate,
+          );
+          expect(rhr.byDay.keys.first, DateTime.utc(2026, 10, 17));
+          expect(rhr.byDay.keys.last, DateTime.utc(2026, 11, 14));
+          expect(rhr.byDay.length, 29);
+          expect(rhr.z, isNotNull);
+        },
+      );
+    }
+
     testWidgets('Einwilligung gilt je Art: nur Ruhepuls geht ein', (
       tester,
     ) async {

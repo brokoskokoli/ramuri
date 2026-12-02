@@ -1,6 +1,7 @@
 import '../../ports/clock.dart';
 import '../../ports/reminder_scheduler.dart';
 import '../../ports/storage_settings.dart';
+import '../calendar/local_time.dart';
 import '../ppg/validation_status.dart';
 import '../settings/developer_mode.dart';
 import '../settings/display_settings.dart';
@@ -55,25 +56,15 @@ abstract interface class MorningReminderTexts {
   MorningReminderLabels get morningLabels;
 }
 
-/// Nächster Zeitpunkt der Uhrzeit [minuteOfDay] (Ortszeit) nach [now].
-DateTime nextMorningReminderAt(DateTime now, int minuteOfDay) {
-  final local = now.toLocal();
-  final today = DateTime(
-    local.year,
-    local.month,
-    local.day,
-    minuteOfDay ~/ 60,
-    minuteOfDay % 60,
-  );
-  return today.isAfter(local)
+/// Nächster Zeitpunkt (UTC) der Uhrzeit [minuteOfDay] (Ortszeit in der Zone
+/// von [clock]) nach [now].
+DateTime nextMorningReminderAt(DateTime now, int minuteOfDay, Clock clock) {
+  final local = localWallTime(now, clock);
+  final h = minuteOfDay ~/ 60, m = minuteOfDay % 60;
+  final today = localInstant(clock, local.year, local.month, local.day, h, m);
+  return today.isAfter(now)
       ? today
-      : DateTime(
-          local.year,
-          local.month,
-          local.day + 1,
-          minuteOfDay ~/ 60,
-          minuteOfDay % 60,
-        );
+      : localInstant(clock, local.year, local.month, local.day + 1, h, m);
 }
 
 /// Ergebnis von [syncMorningReminder].
@@ -120,7 +111,7 @@ Future<MorningReminderSyncResult> syncMorningReminder({
     return MorningReminderSyncResult.notPermitted;
   }
   await scheduler.scheduleMorning(
-    nextMorningReminderAt(clock.now(), s.minuteOfDay),
+    nextMorningReminderAt(clock.now(), s.minuteOfDay, clock),
     labels: texts.morningLabels,
   );
   return MorningReminderSyncResult.scheduled;

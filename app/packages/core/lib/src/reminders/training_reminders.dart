@@ -5,6 +5,7 @@ import '../../ports/storage_plan.dart';
 import '../../ports/storage_settings.dart';
 import '../plan/plan_unit.dart';
 import '../calendar/calendar_day.dart' show calendarDay;
+import '../calendar/local_time.dart';
 import '../settings/display_settings.dart';
 
 /// Einstellungen der Erinnerungen (FR-0174, Vorschlag WP22 Teil F): aus, bis
@@ -109,7 +110,8 @@ class TrainingReminder {
   final DateTime day;
   final PlanUnitKind kind;
 
-  /// Trainingszeit an diesem Tag (Ortszeit).
+  /// Trainingszeit an diesem Tag (Ortszeit in der Zone der Uhr, als
+  /// UTC-Zeitpunkt).
   final DateTime trainingAt;
 
   /// Zeitpunkt der Erinnerung: Trainingszeit minus Vorlauf.
@@ -123,15 +125,17 @@ const int reminderHorizonDays = 60;
 /// Die nächsten Erinnerungen aus [units] (FR-0174): nur Lauf-Einheiten (keine
 /// Ruhetage), ohne schon zugeordneten Lauf, nicht nach [planEnd] (Zieldatum)
 /// und nur solche, deren Zeitpunkt nach [now] liegt. Zeitpunkt: Ortstag der
-/// Einheit zur Trainingszeit minus Vorlauf. Ausgeschaltet: keine.
+/// Einheit zur Trainingszeit (Ortszeit in der Zone von [clock]) minus
+/// Vorlauf. Ausgeschaltet: keine.
 List<TrainingReminder> planTrainingReminders({
   required List<PlanUnit> units,
   required ReminderSettings settings,
   required DateTime now,
+  required Clock clock,
   DateTime? planEnd,
 }) {
   if (!settings.enabled) return const [];
-  final today = calendarDay(now);
+  final today = localCalendarDay(now, clock);
   final last = today.add(const Duration(days: reminderHorizonDays));
   final end = planEnd == null ? null : calendarDay(planEnd);
   final out = <TrainingReminder>[];
@@ -139,7 +143,8 @@ List<TrainingReminder> planTrainingReminders({
     if (u.kind == PlanUnitKind.rest || u.runId != null) continue;
     if (end != null && u.day.isAfter(end)) continue;
     if (u.day.isAfter(last)) continue;
-    final training = DateTime(
+    final training = localInstant(
+      clock,
       u.day.year,
       u.day.month,
       u.day.day,
@@ -220,8 +225,8 @@ Future<ReminderSyncResult> syncTrainingReminders({
     await scheduler.cancelAll();
     return ReminderSyncResult.noGoal;
   }
-  final now = clock.now().toLocal();
-  final today = calendarDay(now);
+  final now = clock.now();
+  final today = localCalendarDay(now, clock);
   final units = await plans.unitsBetween(
     today,
     today.add(const Duration(days: reminderHorizonDays)),
@@ -230,6 +235,7 @@ Future<ReminderSyncResult> syncTrainingReminders({
     units: units,
     settings: s,
     now: now,
+    clock: clock,
     planEnd: goal.targetDate,
   );
   await scheduler.replaceAll([

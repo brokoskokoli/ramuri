@@ -1,7 +1,13 @@
 import 'package:core/core.dart';
 
+import '../support/process_zone_clock.dart';
+
 // Zeitzonenfest: Tage aus lokalen Mitternächten (wie localDayRanges).
-final days = localDayRanges(DateTime(2026, 10, 17), 29); // letzter: 14.11.
+final days = localDayRanges(
+  DateTime(2026, 10, 17),
+  29,
+  processZone,
+); // letzter: 14.11.
 final todayKey = DateTime.utc(2026, 11, 14);
 const p = HealthProcessing();
 
@@ -56,5 +62,9 @@ MorningMeasurement morning({
   outsideWindow: outside,
 );
 
-DeviationResult hcRhr(List<HealthSample> s) =>
-    healthConnectRestingHrDeviation(processing: p, samples: s, days: days);
+DeviationResult hcRhr(List<HealthSample> s) => healthConnectRestingHrDeviation(
+  processing: p,
+  samples: s,
+  days: days,
+  clock: processZone,
+);

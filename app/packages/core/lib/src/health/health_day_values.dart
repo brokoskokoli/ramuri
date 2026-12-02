@@ -1,3 +1,5 @@
+import '../../ports/clock.dart';
+import '../calendar/local_time.dart';
 import 'health_processing.dart';
 import 'health_types.dart';
 
@@ -9,23 +11,23 @@ class DayRange {
   final DateTime end;
 }
 
-/// Beginn des Ortstags von [now] (lokale Mitternacht in der Zeitzone des
-/// Systems, wie [localDayRanges]) als UTC-Zeitpunkt.
-DateTime localDayStart(DateTime now) {
-  final l = now.toLocal();
-  return DateTime(l.year, l.month, l.day).toUtc();
+/// Beginn des Ortstags von [now] (Mitternacht in der Zone von [clock], wie
+/// [localDayRanges]) als UTC-Zeitpunkt.
+DateTime localDayStart(DateTime now, Clock clock) {
+  final l = localWallTime(now, clock);
+  return localInstant(clock, l.year, l.month, l.day);
 }
 
-/// [count] Ortstage ab dem Ortstag von [first]; die Grenzen sind lokale
-/// Mitternächte (Sommerzeit-fest, weil sie aus Jahr, Monat und Tag gebildet
-/// werden).
-List<DayRange> localDayRanges(DateTime first, int count) {
-  final f = first.toLocal();
+/// [count] Ortstage ab dem Ortstag von [first] in der Zone von [clock]; die
+/// Grenzen sind Mitternächte der Ortszeit (Sommerzeit-fest, weil sie aus
+/// Jahr, Monat und Tag gebildet werden).
+List<DayRange> localDayRanges(DateTime first, int count, Clock clock) {
+  final f = localWallTime(first, clock);
   return [
     for (var i = 0; i < count; i++)
       DayRange(
-        DateTime(f.year, f.month, f.day + i).toUtc(),
-        DateTime(f.year, f.month, f.day + i + 1).toUtc(),
+        localInstant(clock, f.year, f.month, f.day + i),
+        localInstant(clock, f.year, f.month, f.day + i + 1),
       ),
   ];
 }
