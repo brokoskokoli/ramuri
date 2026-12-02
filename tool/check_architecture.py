@@ -526,7 +526,9 @@ LOCAL_TIME_ALLOWED = (CORE_LIB + "ports/clock.dart",)
 LOCAL_TIME_EXCEPTIONS = {
     CORE_SRC + "calendar/calendar_day.dart":
         "calendarDay/daysBetween: Kalendertag auch von Datumswerten (lokale Mitternacht aus DateTime.parse) mit "
-        "Aufrufern in core, adapters und App; Umstellung auf die Uhr steht aus",
+        "Aufrufern in core, adapters und App (gespeicherte Tage von Zielen und Prognosen); bleibt bewusst in der "
+        "Zone des Prozesses, die Umstellung auf die Uhr braucht eine Festlegung der Datumsdarstellung und folgt "
+        "gesondert",
 }
 LOCAL_TIME_WORD = re.compile(r"(?<![\w$])(toLocal|timeZoneOffset)(?![\w$])|"
                              r"(?<![\w$])DateTime\s*\.\s*(now|timestamp)(?![\w$])")
