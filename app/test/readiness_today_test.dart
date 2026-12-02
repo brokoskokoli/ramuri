@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:running_app/features/readiness/readiness_service.dart';
 import 'package:running_app/features/readiness/readiness_today.dart';
 
+import 'helpers/local_clock.dart';
+
 /// Readiness-Quelle des Plans (FR-0216, PAR-173): Der Tag des Werts kommt aus
 /// der Berechnung, nicht vom Aufrufer. Synthetische Daten ohne Messwerte.
 
@@ -14,6 +16,10 @@ ReadinessSnapshot _snap(DateTime? today) => ReadinessSnapshot(
     ReadinessInputs(
       today: today ?? _today,
       now: (today ?? _today).add(const Duration(hours: 7)),
+      dayStart: localDayStart(
+        (today ?? _today).add(const Duration(hours: 7)),
+        LocalFakeClock(DateTime.utc(2026)),
+      ),
     ),
   ),
   developerMode: false,

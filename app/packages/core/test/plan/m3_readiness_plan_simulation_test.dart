@@ -2,6 +2,9 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:core/core.dart';
+
+import '../support/process_zone_clock.dart';
+
 import 'package:core/fakes.dart';
 import 'package:test/test.dart';
 
@@ -181,7 +184,7 @@ ReadinessResult _readiness(
   bool camera = true,
 }) {
   final now = _now(n);
-  final days = localDayRanges(_local(n - _ref), _ref + 1);
+  final days = localDayRanges(_local(n - _ref), _ref + 1, processZone);
   final from = days.first.start, to = days.last.end;
   bool inWindow(DateTime t) =>
       !t.isBefore(from) && t.isBefore(to) && !t.isAfter(now);
@@ -197,6 +200,7 @@ ReadinessResult _readiness(
     ],
     sessions: sessions,
     days: days,
+    clock: processZone,
   );
   final rhr = healthConnectRestingHrDeviation(
     processing: _p,
@@ -205,6 +209,7 @@ ReadinessResult _readiness(
         if (inWindow(s.time)) s,
     ],
     days: days,
+    clock: processZone,
   );
   final all = camera
       ? [

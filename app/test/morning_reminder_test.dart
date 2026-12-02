@@ -14,8 +14,9 @@ import 'package:running_app/l10n/app_localizations.dart';
 import 'package:running_app/ui/ui.dart';
 
 import 'measure/measure_support.dart';
+import 'helpers/local_clock.dart';
 
-final _clock = FakeClock(DateTime(2026, 11, 15, 5));
+final _clock = LocalFakeClock(DateTime(2026, 11, 15, 5));
 
 Future<(StorageSession, FakeReminderScheduler, ReminderController)> _setup(
   WidgetTester tester, {
@@ -89,7 +90,7 @@ void main() {
     await tester.tap(find.byKey(const Key('morning_reminder_switch')));
     await tester.pumpAndSettle();
     expect(find.text('Täglich um 06:30'), findsOneWidget);
-    expect(sched.morningAt, DateTime(2026, 11, 15, 6, 30));
+    expect(sched.morningAt, DateTime(2026, 11, 15, 6, 30).toUtc());
     expect(sched.morningLabels?.channelName, 'Morgenmessung');
     await tester.tap(find.byKey(const Key('morning_reminder_switch')));
     await tester.pumpAndSettle();
@@ -111,10 +112,10 @@ void main() {
     tester,
   ) async {
     final (_, sched, _) = await onTrend(tester, enabled: true);
-    expect(sched.morningAt, DateTime(2026, 11, 15, 6, 30));
+    expect(sched.morningAt, DateTime(2026, 11, 15, 6, 30).toUtc());
     sched.morningAt = null; // vom System vergessen (Neustart)
     await _returnToApp(tester);
-    expect(sched.morningAt, DateTime(2026, 11, 15, 6, 30));
+    expect(sched.morningAt, DateTime(2026, 11, 15, 6, 30).toUtc());
   });
 
   testWidgets('ohne Erreichbarkeit wird keine geplant', (tester) async {

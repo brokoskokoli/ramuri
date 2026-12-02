@@ -1,4 +1,7 @@
 import 'package:core/core.dart';
+
+import '../support/process_zone_clock.dart';
+
 import 'package:core/fakes.dart';
 import 'package:core/fakes/fake_storage_goals.dart';
 import 'package:core/fakes/fake_storage_settings.dart';
@@ -73,10 +76,11 @@ void main() {
           leadMinutes: 30,
         ),
         now: now,
+        clock: processZone,
       );
       expect(r, hasLength(1));
-      expect(r.single.at, DateTime(2026, 11, 11, 23, 45));
-      expect(r.single.trainingAt, DateTime(2026, 11, 12, 0, 15));
+      expect(r.single.at, DateTime(2026, 11, 11, 23, 45).toUtc());
+      expect(r.single.trainingAt, DateTime(2026, 11, 12, 0, 15).toUtc());
       expect(r.single.day, _d(11, 12));
     });
 
@@ -92,14 +96,21 @@ void main() {
           leadMinutes: 60,
         ),
         now: now,
+        clock: processZone,
       );
       expect(
         [for (final x in r) x.at],
-        [DateTime(2026, 11, 10, 17, 15), DateTime(2026, 11, 12, 17, 15)],
+        [
+          DateTime(2026, 11, 10, 17, 15).toUtc(),
+          DateTime(2026, 11, 12, 17, 15).toUtc(),
+        ],
       );
       expect(
         [for (final x in r) x.trainingAt],
-        [DateTime(2026, 11, 10, 18, 15), DateTime(2026, 11, 12, 18, 15)],
+        [
+          DateTime(2026, 11, 10, 18, 15).toUtc(),
+          DateTime(2026, 11, 12, 18, 15).toUtc(),
+        ],
       );
       expect(
         [for (final x in r) x.kind],
@@ -113,10 +124,11 @@ void main() {
           units: [_unit(_d(11, 10), PlanUnitKind.tempo)],
           settings: ReminderSettings(enabled: true, leadMinutes: lead),
           now: now,
+          clock: processZone,
         );
         expect(
           r.single.at,
-          DateTime(2026, 11, 10, 18).subtract(Duration(minutes: lead)),
+          DateTime(2026, 11, 10, 18).toUtc().subtract(Duration(minutes: lead)),
         );
       }
     });
@@ -139,6 +151,7 @@ void main() {
         ],
         settings: _on,
         now: now,
+        clock: processZone,
       );
       expect([for (final x in r) x.day], [_d(11, 11)]);
     });
@@ -154,6 +167,7 @@ void main() {
         now: now,
         // Zieldatum wie aus dem Speicher: lokale Mitternacht (DateTime.parse).
         planEnd: DateTime(2026, 11, 14),
+        clock: processZone,
       );
       expect([for (final x in r) x.day], [_d(11, 10), _d(11, 14)]);
     });
@@ -170,6 +184,7 @@ void main() {
           units: units,
           settings: _on,
           now: DateTime(2026, 11, 9, 17, 31),
+          clock: processZone,
         ),
         isEmpty,
       );
@@ -179,6 +194,7 @@ void main() {
           units: units,
           settings: _on,
           now: DateTime(2026, 11, 9, 17, 29),
+          clock: processZone,
         ).single.day,
         _d(11, 9),
       );
@@ -187,6 +203,7 @@ void main() {
           units: [_unit(_d(11, 10), PlanUnitKind.easy)],
           settings: const ReminderSettings(),
           now: now,
+          clock: processZone,
         ),
         isEmpty,
       );
@@ -200,6 +217,7 @@ void main() {
         ],
         settings: _on,
         now: now,
+        clock: processZone,
       );
       expect(r, hasLength(1));
     });
@@ -278,7 +296,7 @@ void main() {
       goals: FakeGoalStore(data),
       plans: plans,
       scheduler: scheduler,
-      clock: FakeClock(now),
+      clock: ProcessZoneClock(now),
       texts: _Texts(),
     );
 
@@ -288,10 +306,13 @@ void main() {
       expect(await sync(), ReminderSyncResult.scheduled);
       expect(scheduler.scheduled, [
         ScheduledReminder(
-          at: DateTime(2026, 11, 10, 17, 30),
+          at: DateTime(2026, 11, 10, 17, 30).toUtc(),
           kind: 'intervals',
         ),
-        ScheduledReminder(at: DateTime(2026, 11, 12, 17, 30), kind: 'long'),
+        ScheduledReminder(
+          at: DateTime(2026, 11, 12, 17, 30).toUtc(),
+          kind: 'long',
+        ),
       ]);
       // Texte für jede Lauf-Art, unabhängig vom Plan, ohne Ruhetag.
       expect(

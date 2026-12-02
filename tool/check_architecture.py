@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Gate-Schritt "Architektur": Zyklen-Ratsche für core-Module und App-Features, lib/ui ohne Feature-Importe, Fakes
-nur in Debug und Tests, Plattformkanäle nur in adapters. Aufruf: check_architecture.py [Repo-Wurzel].
+nur in Debug und Tests, Plattformkanäle nur in adapters, Ortszeit in core nur über Clock.
+Aufruf: check_architecture.py [Repo-Wurzel].
 
 Modulbegriff (Regel in docs/architecture/code-map.md):
 - core: Ordner unter app/packages/core/lib/src/<modul>/. ports, fakes, testing und Barrels (core.dart, fakes.dart …)
@@ -41,6 +42,12 @@ unter app/packages/adapters/lib/ und in app/lib/app_dependencies.dart. Jede ande
 app/lib/ oder app/packages/<paket>/lib/ mit einem solchen Bezeichner ist rot, auch qualifiziert (services.MethodChannel)
 oder in show/hide. Ausnahmen stehen ausdrücklich in CHANNEL_ALLOWED; der Messweg unter Validierungssperre
 (method_channel_ppg_camera.dart) liegt schon unter adapters und braucht keine.
+
+Ortszeit (LOCAL_TIME_ALLOWED): Unter app/packages/core/lib/ stehen toLocal, timeZoneOffset, DateTime.now und
+DateTime.timestamp (LOCAL_TIME_WORD, im Code ohne Kommentare und Zeichenketten, auch als Tear-off oder qualifiziert)
+nur in ports/clock.dart und in den ausdrücklich gelisteten Ausnahmen (LOCAL_TIME_EXCEPTIONS, je mit Begründung).
+Fachlogik nimmt Zeit und Zone nur über den Port Clock (now, utcOffsetAt); Hilfen in src/calendar/local_time.dart.
+Eine Ausnahme, deren Datei fehlt oder keinen Treffer mehr hat, ist rot (veraltet).
 
 Fail-closed: fehlende Suchpfade, unlesbare Dateien, symbolische Links, Direktiven ohne lesbare URI, unbekannte
 URI-Schemata und der Barrel-Import package:core/core.dart innerhalb von core/lib/src sind rot."""
@@ -514,6 +521,44 @@ def check_channels(root):
                     f"(Regeln: docs/architecture/code-map.md, Vertrag: docs/contracts/channels.md)")
     return n
 
+LOCAL_TIME_ALLOWED = (CORE_LIB + "ports/clock.dart",)
+# Ausnahmen mit Begründung: Datei -> Grund. Nur entfernen, nie ohne Begründung ergänzen.
+LOCAL_TIME_EXCEPTIONS = {
+    CORE_SRC + "calendar/calendar_day.dart":
+        "calendarDay/daysBetween: Kalendertag auch von Datumswerten (lokale Mitternacht aus DateTime.parse) mit "
+        "Aufrufern in core, adapters und App (gespeicherte Tage von Zielen und Prognosen); bleibt bewusst in der "
+        "Zone des Prozesses, die Umstellung auf die Uhr braucht eine Festlegung der Datumsdarstellung und folgt "
+        "gesondert",
+}
+LOCAL_TIME_WORD = re.compile(r"(?<![\w$])(toLocal|timeZoneOffset)(?![\w$])|"
+                             r"(?<![\w$])DateTime\s*\.\s*(now|timestamp)(?![\w$])")
+
+def check_local_time(root):
+    """Ortszeit in core/lib nur über den Port Clock (Regel in docs/architecture/code-map.md)."""
+    n, hits = 0, set()
+    for rel in collect(root, CORE_LIB):
+        if rel in LOCAL_TIME_ALLOWED:
+            continue
+        n += 1
+        try:
+            text = open(os.path.join(root, rel), encoding="utf-8").read()
+        except (OSError, UnicodeDecodeError):
+            err(rel, 0, "nicht lesbar (fail-closed)")
+            continue
+        code, _ = lex(text, rel)
+        for m in LOCAL_TIME_WORD.finditer(code):
+            if rel in LOCAL_TIME_EXCEPTIONS:
+                hits.add(rel)
+                continue
+            word = m.group(1) or "DateTime." + m.group(2)
+            err(rel, code.count("\n", 0, m.start()) + 1,
+                f"Ortszeit ({word}) in core/lib außerhalb von ports/clock.dart; Zeit und Zone über Clock "
+                f"(now, utcOffsetAt) und src/calendar/local_time.dart (Regeln: docs/architecture/code-map.md)")
+    for rel in LOCAL_TIME_EXCEPTIONS:
+        if rel not in hits:
+            err(rel, 0, "Ausnahme in LOCAL_TIME_EXCEPTIONS ohne Treffer oder Datei fehlt; Eintrag entfernen")
+    return n
+
 def main():
     root = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else ".")
     core, nc = build_graph(root, CORE_SRC, ("core", "app/packages/core/lib/"), barrel="package:core/core.dart")
@@ -525,12 +570,13 @@ def main():
     nu = check_ui(root)
     nf = check_fakes(root)
     nk = check_channels(root)
+    nt = check_local_time(root)
     if errors:
         print("Architekturprüfung rot:")
         print("\n".join(list(dict.fromkeys(errors))[:60]))
         sys.exit(1)
-    print(f"{nc + na + nu + nf + nk} Dateien geprüft, keine neuen Zyklen, lib/ui ohne Feature-Importe, Fakes nur in "
-          f"Debug und Tests, Plattformkanäle nur in adapters und app_dependencies")
+    print(f"{nc + na + nu + nf + nk + nt} Dateien geprüft, keine neuen Zyklen, lib/ui ohne Feature-Importe, Fakes nur in "
+          f"Debug und Tests, Plattformkanäle nur in adapters und app_dependencies, Ortszeit in core nur über Clock")
 
 if __name__ == "__main__":
     main()

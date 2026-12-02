@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:core/core.dart';
 
+import '../support/process_zone_clock.dart';
+
 /// Hilfen für Tests der Tageszuordnung, die in jeder Zeitzone laufen. Das Gate
 /// führt sie zusätzlich unter mehreren Zeitzonen aus (Umgebung `TZ`).
 
@@ -35,7 +37,7 @@ List<DayRange> localDaysOfYear(int year) {
   final first = DateTime(year);
   final n = DateTime(year + 1).difference(first).inDays + 1;
   return [
-    for (final d in localDayRanges(first, n + 1))
+    for (final d in localDayRanges(first, n + 1, processZone))
       if (d.start.toLocal().year == year) d,
   ];
 }
@@ -52,7 +54,11 @@ class LocalDayCase {
 
   /// Ortstag, der [at] (Ortszeit) enthält.
   factory LocalDayCase.around(String label, DateTime at) {
-    final r = localDayRanges(DateTime(at.year, at.month, at.day - 1), 3);
+    final r = localDayRanges(
+      DateTime(at.year, at.month, at.day - 1),
+      3,
+      processZone,
+    );
     return LocalDayCase(label, r[0], r[1], r[2]);
   }
 

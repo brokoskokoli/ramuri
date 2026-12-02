@@ -40,6 +40,10 @@ BASE = {
     "app/test/x_test.dart": "import 'package:core/fakes.dart';\n",
     "app/integration_test/e2e_test.dart": "import 'package:core/fakes.dart';\n",
     "app/packages/core/test/fakes_test.dart": "import 'package:core/fakes.dart';\nimport '../lib/fakes/fake_p.dart';\n",
+    # Ortszeit: nur der Port Clock und die gelistete Ausnahme; Tests liegen außerhalb von lib/.
+    L + "ports/clock.dart": "DateTime now() => DateTime.now().toUtc();\nDuration o(DateTime t) => t.toLocal().timeZoneOffset;\n",
+    C + "calendar/calendar_day.dart": "DateTime calendarDay(DateTime t) => t.toLocal();\n",
+    "app/packages/core/test/time_test.dart": "final n = DateTime.now().toLocal();\n",
 }
 
 CYCLE = {C + "c/c.dart": "import '../a/a.dart';\nclass Cc {}\n"}
@@ -77,7 +81,7 @@ CASES = [
     ("Blattmodul importiert Modul über Datei direkt in src",
      {C + "calendar/day.dart": "import '../shared.dart';\n", C + "shared.dart": "import 'c/c.dart';\n"}, 0, 0,
      r"src/calendar/day\.dart:1: Blattmodul calendar importiert Modul c"),
-    ("Blattmodul fehlt", {C + "calendar/day.dart": None}, 0, 0, r"core: Blattmodul calendar fehlt"),
+    ("Blattmodul fehlt", {C + "calendar/day.dart": None, C + "calendar/calendar_day.dart": None}, 0, 0, r"core: Blattmodul calendar fehlt"),
     ("Modul importiert oberes Modul", {C + "c/c.dart": "import '../algorithms/registry.dart';\n"}, 0, 0,
      r"src/c/c\.dart:1: Modul c importiert oberes Modul algorithms"),
     ("Modul importiert oberes Modul über Datei direkt in src",
@@ -246,6 +250,33 @@ CASES = [
                                                 "final s = e.receiveBroadcastStream();\n"}, 0, 0, None),
     ("Kanal in Zeichenketten-Ausdruck", {A + "x/ch.dart": "final s = '${MethodChannel('a')}';\n"}, 0, 0,
      r"app/lib/features/x/ch\.dart:1: Plattformkanal \(MethodChannel\) außerhalb"),
+    ("core/src nutzt toLocal()", {C + "c/c.dart": "DateTime f(DateTime t) => t.toLocal();\n"}, 0, 0,
+     r"app/packages/core/lib/src/c/c\.dart:1: Ortszeit \(toLocal\) in core/lib außerhalb von ports/clock\.dart"),
+    ("core/src nutzt DateTime.now()", {C + "c/c.dart": "class Cc {}\nfinal n = DateTime.now();\n"}, 0, 0,
+     r"app/packages/core/lib/src/c/c\.dart:2: Ortszeit \(DateTime\.now\) in core/lib"),
+    ("core/src nutzt timeZoneOffset", {C + "b/b.dart": "Duration f(DateTime t) => t.timeZoneOffset;\n"}, 0, 0,
+     r"app/packages/core/lib/src/b/b\.dart:1: Ortszeit \(timeZoneOffset\) in core/lib"),
+    ("core/src nutzt DateTime.timestamp()", {C + "b/b.dart": "final n = DateTime.timestamp();\n"}, 0, 0,
+     r"app/packages/core/lib/src/b/b\.dart:1: Ortszeit \(DateTime\.timestamp\) in core/lib"),
+    ("core/src hält Tear-off von toLocal", {C + "b/b.dart": "final f = [DateTime.utc(1)].map((t) => t).map(_l);\n"
+                                                           "DateTime Function() g(DateTime t) => t.toLocal;\n"}, 0, 0,
+     r"app/packages/core/lib/src/b/b\.dart:2: Ortszeit \(toLocal\)"),
+    ("core/src ruft DateTime.now qualifiziert mit Leerraum", {C + "b/b.dart": "import 'dart:core' as c;\n"
+                                                                             "final n = c.DateTime . now();\n"}, 0, 0,
+     r"app/packages/core/lib/src/b/b\.dart:2: Ortszeit \(DateTime\.now\)"),
+    ("Fake in core/lib nutzt DateTime.now()", {L + "fakes/fake_q.dart": "final n = DateTime.now();\n"}, 0, 0,
+     r"app/packages/core/lib/fakes/fake_q\.dart:1: Ortszeit \(DateTime\.now\)"),
+    ("core-Port außer Clock nutzt toLocal()", {L + "ports/p.dart": "DateTime f(DateTime t) => t.toLocal();\n"}, 0, 0,
+     r"app/packages/core/lib/ports/p\.dart:1: Ortszeit \(toLocal\)"),
+    ("Ortszeit nur in Kommentar, Zeichenkette und ähnlichem Namen",
+     {C + "c/c.dart": "// t.toLocal()\n/// DateTime.now()\nfinal s = 'timeZoneOffset DateTime.now()';\n"
+                      "int toLocalDay = 1;\nfinal x = myDateTime.nowish;\n"}, 0, 0, None),
+    ("Ortszeit in Zeichenketten-Ausdruck", {C + "c/c.dart": "String f(DateTime t) => '${t.toLocal()}';\n"}, 0, 0,
+     r"app/packages/core/lib/src/c/c\.dart:1: Ortszeit \(toLocal\)"),
+    ("Ausnahme ohne Treffer ist veraltet", {C + "calendar/calendar_day.dart": "DateTime calendarDay(DateTime t) => t;\n"},
+     0, 0, r"calendar/calendar_day\.dart: Ausnahme in LOCAL_TIME_EXCEPTIONS ohne Treffer"),
+    ("Ausnahme-Datei fehlt", {C + "calendar/calendar_day.dart": None}, 0, 0,
+     r"calendar/calendar_day\.dart: Ausnahme in LOCAL_TIME_EXCEPTIONS ohne Treffer oder Datei fehlt"),
     ("lib/ui fehlt", {U + "ui.dart": None, U + "format/f.dart": None}, 0, 0, r"app/lib/ui/: Suchpfad fehlt"),
     ("Suchpfad fehlt", {A + "x/x_screen.dart": None, A + "y/y.dart": None}, 0, 0, r"app/lib/features/: Suchpfad fehlt"),
 ]
