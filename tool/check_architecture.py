@@ -214,6 +214,10 @@ def resolve(rel, line, uri, package_uri):
     if "%" in uri:  # Prozent-Kodierung könnte Pfade verdecken
         err(rel, line, f"Prozent-Kodierung in URI nicht erlaubt: {uri!r} (fail-closed)")
         return None
+    for ch, what in (("?", "Fragezeichen"), ("#", "Raute")):  # Abfrage und Fragment könnten Pfade verdecken
+        if ch in uri:
+            err(rel, line, f"{what} in URI nicht erlaubt: {uri!r} (fail-closed)")
+            return None
     m = re.match(r"package:([^/]+)/(.*)$", uri)
     if m:
         name, path = m.groups()
