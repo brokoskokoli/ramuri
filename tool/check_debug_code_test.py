@@ -66,6 +66,8 @@ STATIC = [
     ("Package-URI eines anderen Pakets verlässt das Paket",
      with_file("app/lib/features/x/x.dart", "import 'package:other/../running_app/debug/debug_a.dart';\n"),
      "app/lib/features/x/x.dart: Package-URI verlässt das Paket: 'package:other/../running_app/debug/debug_a.dart'"),
+    ("Package-URI ohne Pfad", with_file("app/lib/features/x/x.dart", "import 'package:running_app';\n"),
+     "app/lib/features/x/x.dart: Package-URI ohne Paketname oder Pfad: 'package:running_app' (fail-closed)"),
     ("Prozent im URI", with_file("app/lib/features/x/x.dart", "import 'package:running_app/debu%67/debug_a.dart';\n"),
      "app/lib/features/x/x.dart: Zeichen '%' in URI nicht erlaubt: 'package:running_app/debu%67/debug_a.dart' "
      "(fail-closed)"),
