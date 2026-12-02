@@ -221,11 +221,6 @@ class ReadinessService {
         }
       }
     }
-    final window = await SettingsMorningWindowStore(
-      session.settings,
-      clock,
-    ).read();
-
     // Erweiterte Stufe (FR-0105): mit Einwilligung für Health Connect oder mit
     // vorhandenen, zulässigen Kamera-Messungen; der Entwicklermodus allein
     // (ohne Messung) lässt es bei der Basisstufe.
@@ -238,7 +233,6 @@ class ReadinessService {
     final inputs = ReadinessInputs(
       today: today,
       now: now,
-      utcOffset: clock.utcOffsetAt(now),
       dayStart: days.last.start,
       hrvHealthConnect: hrv,
       restingHrHealthConnect: rhr,
@@ -251,7 +245,6 @@ class ReadinessService {
       wellbeing: extended ? await _wellbeing() : null,
       processing: processing,
       morningMeasurements: all,
-      morningWindow: window,
       loadRequested: extended,
       loadDay: loadDay,
     );
