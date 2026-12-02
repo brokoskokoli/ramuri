@@ -23,10 +23,124 @@ LIB = os.path.join("app", "lib")
 DEBUG = os.path.join(LIB, "debug")
 ENTRY = os.path.join(LIB, "main_debug.dart")
 
-_DIRECTIVE = re.compile(r"^\s*(?:import|export|part)\b([^;]*);", re.M | re.S)
-_STRING = re.compile(r"""(?:'([^']*)'|"([^"]*)")""")
-_COMMENT = re.compile(r"/\*.*?(?:\*/|$)|//[^\n]*", re.S)
 _MARKER = re.compile(r"^const String (\w+Marker) = '([^']+)';$", re.M)
+
+
+def tokens(text):
+    """(Token, Fehler) eines Dart-Texts. Token: (Art, Wert, Anfang, Ende) mit Art "str" (Wert: Inhalt wie im Quelltext,
+    Escapes unverändert; None bei Interpolation ${…}/$name), "word" oder "sym". Kommentare (auch verschachtelt) fallen
+    weg. Fail-closed: ein unbeendeter Kommentar oder eine unbeendete Zeichenkette ist ein Fehler."""
+    out, t, n, i = [], text, len(text), 0
+    while i < n:
+        c = t[i]
+        if c.isspace():
+            i += 1
+        elif t.startswith("//", i):
+            j = t.find("\n", i)
+            i = n if j < 0 else j
+        elif t.startswith("/*", i):
+            lvl, j = 1, i + 2
+            while j < n and lvl:
+                if t.startswith("/*", j):
+                    lvl, j = lvl + 1, j + 2
+                elif t.startswith("*/", j):
+                    lvl, j = lvl - 1, j + 2
+                else:
+                    j += 1
+            if lvl:
+                return out, "Kommentar nicht beendet (fail-closed)"
+            i = j
+        elif c in "'\"" or (c in "rR" and t[i + 1:i + 2] in ("'", '"')):
+            j, error = _string(t, i)
+            if error:
+                return out, error
+            out.append(("str",) + j)
+            i = j[2]
+        elif c.isalnum() or c in "_$":
+            j = i
+            while j < n and (t[j].isalnum() or t[j] in "_$"):
+                j += 1
+            out.append(("word", t[i:j], i, j))
+            i = j
+        else:
+            out.append(("sym", c, i, i + 1))
+            i += 1
+    return out, None
+
+
+def _string(t, i):
+    """((Inhalt oder None, Anfang, Ende), Fehler) der Zeichenkette ab i (mit Präfix r/R, auch dreifach)."""
+    start, raw = i, t[i] in "rR"
+    i += raw
+    q = t[i]
+    triple = t.startswith(q * 3, i)
+    close = q * 3 if triple else q
+    i += len(close)
+    begin, interp, depth = i, False, 0
+    while i < len(t):
+        if depth:  # Ausdruck in ${…}: Zeichenketten darin überspringen, Klammern zählen
+            if t[i] in "'\"" or (t[i] in "rR" and t[i + 1:i + 2] in ("'", '"')):
+                inner, error = _string(t, i)
+                if error:
+                    return None, error
+                i = inner[2]
+                continue
+            depth += {"{": 1, "}": -1}.get(t[i], 0)
+            i += 1
+            continue
+        if not raw and t[i] == "\\":
+            i += 2
+            continue
+        if not raw and t.startswith("${", i):
+            interp, depth, i = True, 1, i + 2
+            continue
+        if not raw and t[i] == "$":
+            interp = True
+        if t.startswith(close, i):
+            return (None if interp else t[begin:i], start, i + len(close)), None
+        if t[i] == "\n" and not triple:
+            break
+        i += 1
+    return None, "Zeichenkette nicht beendet (fail-closed)"
+
+
+def directive_uris(rel, text):
+    """(URIs, Fehler) aller import-, export- und part-Direktiven der Datei rel, lexikalisch zerlegt (Kommentare und
+    Zeichenketten wie in Dart). Fail-closed rot: nicht Lesbares, aneinandergereihte Zeichenketten als URI ('a' 'b',
+    auch r'a' r'b' oder mit Kommentar dazwischen), Interpolation und eine Direktive ohne Zeichenkette oder ohne ;."""
+    toks, error = tokens(text)
+    if error:
+        return [], [f"{rel}: {error}"]
+    uris, errors = [], []
+    for k, (kind, value, start, _) in enumerate(toks):
+        if kind != "word" or value not in ("import", "export", "part"):
+            continue
+        if k and toks[k - 1][1] == ".":
+            continue  # Zugriff auf ein Mitglied, keine Direktive
+        nxt = k + 1
+        if value == "part" and nxt < len(toks) and toks[nxt][1] == "of":
+            nxt += 1
+        if nxt >= len(toks) or toks[nxt][0] != "str":
+            if value != "part" and (start == 0 or text[start - 1] == "\n"):
+                errors.append(f"{rel}: {value} ohne Zeichenkette als URI (fail-closed)")
+            continue
+        end = next((j for j in range(nxt, len(toks)) if toks[j][1] == ";"), None)
+        if end is None:
+            errors.append(f"{rel}: {value} ohne abschließendes ; (fail-closed)")
+            continue
+        body = toks[nxt:end]
+        shown = text[start:toks[end][3]]
+        if any(a[0] == "str" and b[0] == "str" for a, b in zip(body, body[1:])):
+            # Dart fügt direkt aufeinanderfolgende Zeichenketten zu einer URI zusammen; Teilstücke einzeln zu prüfen
+            # hieße, 'package:running_app/de' 'bug/…' zu übersehen.
+            errors.append(f"{rel}: aneinandergereihte Zeichenketten im URI nicht erlaubt: {shown!r} (fail-closed)")
+            continue
+        strs = [tok[1] for tok in body if tok[0] == "str"]
+        if any(s is None for s in strs):
+            errors.append(f"{rel}: Interpolation im URI nicht erlaubt: {shown!r} (fail-closed)")
+            continue
+        uris += strs
+    return uris, errors
 
 
 _SCHEME = re.compile(r"[A-Za-z][\w+.\-]*:")
@@ -80,22 +194,12 @@ def check_static(root):
                 continue
             with open(os.path.join(root, rel), encoding="utf-8") as f:
                 text = f.read()
-            for m in _DIRECTIVE.finditer(text):
-                body, prev = m.group(1), None
-                for s in _STRING.finditer(body):
-                    if prev is not None and not _COMMENT.sub("", body[prev:s.start()]).strip():
-                        # Dart fügt direkt aufeinanderfolgende Zeichenketten zu einer URI zusammen; Teilstücke
-                        # einzeln zu prüfen hieße, 'package:running_app/de' 'bug/…' zu übersehen.
-                        errors.append(f"{rel}: aneinandergereihte Zeichenketten im URI nicht erlaubt: "
-                                      f"{m.group(0).strip()!r} (fail-closed)")
-                        break
-                    prev = s.end()
-                else:
-                    for s in _STRING.finditer(body):
-                        uri = s.group(1) if s.group(1) is not None else s.group(2)
-                        error = check_uri(rel, uri)
-                        if error:
-                            errors.append(error)
+            uris, found = directive_uris(rel, text)
+            errors += found
+            for uri in uris:
+                error = check_uri(rel, uri)
+                if error:
+                    errors.append(error)
     return errors
 
 
