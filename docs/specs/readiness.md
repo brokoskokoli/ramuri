@@ -96,7 +96,7 @@ Beispielhafte Faktoren. Diese Gewichtungen sind Produktannahmen für einen spät
 
 ### FR-0111 — Fehlende Faktoren gelten nicht als normal
 - **Status:** Approved | **Phase:** 3
-- **Quelle:** SRC-001 §11.2, Z. 697; §25 Nr. 11, Z. 1406; SRC-003 (Maintainer 2026-11-18, 2026-11-19)
+- **Quelle:** SRC-001 §11.2, Z. 697; §25 Nr. 11, Z. 1406; SRC-003 (Maintainer 2026-11-18, 2026-11-19, 2026-12-01)
 - **Verwandt:** ACC-11, OQ-0029, OQ-0059, PAR-160K, PAR-164K
 
 Fehlende Faktoren werden nicht automatisch als „normal“ bewertet. Die App zeigt gegebenenfalls nur eine eingeschränkte Einschätzung.
@@ -105,7 +105,7 @@ Fehlende Faktoren werden nicht automatisch als „normal“ bewertet. Die App ze
 - [ ] Fehlt ein Faktor, ist die Einschätzung als eingeschränkt erkennbar (ACC-11).
 - [ ] Fehlende optionale Faktoren werden herausgerechnet und ausgewiesen (OQ-0029). Fehlt der Belastungsfaktor, gilt die Obergrenze aus PAR-170.
 - [ ] Für jeden fehlenden Faktor nennt die Detailseite den Grund (mit der fehlenden Menge, etwa Vergleichstage) und, wo möglich, den Weg zum Nachholen (Morgenmessung starten, Schlaf angeben, Befinden nach dem Lauf). Entscheidung Maintainer 2026-11-18.
-- [ ] „Morgenmessung starten“ steht nur, solange das Morgenfenster (PAR-160K) offen ist und heute keine zählende Messung vorliegt; sonst nennt die Detailseite, ab wann die nächste Messung zählt (vor dem Fensterbeginn „heute ab“, nach dem Ende „morgen ab“ dem Fensterbeginn). Entscheidung Maintainer 2026-11-19. Ist die Morgenmessung in der App nicht erreichbar (etwa ohne Kamera), entfallen Knopf und Hinweis.
+- [ ] „Morgenmessung starten“ steht, solange heute keine zählende Messung vorliegt, zu jeder Uhrzeit (PAR-160K ohne Zeitfenster, Entscheidung Maintainer 2026-12-01). Ist die Morgenmessung in der App nicht erreichbar (etwa ohne Kamera), entfällt der Knopf.
 
 ### FR-0112 — Persönlicher Referenzzeitraum
 - **Status:** Approved | **Phase:** 3
@@ -188,7 +188,7 @@ Die App stellt daraus keine medizinische Diagnose.
 ### FR-0215 — Morgenmessung mit der Handykamera
 - **Status:** Approved | **Phase:** 3
 - **Quelle:** SRC-003 (Maintainer 2026-11-09)
-- **Verwandt:** FR-0109, FR-0112, FR-0115, FR-0214, FR-0216, FR-0217, OQ-0006, OQ-0078, DEC-0073, DEC-0074, DEC-0075, DEC-0076, FR-0220
+- **Verwandt:** FR-0109, FR-0112, FR-0115, FR-0214, FR-0216, FR-0217, OQ-0006, OQ-0078, DEC-0073, DEC-0074, DEC-0075, DEC-0076, FR-0220, DEC-0078
 
 Für die erweiterte Einschätzung ohne Uhr misst der Nutzer morgens 60 s mit der Kamera wie in FR-0214. Daraus entstehen Ruhepuls und RMSSD als eigene Reihe (nicht gemischt mit Werten aus Health Connect, FR-0115). Eine morgendliche Erinnerung ist freiwillig. Protokoll und Regeln stammen aus R009 (`research/R009-kamera-ppg-morgenmessung/RESULTS.md`, Abschnitte 1, 5 und 5a); es gilt die Regelversion K-1 in [phase-2-3-rules.md](../phase-2-3-rules.md#7-regelversion-k-1-kamera-morgenmessung-phase-3). Freigegeben mit Auflage: RMSSD zählt erst nach bestandener Validierung gegen Polar H9 (R009, Abschnitt 6) und Opt-in des Nutzers.
 
@@ -196,13 +196,14 @@ Vor der ersten Messung kann die Kamerasuche nach FR-0220 vorgeschaltet sein.
 
 **Entwicklermodus (Entscheidung des Maintainers 2026-11-13, K61, K62):** Bis zur bestandenen Validierung ist die Morgenmessung nur im Entwicklermodus (FR-0217) nutzbar; dort gelten Ruhepuls und RMSSD vollständig als gültig, als wäre die Validierung bestanden, ohne Kennzeichnung. Nach dem Bestehen gilt K-1 für alle. Ob der Plan auf die Werte reagiert, regelt FR-0216.
 
-**Umsetzung (WP33, K65):** Gespeichert werden nur brauchbare Messungen (unbrauchbare Messungen und das Rohsignal nur im Entwicklermodus, sie zählen nicht; K68, K70; unbrauchbar ist auch eine Messung mit Ruhepuls außerhalb PAR-017, gespeichert mit Grund, ohne Puls), sofort nach der Messung; die Schlafstufe wird nachgetragen. Eine weitere Messung derselben Reihe am selben Tag wird gespeichert und zählt nicht, solange der Nutzer sie nicht als gültige Messung des Tages wählt; eine Messung außerhalb des Morgenfensters wird gespeichert und zählt nie. „Noch einmal messen“ gibt es im Morgenfenster nach jeder Messung, außerhalb des Fensters nur nach einer unbrauchbaren; die Wiederholung beginnt mit der normalen Ruhephase (Entscheidung des Maintainers 2026-11-21). Gespeichert werden auch die Kamera-Schlagabstände als vollständige Folge (ungültige als NaN), damit Puls und RMSSD für die Validierung nachrechenbar sind. Die Karte auf „Heute“ zeigt nach der Messung die Werte der gültigen Messung, im Morgenfenster dazu „Noch einmal messen“; eine weitere Messung am selben Morgen zählt, auch in der anderen Haltung, nur, wenn der Nutzer sie wählt (K67, Entscheidung des Maintainers 2026-11-21). Die Morgen-Erinnerung hat einen eigenen Wecker und Benachrichtigungskanal.
+**Umsetzung (WP33, K65):** Gespeichert werden nur brauchbare Messungen (unbrauchbare Messungen und das Rohsignal nur im Entwicklermodus, sie zählen nicht; K68, K70; unbrauchbar ist auch eine Messung mit Ruhepuls außerhalb PAR-017, gespeichert mit Grund, ohne Puls), sofort nach der Messung; die Schlafstufe wird nachgetragen. Eine weitere Messung derselben Reihe am selben Tag wird gespeichert und zählt nicht, solange der Nutzer sie nicht als gültige Messung des Tages wählt. Ein Zeitfenster gibt es nicht (Entscheidung des Maintainers 2026-12-01, DEC-0078). „Noch einmal messen“ gibt es nach jeder Messung zu jeder Uhrzeit; die Wiederholung beginnt mit der normalen Ruhephase (Entscheidung des Maintainers 2026-11-21). Gespeichert werden auch die Kamera-Schlagabstände als vollständige Folge (ungültige als NaN), damit Puls und RMSSD für die Validierung nachrechenbar sind. Die Karte auf „Heute“ zeigt nach der Messung die Werte der gültigen Messung und dazu „Noch einmal messen“; eine weitere Messung am selben Tag zählt, auch in der anderen Haltung, nur, wenn der Nutzer sie wählt (K67, Entscheidung des Maintainers 2026-11-21). Die Morgen-Erinnerung hat einen eigenen Wecker und Benachrichtigungskanal.
 
 **Akzeptanzkriterien:**
 - [ ] Protokoll: morgens nach dem Aufwachen, erst Toilette, dann messen, vor Kaffee und Frühstück; Haltung liegend als Vorgabe, sitzend wählbar, nie stehend; die Haltung wird gespeichert und am Punkt markiert, eine neue Reihe beginnt nicht. Vorgabe 2 min Ruhe, jeden Tag gleich; Messung mit spontaner Atmung (Dauer und Fenster nach PAR-160K: bis 120 s, bestes 60-s-Fenster, Überspringen der Ruhephase mit Vermerk), Anleitung ohne vorgegebenes Atemtempo.
-- [ ] Je Reihe (Gerät, ohne Haltung; liegend und sitzend bilden eine Reihe, K67) zählt am Ortstag eine Messung: die erste mit ausreichender Qualität im Morgenfenster, außer der Nutzer wählt eine andere brauchbare Messung desselben Tages im Morgenfenster als gültige. Die anderen bleiben gespeichert und zählen nicht; unbrauchbare und Messungen außerhalb des Fensters sind nicht wählbar. Die Wahl ist jederzeit änderbar, übersteht Neustart sowie Archiv-Export und -Import und ändert weder die Schlafangabe des Tages noch absolvierte Einheiten oder vergangene Planfassungen (Entscheidung des Maintainers 2026-11-21).
-- [ ] „Noch einmal messen“ erscheint im Morgenfenster nach jeder Messung, außerhalb nur nach einer unbrauchbaren, und beginnt mit der normalen Ruhephase (überspringbar mit Vermerk, PAR-160K) (Entscheidung des Maintainers 2026-11-21).
-- [ ] Gültige Werte, Reihen und Morgenfenster nach PAR-160K; Ruhepuls bei Qualität „gut“ oder „eingeschränkt“, RMSSD nur bei „gut“ und unter der RMSSD-Qualitätsgrenze aus der Validierung.
+- [ ] Je Reihe (Gerät, ohne Haltung; liegend und sitzend bilden eine Reihe, K67) zählt am Ortstag eine Messung: die erste mit ausreichender Qualität, gleich zu welcher Uhrzeit, außer der Nutzer wählt eine andere brauchbare Messung desselben Ortstags als gültige. Die anderen bleiben gespeichert und zählen nicht; unbrauchbare sind nicht wählbar. Die Wahl ist jederzeit änderbar, übersteht Neustart sowie Archiv-Export und -Import und ändert weder die Schlafangabe des Tages noch absolvierte Einheiten oder vergangene Planfassungen (Entscheidung des Maintainers 2026-11-21, 2026-12-01).
+- [ ] Ein Zeitfenster gibt es nicht; auch früher gespeicherte Messungen außerhalb des damaligen Morgenfensters zählen und sind wählbar (PAR-160K, Entscheidung des Maintainers 2026-12-01).
+- [ ] „Noch einmal messen“ erscheint nach jeder Messung zu jeder Uhrzeit und beginnt mit der normalen Ruhephase (überspringbar mit Vermerk, PAR-160K) (Entscheidung des Maintainers 2026-11-21, 2026-12-01).
+- [ ] Gültige Werte und Reihen nach PAR-160K; Ruhepuls bei Qualität „gut“ oder „eingeschränkt“, RMSSD nur bei „gut“ und unter der RMSSD-Qualitätsgrenze aus der Validierung.
 - [ ] Abweichungen nach PAR-161K und PAR-162K, Hinweis „wenige Messungen“ bei weniger als 5 gültigen Werten in 7 Tagen.
 - [ ] Schlafdauer ohne Uhr als freiwillige Selbstangabe in Stufen nach PAR-164K/165K; kein Schlafgefühl am Morgen (PAR-169 bleibt).
 - [ ] Zahl, eingeschränkte Einschätzung und „Unzureichende Daten“ nach PAR-171K; Health Connect hat Vorrang vor der Kamera (Vorrangregel K-1).

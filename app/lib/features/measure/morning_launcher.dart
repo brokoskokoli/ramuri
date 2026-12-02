@@ -82,7 +82,6 @@ class _MorningMeasureHostState extends State<MorningMeasureHost> {
     _controller = MorningMeasureController(
       camera: widget.camera,
       store: widget.store,
-      windowStore: SettingsMorningWindowStore(widget.settings, widget.clock),
       clock: widget.clock,
       device: widget.device,
       hooks: widget.hooks,

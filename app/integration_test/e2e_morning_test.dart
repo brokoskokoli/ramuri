@@ -391,12 +391,7 @@ Future<void> reminderTimeViaUi(WidgetTester t, StorageSession s) async {
 /// (Ortszeit) liegen auf zwei Ortstagen; jede ist die erste ihres Tages und
 /// zaehlt (FR-0215, K67). Die Tage liegen weit zurueck und haben noch keine
 /// Messung (die Morgentabelle kann Zeilen frueherer Gruppen haben).
-Future<void> midnight(
-  WidgetTester t,
-  StorageSession s,
-  World w,
-  MorningWindow restore,
-) async {
+Future<void> midnight(WidgetTester t, StorageSession s, World w) async {
   final clock = w.deps.clock;
   final before = await stored(t, s);
   final used = before.map(morningLocalDay).toSet();
@@ -409,13 +404,7 @@ Future<void> midnight(
   }
   final atLate = DateTime(day.year, day.month, day.day, 23, 58).toUtc();
   final atEarly = DateTime(day.year, day.month, day.day + 1, 0, 2).toUtc();
-  // Ganzer Tag als Fenster: beide Zeitpunkte liegen darin.
-  await t.runAsync(
-    () => SettingsMorningWindowStore(
-      s.settings,
-      clock,
-    ).set(const MorningWindow(0, 24)),
-  );
+  // Ein Zeitfenster gibt es nicht (PAR-160K): beide Zeitpunkte zaehlen.
   try {
     // Der ganze Fall bleibt in der Uebersicht: „Heute“ wird erst mit der
     // Systemuhr wieder geoeffnet.
@@ -424,11 +413,6 @@ Future<void> midnight(
     _clk.wall = atLate;
     await measureFromOverview(t, 'S7c 23:58');
     expect(has('morning_done'), isTrue, reason: 'S7c 23:58 gueltig');
-    expect(
-      has('morning_note_outside'),
-      isFalse,
-      reason: 'S7c 23:58 im Fenster',
-    );
     expect(
       has('morning_note_not_counted'),
       isFalse,
@@ -441,11 +425,6 @@ Future<void> midnight(
     _clk.wall = atEarly;
     await measureFromOverview(t, 'S7c 00:02');
     expect(has('morning_done'), isTrue, reason: 'S7c 00:02 gueltig');
-    expect(
-      has('morning_note_outside'),
-      isFalse,
-      reason: 'S7c 00:02 im Fenster',
-    );
     expect(
       has('morning_note_not_counted'),
       isFalse,
@@ -497,9 +476,6 @@ Future<void> midnight(
     log('S7c ok');
   } finally {
     _clk.wall = null;
-    await t.runAsync(
-      () => SettingsMorningWindowStore(s.settings, clock).set(restore),
-    );
   }
   await back(t);
   await waitFor(t, () => onToday(), 'S7c Heute (Systemuhr)');
@@ -813,9 +789,6 @@ void main() {
       await choice.setAuto(null);
       await choice.setManual(null);
     });
-    log(
-      'S0 Fenster=${(await t.runAsync(() => SettingsMorningWindowStore(s.settings, w.deps.clock).read()))!.format()}',
-    );
 
     step('MORNING S1 ohne_entwicklermodus');
     // 1) ohne Entwicklermodus: weder Karte noch Eintrag. Das Fehlen gilt erst,
@@ -915,22 +888,9 @@ void main() {
     );
     await shot(t, 's2_heute_an');
 
-    step('MORNING S3 fenster');
-    // Das Fenster liegt fuer die Faelle 3 bis 6 immer um der Systemzeit (die Uhr
-    // der App ist die Systemuhr), auch wenn das Vorgabefenster passen wuerde: ein
-    // Lauf ueber eine Stundengrenze bleibt so im Fenster.
-    final nowU = w.deps.clock.now();
-    final off = w.deps.clock.utcOffsetAt(nowU);
-    final hNow = nowU.add(off).hour;
-    final inWindow = MorningWindow(
-      hNow > 0 ? hNow - 1 : 0,
-      hNow < 22 ? hNow + 2 : 24,
-    );
-    await t.runAsync(
-      () => SettingsMorningWindowStore(s.settings, w.deps.clock).set(inWindow),
-    );
-    log('S3 fenster=${inWindow.format()}');
-    // Die Morgentabelle kann schon Zeilen haben: alles relativ zur Ausgangszahl.
+    step('MORNING S3 ausgang');
+    // Ein Zeitfenster gibt es nicht (PAR-160K): jede Messung zur Systemzeit kann
+    // zaehlen. Die Morgentabelle kann schon Zeilen haben: alles relativ zur Ausgangszahl.
     final baseList = await stored(t, s);
     final base = baseList.length;
     final base0 = await t.runAsync(
@@ -967,11 +927,9 @@ void main() {
       reason: 'S3 Suchergebnis gespeichert',
     );
     expect(has('morning_done'), isTrue, reason: 'S3 liegend gut');
-    // Gueltig im Fenster: Noch einmal messen wird angeboten (FR-0215).
+    // Gueltig: Noch einmal messen wird angeboten, zu jeder Uhrzeit (FR-0215).
     expect(has('morning_again'), isTrue, reason: 'S3 liegend Noch einmal');
-    log(
-      'S3 liegend note_not_counted=${has('morning_note_not_counted')} outside=${has('morning_note_outside')}',
-    );
+    log('S3 liegend note_not_counted=${has('morning_note_not_counted')}');
     await shotHellDunkel(t, 's3_ergebnis_liegend', 'morning_done');
     var l = await storedCount(t, s, base + 1);
     expect(l.length, base + 1, reason: 'S3 eine gespeichert');
@@ -982,9 +940,7 @@ void main() {
     );
     await closeResultToHome(t);
     await measureFromTile(t, sitting: true);
-    log(
-      'S3 sitzend note_not_counted=${has('morning_note_not_counted')} outside=${has('morning_note_outside')}',
-    );
+    log('S3 sitzend note_not_counted=${has('morning_note_not_counted')}');
     expect(
       has('morning_note_not_counted'),
       isTrue,
@@ -1074,36 +1030,32 @@ void main() {
     await closeResultToHome(t);
     log('S4 ok');
 
-    step('MORNING S5 ausserhalb_fenster');
-    // 5) ausserhalb des Fensters (Fenster ueber den Speicher verlegt, Systemuhr).
-    final away = hNow < 12
-        ? MorningWindow(hNow + 2, 24)
-        : MorningWindow(0, hNow - 1);
-    await t.runAsync(
-      () => SettingsMorningWindowStore(s.settings, w.deps.clock).set(away),
-    );
+    step('MORNING S5 ohne_zeitfenster');
+    // 5) weitere gueltige Messung zur Systemzeit, gleich zu welcher Uhrzeit:
+    // kein Hinweis auf ein Zeitfenster, Noch einmal messen bleibt; sie zaehlt
+    // nicht, weil die Reihe heute schon eine hat, und wird ohne das fruehere
+    // Merkmal gespeichert (PAR-160K, FR-0215).
     await measureFromTile(t);
+    expect(has('morning_done'), isTrue, reason: 'S5 gueltig');
     expect(
-      has('morning_note_outside'),
+      find.textContaining('fenster').evaluate().isEmpty,
       isTrue,
-      reason: 'S5 Markierung ausserhalb',
+      reason: 'S5 kein Hinweis auf ein Zeitfenster',
     );
+    expect(has('morning_again'), isTrue, reason: 'S5 Noch einmal messen');
     expect(
-      has('morning_again'),
-      isFalse,
-      reason: 'S5 ausserhalb des Fensters kein Noch einmal',
+      has('morning_note_not_counted'),
+      isTrue,
+      reason: 'S5 zaehlt nicht, die Reihe hat heute schon eine',
     );
-    await shot(t, 's5_ergebnis_ausserhalb');
+    await shot(t, 's5_ergebnis_ohne_zeitfenster');
     l = await storedCount(t, s, base + 6);
     expect(
       l.where((e) => e.outsideWindow).length,
-      baseOutside + 1,
-      reason: 'S5 genau eine ausserhalb',
+      baseOutside,
+      reason: 'S5 neue Messung ohne Merkmal ausserhalb',
     );
     await closeResultToHome(t);
-    await t.runAsync(
-      () => SettingsMorningWindowStore(s.settings, w.deps.clock).set(inWindow),
-    );
     log('S5 ok');
 
     step('MORNING morgenwerte');
@@ -1444,7 +1396,7 @@ void main() {
     await reminderTimeViaUi(t, s);
 
     step('MORNING S7c mitternacht');
-    await midnight(t, s, w, inWindow);
+    await midnight(t, s, w);
 
     await tapKey(t, 'home_overview');
     await waitFor(t, () => has('overview_developer'), 'S7 Uebersicht');

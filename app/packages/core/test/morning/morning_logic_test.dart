@@ -34,7 +34,6 @@ MorningMeasurement? build(
   DateTime? at,
   RestingPosture posture = RestingPosture.lying,
   String model = 'M1',
-  MorningWindow window = MorningWindow.standard,
   Map<ValidationQuantity, ValidationState>? state,
 }) => buildMorningMeasurement(
   result: r,
@@ -43,7 +42,6 @@ MorningMeasurement? build(
   posture: posture,
   deviceManufacturer: 'H',
   deviceModel: model,
-  window: window,
   validationState: state ?? ppgValidationState,
 );
 
@@ -58,8 +56,6 @@ MorningMeasurement m(
 void main() {
   group('Parameter (PAR-160K, PAR-164K/165K, PAR-017)', () {
     test('Werte', () {
-      expect(morningWindowDefaultStartHour, 4);
-      expect(morningWindowDefaultEndHour, 11);
       expect(morningRestSeconds, 120);
       expect(morningMeasureSeconds, 60);
       expect(morningRmssdTimingNoiseLimitMs, 25.0);
@@ -533,77 +529,176 @@ void main() {
     });
   });
 
-  group('Morgenfenster (PAR-160K)', () {
-    test('Vorgabe 4-11: Beginn gilt, Ende nicht', () {
-      bool out(int h, int min) =>
-          build(meas(), at: local(h, min))!.outsideWindow;
-      expect(out(3, 59), isTrue);
-      expect(out(4, 0), isFalse);
-      expect(out(10, 59), isFalse);
-      expect(out(11, 0), isTrue);
-    });
-
-    test('Ortszeit, nicht UTC: Versatz verschiebt die Grenze', () {
-      // 03:30 UTC = 04:30 Ortszeit (+1 h): im Fenster.
-      final x = buildMorningMeasurement(
-        result: meas(),
-        measuredAt: DateTime.utc(2026, 11, 14, 3, 30),
-        utcOffset: off,
-        posture: RestingPosture.lying,
-        deviceManufacturer: 'H',
-        deviceModel: 'M',
-      )!;
-      expect(x.outsideWindow, isFalse);
-    });
-
-    test('eigenes Fenster', () {
-      const w = MorningWindow(6, 9);
-      expect(build(meas(), at: local(5, 59), window: w)!.outsideWindow, isTrue);
-      expect(build(meas(), at: local(6), window: w)!.outsideWindow, isFalse);
-      expect(build(meas(), at: local(9), window: w)!.outsideWindow, isTrue);
-    });
-
-    test(
-      'außerhalb: gespeichert mit Merkmal, zählt nicht, blockiert nicht',
-      () {
-        final early = m(3);
-        expect(early.outsideWindow, isTrue);
-        expect(countingMorningMeasurements([early]), isEmpty);
-        final inWin = m(8);
-        expect(countingMorningMeasurements([early, inWin]), [inWin]);
-      },
+  group('Kein Zeitfenster (PAR-160K, Entscheidung 2026-12-01)', () {
+    MorningMeasurement at(
+      DateTime utc, {
+      Duration offset = off,
+      bool outside = false,
+      bool chosen = false,
+      double bpm = 58,
+    }) => MorningMeasurement(
+      measuredAt: utc,
+      utcOffset: offset,
+      posture: RestingPosture.lying,
+      deviceManufacturer: 'H',
+      deviceModel: 'M1',
+      method: ppgMethod,
+      methodVersion: ppgMethodVersion,
+      quality: PpgQuality.good,
+      restingHrBpm: bpm,
+      rmssdMs: 40,
+      timingNoiseMs: 10,
+      cameraIntervalsMs: const [],
+      beforeValidation: true,
+      outsideWindow: outside,
+      chosen: chosen,
     );
 
-    test('Fenster parsen und prüfen', () {
-      expect(MorningWindow.parse('4-11'), MorningWindow.standard);
-      expect(MorningWindow.parse('0-24'), const MorningWindow(0, 24));
-      for (final bad in ['', '4', '11-4', '5-5', '4-25', 'a-b', '-1-5', null]) {
-        expect(MorningWindow.parse(bad), isNull, reason: '$bad');
+    const times = [(0, 0), (3, 59), (4, 0), (10, 59), (11, 0), (23, 59)];
+
+    for (final (h, min) in times) {
+      final label = '$h:${min.toString().padLeft(2, '0')}';
+      test('$label Ortszeit: neue Messung ohne Merkmal, zählt für ihren '
+          'Ortstag', () {
+        final x = build(meas(), at: local(h, min))!;
+        expect(x.outsideWindow, isFalse);
+        expect(morningLocalDay(x), DateTime.utc(2026, 11, 14));
+        expect(countingMorningMeasurements([x]), [x]);
+        expect(morningSeries([x])[lyingKey], [x]);
+      });
+    }
+
+    test('unbrauchbar im Entwicklermodus: ebenfalls ohne Merkmal', () {
+      for (final (h, min) in times) {
+        final x = buildMorningMeasurement(
+          result: meas(quality: PpgQuality.unusable),
+          measuredAt: local(h, min),
+          utcOffset: off,
+          posture: RestingPosture.lying,
+          deviceManufacturer: 'H',
+          deviceModel: 'M1',
+          keepUnusable: true,
+        )!;
+        expect(x.outsideWindow, isFalse, reason: '$h:$min');
       }
-      expect(const MorningWindow(4, 11).format(), '4-11');
     });
 
-    test('Einstellung: Vorgabe, setzen, ungültig, Alles löschen', () async {
-      final session = await FakeStorage().open(Uint8List(32));
-      final store = SettingsMorningWindowStore(
-        session.settings,
-        FakeClock(DateTime.utc(2026, 11, 14, 7)),
+    test('14:00 und 21:00 derselben Reihe: 14:00 zählt, nach der Wahl '
+        '21:00', () async {
+      final store = FakeMorningStore(FakeStorageData());
+      final a = await store.add(m(14));
+      final b = await store.add(m(21));
+      Future<List<int>> countingIds() async {
+        final all = await store.list();
+        final c = countingMorningMeasurements(all.map((e) => e.value));
+        return [
+          for (final e in all)
+            if (c.any((x) => identical(x, e.value))) e.id,
+        ];
+      }
+
+      expect(await countingIds(), [a]);
+      await store.choose(b);
+      expect(await countingIds(), [b]);
+      await store.choose(a);
+      expect(await countingIds(), [a]);
+    });
+
+    test('Mitternacht: 23:58 und 0:02 des Folgetags zählen beide, je für '
+        'ihren Ortstag', () {
+      final late = m(23, min: 58);
+      final early = m(0, min: 2, day: 15);
+      expect(morningLocalDay(late), DateTime.utc(2026, 11, 14));
+      expect(morningLocalDay(early), DateTime.utc(2026, 11, 15));
+      expect(countingMorningMeasurements([early, late]), [late, early]);
+    });
+
+    test('Zeitumstellung: 23:30 bei +02:00 und eine Stunde später 23:30 bei '
+        '+01:00 sind ein Ortstag, die erste zählt', () {
+      const cest = Duration(hours: 2), cet = Duration(hours: 1);
+      final a = at(DateTime.utc(2026, 10, 24, 21, 30), offset: cest);
+      final b = at(DateTime.utc(2026, 10, 24, 22, 30), offset: cet);
+      expect(morningLocalDay(a), DateTime.utc(2026, 10, 24));
+      expect(morningLocalDay(b), DateTime.utc(2026, 10, 24));
+      expect(countingMorningMeasurements([b, a]), [a]);
+    });
+
+    test('Versatz −05:00: 23:30 Ortszeit (UTC schon am Folgetag) gehört zum '
+        'Ortstag der Ortszeit', () {
+      final x = at(
+        DateTime.utc(2026, 11, 15, 4, 30),
+        offset: const Duration(hours: -5),
       );
-      expect(await store.read(), MorningWindow.standard);
-      await store.set(const MorningWindow(5, 9));
-      expect(await store.read(), const MorningWindow(5, 9));
-      expect(() => store.set(const MorningWindow(9, 5)), throwsArgumentError);
-      expect(await store.read(), const MorningWindow(5, 9));
-      await session.settings.set(
-        SettingKeys.morningWindow,
-        'kaputt',
-        at: DateTime.utc(2026, 11, 14),
+      expect(morningLocalDay(x), DateTime.utc(2026, 11, 14));
+      final next = at(DateTime.utc(2026, 11, 15, 12));
+      expect(countingMorningMeasurements([x, next]), [x, next]);
+    });
+
+    test('Bestand: einzige brauchbare Messung mit outsideWindow zählt und ist '
+        'wählbar, auch in der Reihe für PAR-161K/162K', () {
+      final day = DateTime.utc(2026, 11, 14);
+      final x = at(local(15), outside: true, bpm: 61);
+      expect(x.isChoosable, isTrue);
+      expect(countingMorningMeasurements([x]), [x]);
+      expect(morningSeries([x])[lyingKey], [x]);
+      expect(morningCountingToday([x], nowUtc: local(16), utcOffset: off), [x]);
+      final devs = cameraDeviations([x], today: day);
+      expect(
+        devs
+            .firstWhere((d) => d.factor == ReadinessFactor.restingHeartRate)
+            .byDay[day],
+        61,
       );
-      expect(await store.read(), MorningWindow.standard);
+      expect(
+        devs.firstWhere((d) => d.factor == ReadinessFactor.hrv).byDay[day],
+        isNotNull,
+      );
+    });
+
+    test('Bestand, Reihenfolge: 2:00 (outsideWindow) zählt vor 7:00; mit Wahl '
+        'zählt 7:00', () {
+      final early = at(local(2), outside: true);
+      final later = at(local(7));
+      expect(countingMorningMeasurements([later, early]), [early]);
+      expect(later.isChoosable, isTrue);
+      final chosen = at(local(7), chosen: true);
+      expect(countingMorningMeasurements([early, chosen]), [chosen]);
+    });
+
+    test('Bestand im Speicher: Wahl einer Messung mit outsideWindow wird '
+        'angenommen', () async {
+      final store = FakeMorningStore(FakeStorageData());
+      final a = await store.add(at(local(7)));
+      final b = await store.add(at(local(12), outside: true));
+      await store.choose(b);
+      final byId = {for (final e in await store.list()) e.id: e.value};
+      expect(byId[b]!.chosen, isTrue);
+      expect(byId[a]!.chosen, isFalse);
+      expect(byId[b]!.outsideWindow, isTrue);
+      expect(countingMorningMeasurements(byId.values), [byId[b]]);
+    });
+
+    test('gespeicherte Einstellung morning.window ist ohne Wirkung', () async {
+      for (final raw in ['6-9', 'x']) {
+        final session = await FakeStorage().open(Uint8List(32));
+        await session.settings.set(
+          'morning.window',
+          raw,
+          at: DateTime.utc(2026, 11, 14),
+        );
+        final morning = (session as MorningStorage).morning;
+        final id = await morning.add(m(15));
+        final all = await morning.list();
+        final c = countingMorningMeasurements(all.map((e) => e.value));
+        expect(c, hasLength(1), reason: raw);
+        expect(all.single.id, id);
+        expect(c.single.outsideWindow, isFalse);
+        expect(await session.settings.get('morning.window'), raw);
+      }
     });
   });
 
-  group('Zählt heute: erste Messung des Tages im Fenster', () {
+  group('Zählt heute: erste Messung des Ortstags', () {
     test('die erste zählt, spätere am selben Tag nicht', () {
       final a = m(9), b = m(7), c = m(10);
       expect(countingMorningMeasurements([a, b, c]), [b]);
@@ -661,20 +756,17 @@ void main() {
       expect(countingMorningMeasurements([c, b, a]), [a, b]);
     });
 
-    test(
-      'Tag nach Ortszeit: 23:30 UTC am Vortag ist 00:30 Ortszeit, außerhalb',
-      () {
-        final x = buildMorningMeasurement(
-          result: meas(),
-          measuredAt: DateTime.utc(2026, 11, 13, 23, 30),
-          utcOffset: off,
-          posture: RestingPosture.lying,
-          deviceManufacturer: 'H',
-          deviceModel: 'M',
-        )!;
-        expect(morningLocalDay(x), DateTime.utc(2026, 11, 14));
-      },
-    );
+    test('Tag nach Ortszeit: 23:30 UTC am Vortag ist 00:30 Ortszeit', () {
+      final x = buildMorningMeasurement(
+        result: meas(),
+        measuredAt: DateTime.utc(2026, 11, 13, 23, 30),
+        utcOffset: off,
+        posture: RestingPosture.lying,
+        deviceManufacturer: 'H',
+        deviceModel: 'M',
+      )!;
+      expect(morningLocalDay(x), DateTime.utc(2026, 11, 14));
+    });
 
     test('heute zählend je Reihe: Haltung gleich, anderes Gerät eigene Reihe, '
         'gestern nicht', () {
@@ -768,14 +860,22 @@ void main() {
     test('Wahl an nicht wählbarer Messung wird übergangen', () {
       final a = raw(local(6), bpm: 50);
       final bad = raw(local(5), quality: PpgQuality.unusable, chosen: true);
-      final outside = raw(local(12), bpm: 70, outside: true, chosen: true);
       expect(bad.isChoosable, isFalse);
-      expect(outside.isChoosable, isFalse);
       expect(a.isChoosable, isTrue);
-      expect(countingMorningMeasurements([bad, a, outside]), [a]);
+      expect(countingMorningMeasurements([bad, a]), [a]);
       // Ohne wählbare Messung zählt keine.
-      expect(countingMorningMeasurements([bad, outside]), isEmpty);
+      expect(countingMorningMeasurements([bad]), isEmpty);
     });
+
+    test(
+      'Bestand: gewählte Messung mit outsideWindow ist wählbar und zählt',
+      () {
+        final a = raw(local(6), bpm: 50);
+        final outside = raw(local(12), bpm: 70, outside: true, chosen: true);
+        expect(outside.isChoosable, isTrue);
+        expect(countingMorningMeasurements([a, outside]), [outside]);
+      },
+    );
 
     test('zwei gewählte in einer Reihe am selben Tag: die frühere', () {
       final a = raw(local(6), bpm: 50);
@@ -798,7 +898,7 @@ void main() {
       expect(series[const MorningSeriesKey('H', 'M2')], [other]);
     });
 
-    test('Mitternacht (Fenster 0-24): 23:58 und 00:02 sind zwei Ortstage', () {
+    test('Mitternacht: 23:58 und 00:02 sind zwei Ortstage', () {
       final x = raw(local(23, 50), bpm: 50);
       final a = raw(local(23, 58), bpm: 55);
       final b = raw(local(0, 2, 15), bpm: 60, chosen: true);
@@ -894,14 +994,12 @@ void main() {
       expect(morningSleepSource(today([a, b])), same(b));
     });
 
-    test('Gegenfall: Vortag, außerhalb des Fensters und zweite derselben Reihe '
-        'mit Stufe zählen nicht', () {
+    test('Gegenfall: Vortag und zweite derselben Reihe mit Stufe zählen '
+        'nicht', () {
       final a = sm(7);
       final yesterday = sm(6, day: 13, band: SleepBand.over8);
-      final outside = sm(12, model: 'M2', band: SleepBand.from5to6);
       final second = sm(8, band: SleepBand.from7to8);
-      expect(outside.outsideWindow, isTrue);
-      final counting = today([yesterday, outside, second, a]);
+      final counting = today([yesterday, second, a]);
       expect(counting, [a]);
       final source = morningSleepSource(counting);
       expect(source, same(a));

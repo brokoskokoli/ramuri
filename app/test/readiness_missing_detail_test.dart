@@ -14,9 +14,8 @@ import 'package:running_app/ui/ui.dart';
 // Fehlende Faktoren der Erholung (FR-0111, PAR-164K): Grund und Weg zum
 // Nachholen je Faktor, „Schlaf angeben“ an der zählenden Morgenmessung des
 // Ortstags, Sperre ohne Entwicklermodus (K62). Fake-Speicher und feste Uhr;
-// heute ist Samstag, der 14.11.2026, 10 Uhr Ortszeit (UTC+1, im
-// Morgenfenster 4–11), außerhalb des Fensters 14 bzw. 3 Uhr. Nur erfundene
-// Werte.
+// heute ist Samstag, der 14.11.2026, 10 Uhr Ortszeit (UTC+1); ohne
+// Zeitfenster (PAR-160K) auch 3, 14 und 23 Uhr. Nur erfundene Werte.
 
 const _offset = Duration(hours: 1);
 
@@ -251,44 +250,68 @@ void main() {
         );
       });
 
-      // 11 Uhr Ortszeit ist 10 Uhr UTC: ohne den Versatz des Ortes wäre das
-      // Fenster noch offen.
-      for (final (hour, today) in [(11, false), (14, false), (3, true)]) {
-        testWidgets('außerhalb des Morgenfensters ($hour Uhr): Hinweis statt '
-            'Knopf', (tester) async {
+      // Kein Zeitfenster (PAR-160K, FR-0111): Ohne Messung heute steht der
+      // Knopf zu jeder Uhrzeit, ohne Hinweis auf ein Fenster.
+      for (final hour in [3, 14, 23]) {
+        testWidgets('ohne Messung heute, $hour Uhr: Knopf, kein '
+            'Fensterhinweis', (tester) async {
           final env = (await tester.runAsync(() => _env(hour: hour)))!;
           final s = (await tester.runAsync(env.service.load))!;
           await open(tester, s, actions: env.actions());
-          final expected = switch ((de, today)) {
-            (true, false) => 'Die nächste Morgenmessung zählt morgen ab 4 Uhr.',
-            (true, true) => 'Die nächste Morgenmessung zählt heute ab 4 Uhr.',
-            (false, false) =>
-              'Your next morning measurement counts from 4 am tomorrow.',
-            (false, true) =>
-              'Your next morning measurement counts from 4 am today.',
-          };
+          for (final id in ['hrv', 'restingHeartRate', 'sleep']) {
+            expect(
+              _key('readiness_detail_start_morning_$id'),
+              findsOneWidget,
+              reason: '$id um $hour',
+            );
+          }
+          for (final id in ['hrv', 'restingHeartRate']) {
+            expect(
+              _text('readiness_detail_missing_reason_$id'),
+              de ? 'Heute noch keine Messung.' : 'No measurement today yet.',
+              reason: '$id um $hour',
+            );
+          }
+          // Kein Hinweis bei Puls und HRV; beim Schlaf nur der an der
+          // Morgenmessung.
+          Finder hints(String id) => find.byWidgetPredicate(
+            (w) => '${w.key}'.contains('readiness_detail_hint_${id}_'),
+          );
+          expect(hints('hrv'), findsNothing);
+          expect(hints('restingHeartRate'), findsNothing);
+          expect(hints('sleep'), findsOneWidget);
+          expect(
+            _key('readiness_detail_hint_sleep_sleepAtMorning'),
+            findsOneWidget,
+          );
+          for (final word in ['Fenster', 'window', 'ab 4 Uhr', 'from 4 am']) {
+            expect(find.textContaining(word), findsNothing, reason: word);
+          }
+        });
+
+        testWidgets('Morgenmessung nicht erreichbar, $hour Uhr: kein Knopf', (
+          tester,
+        ) async {
+          final env = (await tester.runAsync(() => _env(hour: hour)))!;
+          final s = (await tester.runAsync(env.service.load))!;
+          await open(tester, s, actions: env.actions(startMorning: false));
+          expect(
+            _text('readiness_detail_missing_reason_hrv'),
+            de ? 'Heute noch keine Messung.' : 'No measurement today yet.',
+          );
           for (final id in ['hrv', 'restingHeartRate', 'sleep']) {
             expect(
               _key('readiness_detail_start_morning_$id'),
               findsNothing,
               reason: '$id um $hour',
             );
-            expect(
-              _text('readiness_detail_hint_${id}_nextMorningWindow'),
-              expected,
-              reason: '$id um $hour',
-            );
           }
+          expect(find.textContaining('Fenster'), findsNothing);
+          expect(find.textContaining('window'), findsNothing);
           // Schlaf: der Hinweis auf die Morgenmessung bleibt.
           expect(
             _key('readiness_detail_hint_sleep_sleepAtMorning'),
             findsOneWidget,
-          );
-          expect(
-            find.text(
-              de ? 'Morgenmessung starten' : 'Start morning measurement',
-            ),
-            findsNothing,
           );
         });
       }
@@ -305,46 +328,6 @@ void main() {
           findsOneWidget,
         );
       });
-
-      // Ohne erreichbare Morgenmessung entfällt außerhalb des Fensters auch
-      // der Hinweis auf das nächste Fenster; der Grund bleibt (FR-0111).
-      for (final hour in [14, 3]) {
-        testWidgets('Morgenmessung nicht erreichbar, $hour Uhr: weder Knopf '
-            'noch Fensterhinweis', (tester) async {
-          final env = (await tester.runAsync(() => _env(hour: hour)))!;
-          final s = (await tester.runAsync(env.service.load))!;
-          await open(tester, s, actions: env.actions(startMorning: false));
-          expect(
-            _text('readiness_detail_missing_reason_hrv'),
-            de ? 'Heute noch keine Messung.' : 'No measurement today yet.',
-          );
-          expect(
-            _key('readiness_detail_missing_reason_restingHeartRate'),
-            findsOneWidget,
-          );
-          for (final id in ['hrv', 'restingHeartRate', 'sleep']) {
-            expect(
-              _key('readiness_detail_start_morning_$id'),
-              findsNothing,
-              reason: '$id um $hour',
-            );
-            expect(
-              _key('readiness_detail_hint_${id}_nextMorningWindow'),
-              findsNothing,
-              reason: '$id um $hour',
-            );
-          }
-          expect(
-            find.textContaining(de ? 'ab 4 Uhr' : 'from 4 am'),
-            findsNothing,
-          );
-          // Schlaf: der Hinweis auf die Morgenmessung bleibt.
-          expect(
-            _key('readiness_detail_hint_sleep_sleepAtMorning'),
-            findsOneWidget,
-          );
-        });
-      }
 
       testWidgets('heutige Messung: Vergleichstage und „Schlaf angeben“', (
         tester,
@@ -606,20 +589,13 @@ void main() {
           expect(_key('readiness_detail_enter_sleep'), findsNothing);
           expect(_key('readiness_detail_change_sleep'), findsNothing);
           expect(find.byType(TextButton), findsNothing);
-          // Auch außerhalb des Morgenfensters kein Hinweis auf die nächste
-          // Messung.
+          // Auch am Nachmittag keine Knöpfe.
           final late = (await tester.runAsync(
             () => _env(today: true, dev: false, hour: 14),
           ))!;
           final sl = (await tester.runAsync(late.service.load))!;
           await tester.pumpWidget(const SizedBox());
           await open(tester, sl, actions: late.actions());
-          for (final id in sl.result.missing) {
-            expect(
-              _key('readiness_detail_hint_${id.name}_nextMorningWindow'),
-              findsNothing,
-            );
-          }
           expect(find.byType(TextButton), findsNothing);
           // Neuer Zustand der Seite für den Stand um 10 Uhr.
           await tester.pumpWidget(const SizedBox());

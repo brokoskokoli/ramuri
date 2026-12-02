@@ -51,9 +51,6 @@ enum MorningRowStatus {
   /// Zählt (erste gültige Messung des Morgens).
   counts,
 
-  /// Außerhalb des Morgenfensters.
-  outside,
-
   /// Gültig, aber an diesem Morgen zählt eine frühere.
   later,
 
@@ -86,8 +83,6 @@ List<MorningRow> morningRecentRows(
               ? MorningRowStatus.unusable
               : counting.contains(m)
               ? MorningRowStatus.counts
-              : m.outsideWindow
-              ? MorningRowStatus.outside
               : MorningRowStatus.later,
         ),
   ]..sort((a, b) => b.m.measuredAt.compareTo(a.m.measuredAt));

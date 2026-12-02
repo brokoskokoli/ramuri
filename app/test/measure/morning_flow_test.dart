@@ -191,7 +191,6 @@ class _Rig {
     final c = MorningMeasureController(
       camera: cam,
       store: store,
-      windowStore: SettingsMorningWindowStore(s.settings, clock),
       clock: clock,
       device: () async {
         if (deviceFails) throw StateError('Gerät nicht lesbar');
@@ -350,6 +349,9 @@ Future<void> _startMeasurement(
   await _settle(tester);
   r._t = 0;
 }
+
+/// Kein Hinweis auf ein Zeitfenster (PAR-160K), in beiden Sprachen.
+final RegExp _noWindow = RegExp('fenster|window', caseSensitive: false);
 
 void main() {
   group('Fenstersuche der Morgenmessung (WP37 C1)', () {
@@ -992,7 +994,7 @@ void main() {
         );
         expect(r.cam.permissionRequests, 1);
         expect(r.measureEnds, hasLength(1));
-        // Im Morgenfenster gibt es „Noch einmal messen“ nach jeder Messung;
+        // „Noch einmal messen“ gibt es nach jeder Messung zu jeder Uhrzeit;
         // die zählende bietet keine Wahl an.
         expect(r.c.canRepeat, isTrue);
         expect(find.byKey(const Key('morning_again')), findsOneWidget);
@@ -1147,35 +1149,59 @@ void main() {
         expect(m.rmssdMs, isNull);
       });
 
-      testWidgets('außerhalb des Fensters: gespeichert, zählt nicht', (
+      // Kein Zeitfenster (PAR-160K): Am Nachmittag und mitten in der Nacht
+      // zählt eine gültige Messung wie am Morgen.
+      for (final (label, hour, minute) in const [
+        ('15:00', 15, 0),
+        ('2:30', 2, 30),
+      ]) {
+        for (final (q, m, outcome) in const [
+          ('gut', _good, MorningOutcome.good),
+          ('eingeschränkt', _limited, MorningOutcome.limited),
+        ]) {
+          testWidgets('um $label: $q, zählt, Noch einmal messen', (
+            tester,
+          ) async {
+            final r = await _Rig.make(
+              now: DateTime.utc(2026, 11, 10, hour, minute),
+            );
+            r.next = m;
+            await r.show(tester, dark: dark);
+            await r.runThrough(tester);
+            expect(r.c.outcome, outcome);
+            expect(find.textContaining(_noWindow), findsNothing);
+            expect(find.byKey(const Key('morning_footer')), findsOneWidget);
+            expect(r.c.canRepeat, isTrue);
+            expect(find.byKey(const Key('morning_again')), findsOneWidget);
+            final stored = (await r.stored(tester)).single;
+            expect(stored.outsideWindow, isFalse);
+            expect(countingMorningMeasurements([stored]), [stored]);
+          });
+        }
+      }
+
+      testWidgets('zweite Messung um 22:00 nach 15:00 zählt nicht', (
         tester,
       ) async {
-        final r = await _Rig.make(now: DateTime.utc(2026, 11, 10, 14, 5));
+        final r = await _Rig.make(now: DateTime.utc(2026, 11, 10, 15));
         await r.show(tester, dark: dark);
         await r.runThrough(tester);
-        expect(r.c.outcome, MorningOutcome.outsideWindow);
-        expect(find.byKey(const Key('morning_note_outside')), findsOneWidget);
+        expect(r.c.outcome, MorningOutcome.good);
+
+        final again = await _Rig.make(
+          session: r.session,
+          now: DateTime.utc(2026, 11, 10, 22),
+        );
+        await again.show(tester, dark: dark);
+        await again.runThrough(tester);
+        expect(again.c.outcome, MorningOutcome.notCounted);
         expect(
-          find.textContaining('Außerhalb deines Morgenfensters (4 bis 11 Uhr)'),
+          find.byKey(const Key('morning_note_not_counted')),
           findsOneWidget,
         );
-        expect((await r.stored(tester)).single.outsideWindow, isTrue);
-        // Außerhalb des Fensters: kein „Noch einmal“ nach einer gültigen
-        // Messung, keine Wahl.
-        expect(r.c.canRepeat, isFalse);
-        expect(find.byKey(const Key('morning_again')), findsNothing);
-        expect(find.byKey(const Key('morning_use_instead')), findsNothing);
-        // Kein Widerspruch zum Hinweis oben.
-        expect(find.byKey(const Key('morning_footer')), findsNothing);
-        expect(find.textContaining('Heute zählt diese Messung'), findsNothing);
-      });
-
-      testWidgets('Ortszeit entscheidet über das Fenster', (tester) async {
-        // 5:30 UTC ist bei +7 h 12:30 Ortszeit: außerhalb.
-        final r = await _Rig.make(offset: const Duration(hours: 7));
-        await r.show(tester, dark: dark);
-        await r.runThrough(tester);
-        expect(r.c.outcome, MorningOutcome.outsideWindow);
+        expect(find.textContaining(_noWindow), findsNothing);
+        expect(find.byKey(const Key('morning_use_instead')), findsOneWidget);
+        expect(await again.stored(tester), hasLength(2));
       });
 
       testWidgets(
