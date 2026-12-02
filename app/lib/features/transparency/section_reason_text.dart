@@ -35,19 +35,45 @@ String sectionDiscardText(AppLocalizations l10n, EstimateDiscard discard) =>
       EstimateDiscard.zeroWeight => l10n.sectionDiscardZeroWeight,
     };
 
-final Map<String, SectionRule> _rulesByName = SectionRule.values.asNameMap();
+/// Text einer Einschränkung eines verwendeten Abschnitts (PAR-027, PAR-031).
+/// Die eine Zuordnung von [SectionCaveat] zu Text; ein neuer Enum-Wert macht
+/// den `switch` unvollständig.
+String sectionCaveatText(AppLocalizations l10n, SectionCaveat caveat) =>
+    switch (caveat) {
+      SectionCaveat.limitedSpeed => l10n.sectionCaveatLimitedSpeed,
+      SectionCaveat.noAltitude => l10n.sectionCaveatNoAltitude,
+      SectionCaveat.noVerticalAccuracy => l10n.sectionCaveatNoVerticalAccuracy,
+    };
 
-/// Gründe eines nicht verwendeten Abschnitts (FR-0059): die gespeicherten
-/// verletzten Regeln in ihrer Reihenfolge, sonst der Verwerfungsgrund.
-/// Namen, die keine [SectionRule] sind (Einschränkungen nach [SectionCaveat],
-/// unbekannte Namen etwa aus einem neueren Archiv), werden übersprungen.
+final Map<String, SectionRule> _rulesByName = SectionRule.values.asNameMap();
+final Map<String, SectionCaveat> _caveatsByName = SectionCaveat.values
+    .asNameMap();
+
+/// Zweite Zeile eines Abschnitts in der Erklärung (FR-0059).
+///
+/// Nicht verwendet: „Gründe: …“ mit den gespeicherten verletzten Regeln in
+/// ihrer Reihenfolge, sonst dem Verwerfungsgrund; Einschränkungen werden hier
+/// nicht genannt.
+///
+/// Verwendet: „Hinweise: …“ mit den gespeicherten Einschränkungen
+/// ([SectionCaveat]) in ihrer Reihenfolge; Regelnamen und Verwerfungsgrund
+/// zählen hier nicht.
+///
+/// Unbekannte Namen (etwa aus einem neueren Archiv) werden übersprungen.
 /// `null`, wenn es nichts zu sagen gibt.
 String? sectionReasonsText(
   AppLocalizations l10n,
   ValueSection section, {
   required bool used,
 }) {
-  if (used) return null;
+  if (used) {
+    final notes = [
+      for (final name in section.reasons)
+        if (_caveatsByName[name] case final caveat?)
+          sectionCaveatText(l10n, caveat),
+    ];
+    return notes.isEmpty ? null : l10n.explSectionNotes(notes.join(', '));
+  }
   final rules = [
     for (final name in section.reasons)
       if (_rulesByName[name] case final rule?) sectionRuleText(l10n, rule),
