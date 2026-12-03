@@ -42,9 +42,6 @@ enum MorningOutcome {
   /// nicht verwertbar).
   limited,
 
-  /// Gespeichert, aber außerhalb des Morgenfensters: zählt nicht.
-  outsideWindow,
-
   /// Gespeichert, aber heute zählt in der Reihe schon eine andere Messung
   /// (wählbar über [MorningMeasureController.chooseInstead]).
   notCounted,
@@ -70,7 +67,6 @@ class MorningMeasureController extends ChangeNotifier {
   MorningMeasureController({
     required PpgCamera camera,
     required this.store,
-    required this.windowStore,
     required this.clock,
     required this.device,
     this.hooks = const MorningMeasureHooks(),
@@ -109,7 +105,6 @@ class MorningMeasureController extends ChangeNotifier {
   /// Die Messung selbst (Ruhephase, Kamera, Auswertung), unverändert aus WP27.
   final RestingMeasureController engine;
   final MorningStore store;
-  final MorningWindowStore windowStore;
   final Clock clock;
   final DeviceInfoReader device;
   final MorningMeasureHooks hooks;
@@ -149,7 +144,6 @@ class MorningMeasureController extends ChangeNotifier {
   bool _savingSleep = false;
   bool _choosing = false;
   bool _chooseFailed = false;
-  MorningWindow _window = MorningWindow.standard;
 
   MorningOutcome get outcome => _outcome;
 
@@ -158,9 +152,6 @@ class MorningMeasureController extends ChangeNotifier {
 
   /// Die gespeicherte Messung (mit Schlafstufe, sobald gewählt); sonst `null`.
   MorningMeasurement? get stored => _stored;
-
-  /// Das Morgenfenster, mit dem bewertet wurde (für den Hinweistext).
-  MorningWindow get window => _window;
   bool get sleepFailed => _sleepFailed;
   bool get savingSleep => _savingSleep;
 
@@ -175,10 +166,9 @@ class MorningMeasureController extends ChangeNotifier {
   DateTime? get measuredAt => _stored?.measuredAt;
 
   /// „Noch einmal messen“ (FR-0215, Entscheidung des Maintainers
-  /// 2026-11-21): im Morgenfenster nach jeder Messung (gut, eingeschränkt,
-  /// zählt nicht, unbrauchbar), außerhalb des Fensters nur nach einer
-  /// unbrauchbaren; nach fehlgeschlagenem Speichern nicht („Erneut
-  /// speichern“).
+  /// 2026-11-21, 2026-12-01): nach jeder Messung (gut, eingeschränkt, zählt
+  /// nicht, unbrauchbar) zu jeder Uhrzeit, ein Zeitfenster gibt es nicht;
+  /// nach fehlgeschlagenem Speichern nicht („Erneut speichern“).
   bool get canRepeat =>
       engine.phase == RestingMeasurePhase.result &&
       switch (_outcome) {
@@ -238,7 +228,6 @@ class MorningMeasureController extends ChangeNotifier {
     Iterable<MorningMeasurement> all,
     MorningMeasurement self,
   ) {
-    if (self.outsideWindow) return MorningOutcome.outsideWindow;
     final counting = countingMorningMeasurements(all);
     if (!counting.any((c) => identical(c, self))) {
       return MorningOutcome.notCounted;
@@ -313,7 +302,6 @@ class MorningMeasureController extends ChangeNotifier {
     final started = _measureStartedAt ?? r.measuredAt;
     try {
       final info = await device();
-      _window = await windowStore.read();
       var dev = false;
       try {
         dev = await developerMode?.call() ?? false;
@@ -327,7 +315,6 @@ class MorningMeasureController extends ChangeNotifier {
         posture: r.posture,
         deviceManufacturer: info.manufacturer,
         deviceModel: info.model,
-        window: _window,
         validationState: validationState,
         windowStartS: r.windowStartSeconds,
         windowEndS: r.windowEndSeconds,

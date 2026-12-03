@@ -164,14 +164,6 @@ class MorningResultView extends StatelessWidget {
               ],
             ),
           ),
-        if (o == MorningOutcome.outsideWindow)
-          _Note(
-            key: const Key('morning_note_outside'),
-            text: l10n.morningOutside(
-              controller.window.startHour,
-              controller.window.endHour,
-            ),
-          ),
         if (o == MorningOutcome.notCounted)
           _Note(
             key: const Key('morning_note_not_counted'),
@@ -275,12 +267,9 @@ class MorningResultView extends StatelessWidget {
               ),
           ],
           const SizedBox(height: 10),
-          // Außerhalb des Fensters und bei zweiter Messung sagt der Hinweis oben
-          // schon, dass die Messung nicht zählt.
-          if (!pending &&
-              !failed &&
-              o != MorningOutcome.outsideWindow &&
-              o != MorningOutcome.notCounted)
+          // Bei zweiter Messung sagt der Hinweis oben schon, dass die Messung
+          // nicht zählt.
+          if (!pending && !failed && o != MorningOutcome.notCounted)
             Text(
               bad ? l10n.morningFooterBad : l10n.morningFooterCounts,
               key: const Key('morning_footer'),

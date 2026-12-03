@@ -45,7 +45,6 @@ class _Data {
     required this.developerMode,
     required this.measurements,
     required this.ids,
-    required this.window,
     required this.optIn,
     required this.device,
   });
@@ -55,7 +54,6 @@ class _Data {
 
   /// Speicher-Id je Messung (Identität), für die Wahl.
   final Map<MorningMeasurement, int> ids;
-  final MorningWindow window;
   final bool optIn;
   final DeviceInfo device;
 }
@@ -86,10 +84,6 @@ class _MorningTrendScreenState extends State<MorningTrendScreen> {
       measurements: [for (final e in stored) e.value],
       ids: Map.identity()
         ..addEntries(stored.map((e) => MapEntry(e.value, e.id))),
-      window: await SettingsMorningWindowStore(
-        session.settings,
-        widget.clock,
-      ).read(),
       optIn:
           await session.settings.get(SettingKeys.morningCameraRmssdOptIn) ==
           '1',
@@ -140,23 +134,6 @@ class _MorningTrendScreenState extends State<MorningTrendScreen> {
     final today = DateTime.utc(local.year, local.month, local.day);
     if (mounted) _reload();
     if (morningLocalDay(m) == today) await widget.recovery?.recheck();
-  }
-
-  Future<void> _pickWindow(MorningWindow current) async {
-    final chosen = await showDialog<MorningWindow>(
-      context: context,
-      builder: (_) => _WindowDialog(initial: current),
-    );
-    if (chosen == null || chosen == current) return;
-    try {
-      await SettingsMorningWindowStore(
-        widget.session.settings,
-        widget.clock,
-      ).set(chosen);
-      _reload();
-    } catch (_) {
-      if (mounted) setState(() => _failed = true);
-    }
   }
 
   @override
@@ -312,18 +289,6 @@ class _MorningTrendScreenState extends State<MorningTrendScreen> {
         child: Column(
           children: [
             const MorningReminderTile(key: Key('morning_reminder_slot')),
-            ListTile(
-              key: const Key('morning_window'),
-              contentPadding: EdgeInsets.zero,
-              title: Text(l10n.morningWindowTitle),
-              subtitle: Text(l10n.morningWindowNote),
-              trailing: Text(
-                l10n.morningWindowValue(d.window.startHour, d.window.endHour),
-                key: const Key('morning_window_value'),
-                style: theme.labelLarge,
-              ),
-              onTap: () => _pickWindow(d.window),
-            ),
           ],
         ),
       ),
@@ -496,7 +461,6 @@ class _RecentList extends StatelessWidget {
     final note = switch (r.status) {
       MorningRowStatus.counts =>
         lying ? l10n.morningRowCounts : l10n.morningRowCountsSitting,
-      MorningRowStatus.outside => l10n.morningRowOutside,
       MorningRowStatus.later => l10n.morningRowLater,
       MorningRowStatus.unusable =>
         why.isEmpty
@@ -846,93 +810,4 @@ class _TrendPainter extends CustomPainter {
       old.line != line ||
       old.hollow != hollow ||
       old.dashedLine != dashedLine;
-}
-
-class _WindowDialog extends StatefulWidget {
-  const _WindowDialog({required this.initial});
-
-  final MorningWindow initial;
-
-  @override
-  State<_WindowDialog> createState() => _WindowDialogState();
-}
-
-class _WindowDialogState extends State<_WindowDialog> {
-  late int _start = widget.initial.startHour;
-  late int _end = widget.initial.endHour;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final w = MorningWindow(_start, _end);
-    return AlertDialog(
-      title: Text(l10n.morningWindowTitle),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _HourField(
-            key: const Key('morning_window_start'),
-            label: l10n.morningWindowStart,
-            value: _start,
-            hours: [for (var h = 0; h < 24; h++) h],
-            onChanged: (h) => setState(() => _start = h),
-          ),
-          _HourField(
-            key: const Key('morning_window_end'),
-            label: l10n.morningWindowEnd,
-            value: _end,
-            hours: [for (var h = 1; h <= 24; h++) h],
-            onChanged: (h) => setState(() => _end = h),
-          ),
-          if (!w.isValid)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                l10n.morningWindowInvalid,
-                key: const Key('morning_window_invalid'),
-              ),
-            ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l10n.morningWindowCancel),
-        ),
-        TextButton(
-          key: const Key('morning_window_save'),
-          onPressed: w.isValid ? () => Navigator.of(context).pop(w) : null,
-          child: Text(l10n.morningWindowSave),
-        ),
-      ],
-    );
-  }
-}
-
-class _HourField extends StatelessWidget {
-  const _HourField({
-    super.key,
-    required this.label,
-    required this.value,
-    required this.hours,
-    required this.onChanged,
-  });
-
-  final String label;
-  final int value;
-  final List<int> hours;
-  final ValueChanged<int> onChanged;
-
-  @override
-  Widget build(BuildContext context) => DropdownButtonFormField<int>(
-    initialValue: value,
-    decoration: InputDecoration(labelText: label),
-    items: [
-      for (final h in hours) DropdownMenuItem(value: h, child: Text('$h')),
-    ],
-    onChanged: (h) {
-      if (h != null) onChanged(h);
-    },
-  );
 }

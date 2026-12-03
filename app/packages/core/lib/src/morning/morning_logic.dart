@@ -1,4 +1,3 @@
-import '../../ports/clock.dart';
 import '../../ports/ppg_camera.dart'
     show
         PpgAwbVariant,
@@ -9,93 +8,11 @@ import '../../ports/ppg_camera.dart'
         ppgIspValueCount;
 import '../../ports/storage.dart' show StorageException, StorageFailure;
 import '../../ports/storage_morning.dart';
-import '../../ports/storage_settings.dart';
 import '../ppg/ppg_evaluator.dart';
 import '../ppg/ppg_parameters.dart';
 import '../ppg/validation_status.dart';
 import '../profile/resting_hr_origin.dart';
-import '../settings/display_settings.dart';
 import 'morning_parameters.dart';
-
-/// Morgenfenster (PAR-160K): ganze Stunden Ortszeit, `[startHour, endHour)`, am
-/// selben Tag (kein Fenster über Mitternacht).
-class MorningWindow {
-  const MorningWindow(this.startHour, this.endHour);
-
-  /// Vorgabe 4 bis 11 Uhr.
-  static const MorningWindow standard = MorningWindow(
-    morningWindowDefaultStartHour,
-    morningWindowDefaultEndHour,
-  );
-
-  final int startHour;
-  final int endHour;
-
-  /// 0 <= Beginn < Ende <= 24.
-  bool get isValid => startHour >= 0 && startHour < endHour && endHour <= 24;
-
-  /// Liegt der Zeitpunkt (UTC) mit dem Versatz des Ortes im Fenster? Der
-  /// Beginn zählt dazu, das Ende nicht.
-  bool contains(DateTime utc, Duration utcOffset) {
-    final local = utc.toUtc().add(utcOffset);
-    final minutes = local.hour * 60 + local.minute;
-    return minutes >= startHour * 60 && minutes < endHour * 60;
-  }
-
-  /// `H-H`, sonst `null`.
-  static MorningWindow? parse(String? raw) {
-    final m = RegExp(r'^(\d{1,2})-(\d{1,2})$').firstMatch(raw ?? '');
-    if (m == null) return null;
-    final w = MorningWindow(int.parse(m[1]!), int.parse(m[2]!));
-    return w.isValid ? w : null;
-  }
-
-  String format() => '$startHour-$endHour';
-
-  @override
-  bool operator ==(Object other) =>
-      other is MorningWindow &&
-      other.startHour == startHour &&
-      other.endHour == endHour;
-
-  @override
-  int get hashCode => Object.hash(startHour, endHour);
-
-  @override
-  String toString() => 'MorningWindow(${format()})';
-}
-
-/// Port: Morgenfenster lesen und setzen. Fehlender oder ungültiger Eintrag:
-/// [MorningWindow.standard]; ein ungültiges Fenster wird nicht gespeichert
-/// (`ArgumentError`).
-abstract interface class MorningWindowStore {
-  Future<MorningWindow> read();
-
-  Future<void> set(MorningWindow window);
-}
-
-/// [MorningWindowStore] auf [SettingsStore] unter [SettingKeys.morningWindow].
-class SettingsMorningWindowStore implements MorningWindowStore {
-  const SettingsMorningWindowStore(this._settings, this._clock);
-
-  final SettingsStore _settings;
-  final Clock _clock;
-
-  @override
-  Future<MorningWindow> read() async =>
-      MorningWindow.parse(await _settings.get(SettingKeys.morningWindow)) ??
-      MorningWindow.standard;
-
-  @override
-  Future<void> set(MorningWindow window) {
-    if (!window.isValid) throw ArgumentError.value(window, 'window');
-    return _settings.set(
-      SettingKeys.morningWindow,
-      window.format(),
-      at: _clock.now(),
-    );
-  }
-}
 
 /// Merkmal "vor der Validierung gemessen" (K62 Punkt 6): solange lnRMSSD
 /// liegend nicht "bestanden" ist, der Stand, der die Morgenmessung für alle
@@ -113,8 +30,8 @@ bool measuredBeforeValidation({
 ///   [morningRmssdTimingNoiseLimitMs] und im Bereich 1 bis 200 ms, sonst `null`.
 /// Der Entwicklermodus ändert nichts daran (die Grenze gilt je Messung); er
 /// ändert nur, ob die Messung erreichbar ist ([morningMeasurementReachable]).
-/// [measuredAt] ist UTC. Außerhalb des Fensters wird gespeichert, aber mit
-/// `outsideWindow` markiert (zählt nicht).
+/// [measuredAt] ist UTC. Ein Zeitfenster gibt es nicht (PAR-160K): die Uhrzeit
+/// entscheidet nicht, ob die Messung zählt; `outsideWindow` ist immer `false`.
 ///
 /// [keepUnusable] (nur Entwicklermodus, K68): eine unbrauchbare Messung wird
 /// nicht verworfen, sondern als Stufe `unusable` mit Grund, ohne Puls, RMSSD und
@@ -131,7 +48,6 @@ MorningMeasurement? buildMorningMeasurement({
   required RestingPosture posture,
   required String deviceManufacturer,
   required String deviceModel,
-  MorningWindow window = MorningWindow.standard,
   SleepBand? sleepBand,
   Map<ValidationQuantity, ValidationState> validationState = ppgValidationState,
   double? windowStartS,
@@ -154,7 +70,7 @@ MorningMeasurement? buildMorningMeasurement({
       sleepBand: sleepBand,
       cameraIntervalsMs: List.of(result.intervalsMs),
       beforeValidation: measuredBeforeValidation(state: validationState),
-      outsideWindow: !window.contains(measuredAt, utcOffset),
+      outsideWindow: false,
       windowStartS: windowStartS,
       windowEndS: windowEndS,
       restSkippedAfterS: restSkippedAfterS,
@@ -198,7 +114,7 @@ MorningMeasurement? buildMorningMeasurement({
     sleepBand: sleepBand,
     cameraIntervalsMs: List.of(result.intervalsMs),
     beforeValidation: measuredBeforeValidation(state: validationState),
-    outsideWindow: !window.contains(measuredAt, utcOffset),
+    outsideWindow: false,
     windowStartS: windowStartS,
     windowEndS: windowEndS,
     restSkippedAfterS: restSkippedAfterS,
@@ -315,13 +231,14 @@ class MorningSeriesKey {
 
 /// Die Messungen, die zählen, an genau dieser Stelle gebildet (K67, K68,
 /// PAR-160K): je Ortstag und Reihe (Gerät, ohne Haltung) eine der wählbaren
-/// Messungen ([MorningMeasurement.isChoosable]: brauchbar und im
-/// Morgenfenster), nämlich die vom Nutzer gewählte ([MorningMeasurement.chosen])
+/// Messungen ([MorningMeasurement.isChoosable]: brauchbar, gleich zu welcher
+/// Uhrzeit), nämlich die vom Nutzer gewählte ([MorningMeasurement.chosen])
 /// und ohne Wahl die früheste; liegend oder sitzend ist gleich. Tragen mehrere
 /// wählbare derselben Reihe am selben Tag die Wahl (etwa aus einem fremden
 /// Archiv), gilt die früheste davon; eine Wahl an einer nicht wählbaren
 /// Messung wird übergangen. Unbrauchbare Messungen (nur im Entwicklermodus
-/// gespeichert, K68) und Messungen außerhalb des Fensters zählen nirgends.
+/// gespeichert, K68) zählen nirgends. Ein Zeitfenster gibt es nicht: auch
+/// früher gespeicherte Messungen mit `outsideWindow` zählen wie alle anderen.
 /// Nach Zeitpunkt sortiert. Alle Leser der Reihe (Trend, Readiness, Plan)
 /// gehen durch diese Funktion oder [morningSeries].
 List<MorningMeasurement> countingMorningMeasurements(
@@ -343,7 +260,7 @@ List<MorningMeasurement> countingMorningMeasurements(
 ArgumentError morningNotChoosable(int measurementId) => ArgumentError.value(
   measurementId,
   'measurementId',
-  'nicht wählbar (unbrauchbar oder außerhalb des Morgenfensters)',
+  'nicht wählbar (unbrauchbar)',
 );
 
 /// Änderungen einer Wahl ([MorningStore.choose]), gleich für Fake und

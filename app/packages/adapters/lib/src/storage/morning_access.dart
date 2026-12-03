@@ -182,8 +182,7 @@ class DriftMorningStore implements MorningStore {
               await (_db.update(_db.morningMeasurements)..where(
                     (t) =>
                         t.id.equals(measurementId) &
-                        t.quality.isNotValue(PpgQuality.unusable.name) &
-                        t.outsideWindow.equals(false),
+                        t.quality.isNotValue(PpgQuality.unusable.name),
                   ))
                   .write(
                     d.MorningMeasurementsCompanion(

@@ -656,6 +656,46 @@ void main() {
     expect(active.kind, ReferenceKind.confirmedRun);
   });
 
+  test('Archiv mit dem früheren Eintrag morning.window lässt sich importieren; '
+      'der Eintrag bleibt ohne Wirkung, Messung außerhalb zählt', () async {
+    final plain = openPlain('${work.path}/window_plain.db');
+    await fillAllTables(plain);
+    // Früherer Schlüssel des Morgenfensters (synthetisch), wie ihn eine ältere
+    // Installation geschrieben hat.
+    await sql(
+      plain,
+      "INSERT INTO settings VALUES ('morning.window', '6-9', 1)",
+    );
+    final dir = Directory('${work.path}/window_exports')..createSync();
+    final f = await ArchiveExporter(
+      source: DriftArchiveSource(plain),
+      handoff: FakeFileHandoff()..directory = dir.path,
+      clock: FakeClock(DateTime.utc(2026, 11, 7, 12)),
+      cipherFactory: _cachedCipher(salt: archiveSalt),
+      pageSize: 2,
+    ).export(password: _password);
+    await plain.close();
+    session = await service().restore(
+      path: f.path!,
+      password: _password,
+      resetConfirmed: true,
+    );
+    // Übernommen, aber von keinem Leser mehr ausgewertet.
+    expect(await session.settings.get('morning.window'), '6-9');
+    final store = (session as MorningStorage).morning;
+    final all = await store.list();
+    final outside = all.singleWhere((m) => m.value.outsideWindow);
+    // Das Merkmal läuft unverändert durch; die Messung ist wählbar und zählt.
+    expect(outside.value.isChoosable, isTrue);
+    expect(
+      countingMorningMeasurements([for (final m in all) m.value]),
+      contains(outside.value),
+    );
+    await store.choose(outside.id);
+    final after = await store.list();
+    expect(after.singleWhere((m) => m.id == outside.id).value.chosen, isTrue);
+  });
+
   test('Referenz aus bestätigtem Lauf gelöscht: Ablehnung übersteht Export '
       'und Reimport', () async {
     final plain = openPlain('${work.path}/del_plain.db');

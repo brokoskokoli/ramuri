@@ -322,9 +322,8 @@ void main() {
     });
   }
 
-  testWidgets('Karte mit zählender Messung im Fenster: Werte und Noch '
+  testWidgets('Karte mit zählender Messung am Morgen: Werte und Noch '
       'einmal messen, das den Ablauf mit Einstieg öffnet', (tester) async {
-    // 08:00 UTC liegt im Standardfenster 4 bis 11 Uhr.
     final s = await _session(dev: true);
     await (s as MorningStorage).morning.add(_today());
     await _pump(tester, MorningCard(session: s, clock: _clock), dark: false);
@@ -344,16 +343,20 @@ void main() {
     expect(find.byKey(const Key('morning_start')), findsOneWidget);
   });
 
-  testWidgets('Karte mit zählender Messung außerhalb des Fensters: nur Werte', (
-    tester,
-  ) async {
+  // Kein Zeitfenster (PAR-160K): auch am Nachmittag „Noch einmal messen“.
+  testWidgets('Karte mit zählender Messung, Uhr 15:00: Werte und Noch '
+      'einmal messen', (tester) async {
     final s = await _session(dev: true);
     await (s as MorningStorage).morning.add(_today());
-    // 14:00 UTC liegt nach dem Standardfenster (4 bis 11 Uhr).
-    final late = FakeClock(DateTime.utc(2026, 11, 10, 14, 0));
+    final late = FakeClock(DateTime.utc(2026, 11, 10, 15, 0));
     await _pump(tester, MorningCard(session: s, clock: late), dark: false);
     expect(find.text('52,4'), findsOneWidget);
-    expect(find.byKey(const Key('morning_card_again')), findsNothing);
+    final again = find.byKey(const Key('morning_card_again'));
+    expect(again, findsOneWidget);
+    expect(
+      find.descendant(of: again, matching: find.text('Noch einmal messen')),
+      findsOneWidget,
+    );
     expect(find.byKey(const Key('morning_card_start')), findsNothing);
   });
 

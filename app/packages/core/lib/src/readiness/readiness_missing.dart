@@ -19,11 +19,6 @@ enum ReadinessMissingCode {
   /// Es gibt Werte, aber heute keinen.
   noMeasurementToday,
 
-  /// Die heutige Kamera-Messung lag außerhalb des Morgenfensters (PAR-160K);
-  /// Fenster in [ReadinessMissingReason.windowStartHour] bis
-  /// [ReadinessMissingReason.windowEndHour].
-  cameraOutsideWindow,
-
   /// Die heutige Kamera-Messung ist „eingeschränkt“: ohne RMSSD (PAR-160K).
   cameraQualityLimited,
 
@@ -88,15 +83,9 @@ enum ReadinessMissingCode {
 
 /// Weg zum Nachholen eines fehlenden Faktors.
 enum ReadinessCatchUp {
-  /// Knopf „Morgenmessung starten“ (Morgenmessung erreichbar, Morgenfenster
-  /// offen, heute keine zählende Messung).
+  /// Knopf „Morgenmessung starten“ (Morgenmessung erreichbar, heute keine
+  /// zählende Messung; zu jeder Uhrzeit, PAR-160K ohne Zeitfenster).
   startMorning,
-
-  /// Hinweis statt [startMorning], wenn das Morgenfenster gerade nicht offen
-  /// ist: ab wann die nächste Messung zählt
-  /// ([ReadinessMissingReason.nextWindowStartHour],
-  /// [ReadinessMissingReason.nextWindowToday]).
-  nextMorningWindow,
 
   /// Knopf „Schlaf angeben“ an der Morgenmessung des Ortstags, zu der die
   /// Angabe gehört ([morningSleepSource], PAR-164K).
@@ -119,12 +108,8 @@ class ReadinessMissingReason {
     this.code, {
     this.count,
     this.required,
-    this.windowStartHour,
-    this.windowEndHour,
     this.laterIgnored = false,
     this.catchUp = const [],
-    this.nextWindowStartHour,
-    this.nextWindowToday = false,
   });
 
   final ReadinessMissingCode code;
@@ -135,10 +120,6 @@ class ReadinessMissingReason {
   /// Nötige Menge, wo der Code sie nennt.
   final int? required;
 
-  /// Morgenfenster bei [ReadinessMissingCode.cameraOutsideWindow].
-  final int? windowStartHour;
-  final int? windowEndHour;
-
   /// Am selben Ortstag gibt es in derselben Reihe andere wählbare Messungen
   /// ([MorningMeasurement.isChoosable]); sie zählen nicht, es gilt die erste
   /// oder die gewählte ([countingMorningMeasurements]), der Nutzer kann eine
@@ -147,14 +128,6 @@ class ReadinessMissingReason {
 
   /// Wege zum Nachholen in der Reihenfolge der Anzeige.
   final List<ReadinessCatchUp> catchUp;
-
-  /// Bei [ReadinessCatchUp.nextMorningWindow]: Beginn des nächsten
-  /// Morgenfensters (Stunde Ortszeit), sonst `null`.
-  final int? nextWindowStartHour;
-
-  /// Bei [ReadinessCatchUp.nextMorningWindow]: das nächste Fenster beginnt
-  /// heute (jetzt vor dem Beginn), sonst morgen (jetzt nach dem Ende).
-  final bool nextWindowToday;
 
   /// Noch fehlende Menge (`required − count`), sonst `null`.
   int? get remaining =>
@@ -166,25 +139,12 @@ class ReadinessMissingReason {
       other.code == code &&
       other.count == count &&
       other.required == required &&
-      other.windowStartHour == windowStartHour &&
-      other.windowEndHour == windowEndHour &&
       other.laterIgnored == laterIgnored &&
-      _sameList(other.catchUp, catchUp) &&
-      other.nextWindowStartHour == nextWindowStartHour &&
-      other.nextWindowToday == nextWindowToday;
+      _sameList(other.catchUp, catchUp);
 
   @override
-  int get hashCode => Object.hash(
-    code,
-    count,
-    required,
-    windowStartHour,
-    windowEndHour,
-    laterIgnored,
-    Object.hashAll(catchUp),
-    nextWindowStartHour,
-    nextWindowToday,
-  );
+  int get hashCode =>
+      Object.hash(code, count, required, laterIgnored, Object.hashAll(catchUp));
 
   @override
   String toString() => 'ReadinessMissingReason(${code.name})';
@@ -210,23 +170,19 @@ DateTime _day(DateTime d) => DateTime.utc(d.year, d.month, d.day);
 /// * [cameraDeviations], [morningMeasurements]: Kamerareihen und alle
 ///   gespeicherten Morgenmessungen; beide zählen nur bei
 ///   [CameraRelease.cameraValuesAllowed] (K62 Punkt 1: sonst kein Kamerabezug).
-/// * [window]: Morgenfenster für den Text bei Messungen außerhalb und für den
-///   Weg zum Nachholen: „Morgenmessung starten“ nur, solange [window] zum
-///   Zeitpunkt [now] (UTC) mit dem Versatz [utcOffset] des Ortes offen ist;
-///   sonst der Hinweis [ReadinessCatchUp.nextMorningWindow].
+///   Ohne zählende Messung heute ist der Weg zum Nachholen
+///   [ReadinessCatchUp.startMorning], zu jeder Uhrzeit (PAR-160K ohne
+///   Zeitfenster).
 /// * [loadRequested]: die Belastung wurde berechnet (erweiterte Stufe);
 ///   [loadDay] ist dann ihr letzter Tag.
 Map<ReadinessFactorId, ReadinessMissingReason> readinessMissingReasons({
   required List<ReadinessFactorId> missing,
   required DateTime today,
   required CameraRelease release,
-  required DateTime now,
-  required Duration utcOffset,
   DeviationResult? hrvHealthConnect,
   DeviationResult? restingHrHealthConnect,
   Iterable<DeviationResult> cameraDeviations = const [],
   Iterable<MorningMeasurement> morningMeasurements = const [],
-  MorningWindow window = MorningWindow.standard,
   bool loadRequested = true,
   LoadDay? loadDay,
   ({int level, DateTime day})? wellbeing,
@@ -246,18 +202,6 @@ Map<ReadinessFactorId, ReadinessMissingReason> readinessMissingReasons({
             if (morningLocalDay(m) == day) m,
         ]
       : <MorningMeasurement>[];
-
-  // Weg zur Morgenmessung: im offenen Fenster der Knopf, sonst der Hinweis,
-  // ab wann die nächste Messung zählt (vor dem Beginn heute, nach dem Ende
-  // morgen). Ohne Freigabe der Kamerawerte keiner von beiden.
-  final windowOpen = window.contains(now, utcOffset);
-  final localNow = now.toUtc().add(utcOffset);
-  final beforeStart = localNow.hour < window.startHour;
-  final morningWay = windowOpen
-      ? ReadinessCatchUp.startMorning
-      : ReadinessCatchUp.nextMorningWindow;
-  final nextStart = windowOpen ? null : window.startHour;
-  final nextToday = !windowOpen && beforeStart;
 
   ReadinessMissingReason deviation(
     ReadinessFactor factor,
@@ -310,9 +254,11 @@ Map<ReadinessFactorId, ReadinessMissingReason> readinessMissingReasons({
       };
     }
     final morning = allowed && countingToday.isEmpty;
-    final startMorning = morning ? [morningWay] : const <ReadinessCatchUp>[];
-    final nextHour = morning ? nextStart : null;
-    final nextIsToday = morning && nextToday;
+    // Weg zur Morgenmessung: zu jeder Uhrzeit, solange heute keine zählt; ohne
+    // Freigabe der Kamerawerte keiner.
+    final startMorning = morning
+        ? const [ReadinessCatchUp.startMorning]
+        : const <ReadinessCatchUp>[];
     // c. Heute eine Kamera-Messung, die für diesen Faktor nichts liefert. Es
     // gilt die erste zählende Messung des Ortstags (die erste oder gewählte
     // ihrer Reihe); ohne zählende die erste.
@@ -337,22 +283,11 @@ Map<ReadinessFactorId, ReadinessMissingReason> readinessMissingReasons({
         );
       }
     } else if (todayAll.isNotEmpty) {
-      final first = todayAll.first;
-      return first.outsideWindow
-          ? ReadinessMissingReason(
-              ReadinessMissingCode.cameraOutsideWindow,
-              windowStartHour: window.startHour,
-              windowEndHour: window.endHour,
-              catchUp: startMorning,
-              nextWindowStartHour: nextHour,
-              nextWindowToday: nextIsToday,
-            )
-          : ReadinessMissingReason(
-              ReadinessMissingCode.cameraQualityUnusable,
-              catchUp: startMorning,
-              nextWindowStartHour: nextHour,
-              nextWindowToday: nextIsToday,
-            );
+      // Heute nur Messungen, die nicht zählen: das sind die unbrauchbaren (K68).
+      return ReadinessMissingReason(
+        ReadinessMissingCode.cameraQualityUnusable,
+        catchUp: startMorning,
+      );
     }
     // d./e. Kein Wert heute bzw. gar keiner.
     final hcWithoutToday =
@@ -369,8 +304,6 @@ Map<ReadinessFactorId, ReadinessMissingReason> readinessMissingReasons({
           ? ReadinessMissingCode.noMeasurementToday
           : ReadinessMissingCode.noMeasurement,
       catchUp: catchUp,
-      nextWindowStartHour: nextHour,
-      nextWindowToday: nextIsToday,
     );
   }
 
@@ -388,9 +321,7 @@ Map<ReadinessFactorId, ReadinessMissingReason> readinessMissingReasons({
     }
     return ReadinessMissingReason(
       ReadinessMissingCode.sleepNoEntry,
-      catchUp: [ReadinessCatchUp.sleepAtMorning, morningWay],
-      nextWindowStartHour: nextStart,
-      nextWindowToday: nextToday,
+      catchUp: [ReadinessCatchUp.sleepAtMorning, ReadinessCatchUp.startMorning],
     );
   }
 

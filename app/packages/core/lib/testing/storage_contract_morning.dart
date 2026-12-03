@@ -41,6 +41,11 @@ final List<StorageContractCase> morningContractCases = [
     _chooseRejected,
   ),
   const StorageContractCase(
+    'Morgenmessung: Wahl einer früheren Messung mit outside_window = 1 gilt '
+    '(kein Zeitfenster, PAR-160K), Neuöffnen',
+    _chooseOutsideWindow,
+  ),
+  const StorageContractCase(
     'Morgenmessung: Wahl übernimmt die Schlafstufe des Tages',
     _chooseSleepBand,
   ),
@@ -752,7 +757,6 @@ Future<void> _chooseRejected(StorageContractHarness h) async {
       reason: MorningUnusableReason.weakSignal,
     ),
   );
-  final outside = await _m(s).add(_measurement(900, outside: true));
   await _m(s).choose(b);
   final before = [for (final e in await _m(s).list()) _fields(e.value)];
   await expectFails(
@@ -763,7 +767,6 @@ Future<void> _chooseRejected(StorageContractHarness h) async {
   // Die Wahl an b steht in derselben Reihe am selben Ortstag: ein Abbruch
   // muss das Löschen dort zurückrollen.
   await _expectArgumentError(() => _m(s).choose(unusable), 'unbrauchbar');
-  await _expectArgumentError(() => _m(s).choose(outside), 'außerhalb');
   for (var round = 0; round < 2; round++) {
     expectEq(
       [for (final e in await _m(s).list()) _fields(e.value)],
@@ -772,6 +775,41 @@ Future<void> _chooseRejected(StorageContractHarness h) async {
     );
     final byId = await _byId(s);
     expectTrue(!byId[a]!.chosen && byId[b]!.chosen, 'b bleibt gewählt');
+    await s.close();
+    s = await h.open();
+  }
+  await s.close();
+}
+
+Future<void> _chooseOutsideWindow(StorageContractHarness h) async {
+  var s = await h.open();
+  final a = await _m(s).add(_measurement(0));
+  final outside = await _m(s).add(_measurement(900, outside: true));
+  // Ohne Wahl zählt die frühere; die mit dem früheren Merkmal ist wählbar.
+  var counting = countingMorningMeasurements((await _byId(s)).values);
+  expectEq(
+    [for (final m in counting) us(m.measuredAt)],
+    [us(at(0))],
+    'ohne Wahl zählt die erste',
+  );
+  await _m(s).choose(outside);
+  for (var round = 0; round < 2; round++) {
+    final byId = await _byId(s);
+    expectTrue(
+      byId[outside]!.chosen && !byId[a]!.chosen,
+      'Wahl an der Messung mit Merkmal (Runde $round)',
+    );
+    expectEq(
+      byId[outside]!.outsideWindow,
+      true,
+      'Merkmal bleibt (Runde $round)',
+    );
+    counting = countingMorningMeasurements(byId.values);
+    expectEq(
+      [for (final m in counting) us(m.measuredAt)],
+      [us(at(900))],
+      'die gewählte zählt (Runde $round)',
+    );
     await s.close();
     s = await h.open();
   }

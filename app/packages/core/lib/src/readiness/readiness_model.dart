@@ -1,7 +1,6 @@
 import '../health/health_processing.dart';
 import '../health/health_types.dart';
 import '../load/training_load.dart' show LoadDay;
-import '../morning/morning_logic.dart' show MorningWindow;
 import '../morning/morning_logic.dart' show sleepBandHours;
 import '../morning/morning_marks.dart' show MorningRmssdMark;
 import '../../ports/storage_morning.dart' show MorningMeasurement, SleepBand;
@@ -42,7 +41,6 @@ class ReadinessInputs {
   const ReadinessInputs({
     required this.today,
     required this.now,
-    this.utcOffset = Duration.zero,
     required this.dayStart,
     this.hrvHealthConnect,
     this.restingHrHealthConnect,
@@ -54,7 +52,6 @@ class ReadinessInputs {
     this.wellbeing,
     this.processing = const HealthProcessing(),
     this.morningMeasurements = const [],
-    this.morningWindow = MorningWindow.standard,
     this.loadRequested = true,
     this.loadDay,
   });
@@ -65,11 +62,6 @@ class ReadinessInputs {
   /// Zeitpunkt für die Hauptschlafphase (PAR-164: Ende am Ortstag, nicht
   /// in der Zukunft).
   final DateTime now;
-
-  /// Versatz des Ortes zu UTC bei [now] (Sommerzeit eingerechnet); nur für
-  /// den Weg „Morgenmessung starten“ im Morgenfenster
-  /// ([readinessMissingReasons]).
-  final Duration utcOffset;
 
   /// Beginn des Ortstags (lokale Mitternacht) als UTC-Zeitpunkt; die
   /// Hauptschlafphase gilt bis Mitternacht ihres Endtags (PAR-164). Der
@@ -104,9 +96,6 @@ class ReadinessInputs {
   /// Alle gespeicherten Morgenmessungen, nur für die Gründe fehlender Faktoren
   /// ([readinessMissingReasons]); die Werte kommen über [cameraDeviations].
   final Iterable<MorningMeasurement> morningMeasurements;
-
-  /// Morgenfenster für den Grund „außerhalb des Zeitfensters“ (PAR-160K).
-  final MorningWindow morningWindow;
 
   /// Die Belastung wurde berechnet (erweiterte Stufe); nur für den Grund.
   final bool loadRequested;
@@ -326,13 +315,10 @@ ReadinessResult computeReadiness(ReadinessInputs input) {
     missing: missing,
     today: input.today,
     release: input.release,
-    now: input.now,
-    utcOffset: input.utcOffset,
     hrvHealthConnect: input.hrvHealthConnect,
     restingHrHealthConnect: input.restingHrHealthConnect,
     cameraDeviations: cams,
     morningMeasurements: input.morningMeasurements,
-    window: input.morningWindow,
     loadRequested: input.loadRequested,
     loadDay: input.loadDay,
     wellbeing: w0 == null ? null : (level: w0.level, day: w0.day),

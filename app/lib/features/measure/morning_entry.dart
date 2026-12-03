@@ -18,7 +18,6 @@ class MorningEntryState {
     required this.developerMode,
     required this.measurements,
     this.optIn = false,
-    this.window = MorningWindow.standard,
   });
 
   /// Entwicklermodus an (nur für den unauffälligen Hinweis).
@@ -27,10 +26,6 @@ class MorningEntryState {
 
   /// Opt-in für Kamera-RMSSD (nur für die Markierung, K-1).
   final bool optIn;
-
-  /// Das Morgenfenster (PAR-160K): darin bietet die Karte nach der Messung
-  /// „Noch einmal messen“ an.
-  final MorningWindow window;
 }
 
 /// Lädt Entwicklermodus und Messungen; `null`, wenn die Morgenmessung nicht
@@ -59,7 +54,6 @@ Future<MorningEntryState?> loadMorningEntry({
       optIn:
           await session.settings.get(SettingKeys.morningCameraRmssdOptIn) ==
           '1',
-      window: await SettingsMorningWindowStore(session.settings, clock).read(),
       measurements: [
         for (final e in await (session as MorningStorage).morning.list())
           e.value,
@@ -230,8 +224,9 @@ class _MorningCardState extends State<MorningCard> {
       utcOffset: offset,
     );
     final done = today.isEmpty ? null : today.first;
-    // Mit gültiger Messung im Morgenfenster: „Noch einmal messen“ (FR-0215).
-    final again = done != null && st.window.contains(now, offset);
+    // Mit gültiger Messung heute: „Noch einmal messen“, zu jeder Uhrzeit
+    // (FR-0215, PAR-160K).
+    final again = done != null;
     final marks = done == null
         ? null
         : morningTrendMarks(

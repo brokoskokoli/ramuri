@@ -344,8 +344,8 @@ final List<ArchiveSectionSpec> archiveSections = List.unmodifiable([
     sinceSchema: 12,
   ),
   // WP33, Nummern 32 und 33, ab Schema 13: Kamera-Morgenmessungen (`camera_ibi`
-  // ist BLOB, float32 LE in ms; `before_validation`, `outside_window` sind 0/1)
-  // und Gurt-RR je Morgenmessung (`rr` wie in `raw_rr_packets`).
+  // ist BLOB, float32 LE in ms; `before_validation`, `outside_window` sind 0/1,
+  // `outside_window` ist ein früheres Merkmal ohne Wirkung) und Gurt-RR je Morgenmessung (`rr` wie in `raw_rr_packets`).
   ArchiveSectionSpec(
     'morning_measurements',
     'id I, measured_at_us I, utc_offset_s I, posture T, device_manufacturer T, '

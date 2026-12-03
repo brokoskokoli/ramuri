@@ -86,6 +86,13 @@ final Map<String, RegExp> negated = {
   'sectionReasonGpsAccuracyShare': RegExp(
     r'^(zu wenige genaue GPS-Punkte|too few accurate GPS points)$',
   ),
+  // FR-0059, PAR-027: Einschränkung eines Abschnitts; „Genauigkeit“ meint die
+  // fehlende gemeldete Vertikalgenauigkeit der Höhe, keine Aussage über den
+  // Wert. Nur genau dieser Text.
+  'sectionCaveatNoVerticalAccuracy': RegExp(
+    r'^(Höhe ohne Genauigkeit, als eben gerechnet|'
+    r'altitude without accuracy, treated as flat)$',
+  ),
   // FR-0203: fester Text, Wortlaut vorbehaltlich OQ-0048.
   'planWarnBannerText': RegExp(
     r'Diese App stellt keine Diagnose|This app does not provide a diagnosis',

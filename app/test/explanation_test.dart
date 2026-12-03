@@ -764,14 +764,49 @@ void main() {
       );
     });
 
+    testWidgets('verwendeter Abschnitt ohne Höhe: Hinweis (de)', (
+      tester,
+    ) async {
+      await _explainSections(tester, [
+        _section(0, reasons: ['noAltitude'], used: true),
+      ]);
+      expect(_reasons(0), 'Hinweise: ohne Höhe, als eben gerechnet');
+    });
+
+    testWidgets('verwendeter Abschnitt ohne Höhe: Hinweis (en)', (
+      tester,
+    ) async {
+      await _explainSections(tester, locale: 'en', [
+        _section(0, reasons: ['noAltitude'], used: true),
+      ]);
+      expect(_reasons(0), 'Notes: no altitude, treated as flat');
+    });
+
+    testWidgets('mehrere Einschränkungen in gespeicherter Reihenfolge', (
+      tester,
+    ) async {
+      await _explainSections(tester, [
+        _section(
+          0,
+          reasons: ['limitedSpeed', 'noVerticalAccuracy'],
+          used: true,
+        ),
+      ]);
+      expect(
+        _reasons(0),
+        'Hinweise: vorläufig: sehr langsames Tempo, '
+        'Höhe ohne Genauigkeit, als eben gerechnet',
+      );
+    });
+
     testWidgets(
-      'verwendeter Abschnitt ohne Gründe, Einschränkung übersprungen',
+      'verwendeter Abschnitt ohne bekannte Einschränkung: keine zweite Zeile',
       (tester) async {
         await _explainSections(tester, [
-          _section(0, reasons: ['noAltitude'], used: true),
-          _section(10, reasons: ['gradient', 'noAltitude']),
-          // Verwendet ist verwendet: auch ein gespeicherter Regelname oder
-          // Verwerfungsgrund ergibt keine zweite Zeile.
+          _section(0, used: true),
+          _section(10, reasons: ['unknownFutureCaveat'], used: true),
+          // Verwendet ist verwendet: ein gespeicherter Regelname oder
+          // Verwerfungsgrund ergibt keine Zeile „Gründe“.
           _section(
             20,
             reasons: ['tooShort'],
@@ -779,12 +814,25 @@ void main() {
             used: true,
           ),
         ]);
-        expect(find.textContaining('ging mit Gewicht'), findsNWidgets(2));
+        expect(find.textContaining('ging mit Gewicht'), findsNWidgets(3));
         expect(key('expl_section_0_reasons'), findsNothing);
+        expect(key('expl_section_1_reasons'), findsNothing);
         expect(key('expl_section_2_reasons'), findsNothing);
-        expect(_reasons(1), 'Gründe: zu steil bergauf oder bergab');
+        expect(find.textContaining('unknownFutureCaveat'), findsNothing);
+        expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets('nicht verwendeter Abschnitt nennt keine Einschränkung', (
+      tester,
+    ) async {
+      await _explainSections(tester, [
+        _section(0, reasons: ['gradient', 'noAltitude']),
+      ]);
+      expect(_reasons(0), 'Gründe: zu steil bergauf oder bergab');
+      expect(find.textContaining('Hinweise'), findsNothing);
+      expect(find.textContaining('ohne Höhe'), findsNothing);
+    });
 
     testWidgets('ohne Regel: Verwerfungsgrund, ohne beides keine Zeile', (
       tester,
@@ -793,7 +841,7 @@ void main() {
         _section(0, discard: EstimateDiscard.implausible),
         _section(10),
       ]);
-      expect(_reasons(0), 'Gründe: Ergebnis außerhalb des plausiblen Bereichs');
+      expect(_reasons(0), 'Gründe: Schätzung unplausibel');
       expect(key('expl_section_1_reasons'), findsNothing);
       expect(
         find.textContaining('ging nicht in die Schätzung ein'),
@@ -806,13 +854,13 @@ void main() {
         _section(0, reasons: ['unknownFutureRule', 'gpsGap']),
         _section(10, reasons: ['unknownFutureRule']),
       ]);
-      expect(_reasons(0), 'Gründe: GPS-Lücke');
+      expect(_reasons(0), 'Gründe: Lücke im GPS');
       expect(key('expl_section_1_reasons'), findsNothing);
       expect(find.textContaining('unknownFutureRule'), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
-    test('jede Regel und jeder Verwerfungsgrund hat einen Text (de, en)', () {
+    test('jede Regel, jeder Verwerfungsgrund und jede Einschränkung hat einen Text (de, en)', () {
       for (final lang in ['de', 'en']) {
         final l10n = lookupAppLocalizations(Locale(lang));
         for (final rule in SectionRule.values) {
@@ -824,6 +872,11 @@ void main() {
           final t = sectionDiscardText(l10n, discard);
           expect(t.trim(), isNotEmpty, reason: '$lang ${discard.name}');
           expect(t, isNot(discard.name), reason: '$lang ${discard.name}');
+        }
+        for (final caveat in SectionCaveat.values) {
+          final t = sectionCaveatText(l10n, caveat);
+          expect(t.trim(), isNotEmpty, reason: '$lang ${caveat.name}');
+          expect(t, isNot(caveat.name), reason: '$lang ${caveat.name}');
         }
       }
     });
