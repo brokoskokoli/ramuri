@@ -12,7 +12,12 @@ die drei Tabellen unten und durchsucht Dart (`app/lib/`, `app/packages/adapters/
 (`app/android/app/src/main/kotlin/`). Rot ist jeder Kanal- oder Methodenname, der auf einer Seite fehlt, in der
 Tabelle fehlt oder nur in der Tabelle steht (auch ein Kanal, dessen Name nicht mit `ramuri/` beginnt), ebenso eine
 falsche Art, eine Datei, die einen Kanal nutzt, aber nicht in seiner Zeile steht, und eine Dart-Datei außerhalb von
-`app/packages/adapters/lib/` und `app/lib/app_dependencies.dart`. Was die Prüfung als Methode erkennt, steht im Kopf des Skripts. Argumente und Antworten sind
+`app/packages/adapters/lib/` und `app/lib/app_dependencies.dart`. Methoden werden je Kanal-Objekt zugeordnet, nicht je
+Datei: in Dart über den Empfänger des Aufrufs (`_permissions.invokeMethod(…)`, auch über einen Helfer mit Parameter
+`MethodChannel`), in Kotlin über den `MethodChannel`, an dem der Handler hängt. Rot ist eine Methode, die auf ihrem
+Kanal nicht in der Tabelle steht, eine Methode der Tabelle, die auf einer Seite an keinem Objekt ihres Kanals vorkommt,
+und jeder Empfänger bzw. Handler, den die Prüfung keinem Kanal zuordnen kann. Was die Prüfung als Methode und als
+Kanal-Objekt erkennt, steht im Kopf des Skripts. Argumente und Antworten sind
 Beschreibung und werden nicht maschinell geprüft.
 
 **Regel:** Kanäle (`MethodChannel`, `EventChannel`, …) und Aufrufe an ihnen (`invokeMethod`, `receiveBroadcastStream`, …) stehen in Dart nur unter `app/packages/adapters/lib/` und in
