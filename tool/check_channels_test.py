@@ -82,17 +82,70 @@ WHEN = ("            when (call.method) {\n"
 KT_EV = "        EventChannel(messenger, \"ramuri/e\").setStreamHandler(null)\n"
 DART_EV = "const _ev = EventChannel('ramuri/e');\n"
 
+# Zwei Method-Kanäle an einer Datei (wie die PPG-Kamera): ramuri/ppg_camera über _method, ramuri/permissions über
+# _permissions aus dem exportierten permissionChannel (c.dart); Aufrufe direkt und über den Helfer _ask(c, name).
+DART_C = "app/packages/adapters/lib/src/c.dart"
+KT_B = KT.replace("A.kt", "B.kt")
+ASK_P = "_ask(_permissions, 'requestCamera')"
+KT_PERM = "            if (call.method == \"requestCamera\") result.success(null) else result.notImplemented()\n"
+TWO = {
+    DART_B: "import 'package:flutter/services.dart';\n"
+            "import 'c.dart';\n"
+            "class P {\n"
+            "  P({MethodChannel? method, MethodChannel? permissions})\n"
+            "    : _method = method ?? const MethodChannel('ramuri/ppg_camera'),\n"
+            "      _permissions = permissions ?? permissionChannel;\n"
+            "  final MethodChannel _method;\n"
+            "  final MethodChannel _permissions;\n"
+            "  Future<String?> availability() => _ask(_method, 'availability');\n"
+            "  Future<String?> request() => " + ASK_P + ";\n"
+            "  Future<String?> _ask(MethodChannel c, String name) async {\n"
+            "    return await c.invokeMethod<String>(name);\n"
+            "  }\n"
+            "  Future<void> stop() => _method.invokeMethod<void>('stop');\n"
+            "}\n",
+    DART_C: "import 'package:flutter/services.dart';\n"
+            "const MethodChannel permissionChannel = MethodChannel('ramuri/permissions');\n",
+    KT_B: "package io.github.brokoskokoli.ramuri\n"
+          "import io.flutter.plugin.common.MethodChannel\n"
+          "class B(messenger: BinaryMessenger) {\n"
+          "    private val perm = MethodChannel(messenger, \"ramuri/permissions\")\n"
+          "    init {\n"
+          "        MethodChannel(messenger, \"ramuri/ppg_camera\")\n"
+          "            .setMethodCallHandler { call, result ->\n"
+          "                when (call.method) {\n"
+          "                    \"availability\", \"stop\" -> result.success(null)\n"
+          "                    else -> result.notImplemented()\n"
+          "                }\n"
+          "            }\n"
+          "        perm.setMethodCallHandler { call, result ->\n" + KT_PERM +
+          "        }\n"
+          "    }\n"
+          "}\n",
+    DOC: BASE[DOC].replace(ROW_E, ROW_E +
+         "| `ramuri/ppg_camera` | Method | `packages/adapters/lib/src/b.dart` | `B.kt` |\n"
+         "| `ramuri/permissions` | Method | `packages/adapters/lib/src/b.dart`<br>`packages/adapters/lib/src/c.dart` "
+         "| `B.kt` |\n").replace("| `ramuri/a` | `n` | Zahl | – |\n", "| `ramuri/a` | `n` | Zahl | – |\n"
+         "| `ramuri/ppg_camera` | `availability` | – | Text |\n"
+         "| `ramuri/ppg_camera` | `stop` | – | – |\n"
+         "| `ramuri/permissions` | `requestCamera` | – | Text |\n"),
+}
+
+def two(*changes):
+    """Änderungen am Baum mit zwei Method-Kanälen: (Pfad → (alt, neu)) wie bei both()."""
+    return both(TWO, *changes)
+
 CASES = [
     # (Name, Änderungen am Grundbaum (Pfad → Inhalt, None = entfernen), erwartete Meldungen; [] = grün)
     ("Grundbaum", {}, []),
     ("Methode nur auf der Kotlin-Seite umbenannt", sub(KT, '"m", "n"', '"mm", "n"'),
-     [r"A\.kt:9: Methode mm \(Kotlin\) fehlt in der Tabelle Methoden für ramuri/a",
+     [r"A\.kt:9: Methode mm \(Kotlin\) auf Kanal ramuri/a fehlt in der Tabelle Methoden für ramuri/a",
       r"channels\.md:\d+: Methode m von ramuri/a nur in der Tabelle, fehlt in Kotlin"]),
     ("Methode nur auf der Dart-Seite umbenannt", sub(DART, "('m')", "('mx')"),
-     [r"a\.dart:5: Methode mx \(Dart\) fehlt in der Tabelle Methoden für ramuri/a",
+     [r"a\.dart:5: Methode mx \(Dart\) auf Kanal ramuri/a fehlt in der Tabelle Methoden für ramuri/a",
       r"Methode m von ramuri/a nur in der Tabelle, fehlt in Dart"]),
     ("Methode über den Helfer umbenannt", sub(DART, "_call('n', 1)", "_call('nx', 1)"),
-     [r"a\.dart:7: Methode nx \(Dart\) fehlt in der Tabelle Methoden für ramuri/a"]),
+     [r"a\.dart:7: Methode nx \(Dart\) auf Kanal ramuri/a fehlt in der Tabelle Methoden für ramuri/a"]),
     ("Methode nur in der Tabelle", sub(DOC, "| `ramuri/a` | `n` | Zahl | – |\n",
                                        "| `ramuri/a` | `n` | Zahl | – |\n| `ramuri/a` | `p` | – | – |\n"),
      [r"Methode p von ramuri/a nur in der Tabelle, fehlt in Dart",
@@ -152,8 +205,12 @@ CASES = [
      [r"Datei app/android/app/src/main/kotlin/io/github/brokoskokoli/ramuri/B\.kt von ramuri/a fehlt"]),
     ("Datei doppelt in der Zeile", sub(DOC, ROW_A, ROW_A.replace("`A.kt`", "`A.kt`<br>`A.kt`")),
      [r"Datei doppelt: A\.kt"]),
-    ("Methode in einer Datei ohne Tabellenzeile", {DART_B: "Future<void> b(c) => c.invokeMethod('m');\n"},
-     [r"b\.dart:1: Methode m \(Dart\) fehlt in der Tabelle Methoden für keinem Kanal"]),
+    ("Methode in einer Datei außerhalb der Zeile ihres Kanals",
+     both(sub(DART, DART_EV, DART_EV + "const MethodChannel shared = _ch;\n"),
+          {DART_B: "Future<void> b() => shared.invokeMethod('m');\n"}),
+     [r"b\.dart:1: Kanal ramuri/a: Datei steht nicht in der Spalte Dart"]),
+    ("Empfänger ist ein Parameter ohne Typ MethodChannel", {DART_B: "Future<void> b(c) => c.invokeMethod('m');\n"},
+     [r"b\.dart:1: Empfänger c: Parameter ohne Typ MethodChannel \(fail-closed\)"]),
     ("Tabelle Ereignisse fehlt", sub(DOC, "| Kanal | Argumente beim Abonnieren | Ereignisse |",
                                      "| Kanal | Abo | Ereignisse |"),
      [r"Tabelle mit Kopf \| Kanal \| Argumente beim Abonnieren \| Ereignisse \| fehlt"]),
@@ -249,6 +306,56 @@ CASES = [
                                    "    }\n    private fun dispatch(method: String, result: MethodChannel.Result) {\n"
                                    "        result.success(method)\n"),
      [r"A\.kt:8: call\.method in unbekannter Form"]),
+    ("zwei Method-Kanäle in einer Datei, Helfer mit Kanal-Parameter", TWO, []),
+    ("Methode am Objekt des falschen Kanals (Dart)",
+     two({DART_B: ("  Future<void> stop()", "  Future<String?> a2() => _permissions.invokeMethod('availability');\n"
+                                         "  Future<void> stop()")}),
+     [r"b\.dart:14: Methode availability \(Dart\) auf Kanal ramuri/permissions fehlt in der Tabelle Methoden für "
+      r"ramuri/permissions"]),
+    ("Helfer mit Kanal-Parameter auf dem falschen Kanal", two({DART_B: (ASK_P, "_ask(_method, 'requestCamera')")}),
+     [r"b\.dart:10: Methode requestCamera \(Dart\) auf Kanal ramuri/ppg_camera fehlt in der Tabelle Methoden für "
+      r"ramuri/ppg_camera", r"Methode requestCamera von ramuri/permissions nur in der Tabelle, fehlt in Dart"]),
+    ("Handler des falschen Kanals (Kotlin)",
+     two({KT_B: (KT_PERM, KT_PERM.replace('"requestCamera")', '"requestCamera" || call.method == "availability")'))}),
+     [r"B\.kt:14: Methode availability \(Kotlin\) auf Kanal ramuri/permissions fehlt in der Tabelle Methoden für "
+      r"ramuri/permissions"]),
+    ("Methode der Tabelle nur am Objekt eines anderen Kanals derselben Datei",
+     two({DOC: ("| `ramuri/permissions` | `requestCamera` | – | Text |\n",
+                "| `ramuri/permissions` | `requestCamera` | – | Text |\n"
+                "| `ramuri/permissions` | `stop` | – | – |\n")}),
+     [r"Methode stop von ramuri/permissions nur in der Tabelle, fehlt in Dart",
+      r"Methode stop von ramuri/permissions nur in der Tabelle, fehlt in Kotlin"]),
+    ("Parameter mit Vorgabewert als Kanal",
+     two({DART_C: ("MethodChannel('ramuri/permissions');\n", "MethodChannel('ramuri/permissions');\n"
+                   "Future<void> v([MethodChannel ch = permissionChannel]) => ch.invokeMethod('stop');\n")}),
+     [r"c\.dart:3: Methode stop \(Dart\) auf Kanal ramuri/permissions fehlt"]),
+    ("Empfänger als Ausdruck", two({DART_B: ("  Future<void> stop()", "  Future<void> x() => (_method ?? "
+                                                                 "_permissions).invokeMethod('stop');\n"
+                                                                 "  Future<void> stop()")}),
+     [r"b\.dart:14: Empfänger des Methodenaufrufs in unbekannter Form"]),
+    ("Empfänger nicht auflösbar",
+     two({DART_B: ("_method.invokeMethod<void>('stop')", "_other.invokeMethod<void>('stop')")}),
+     [r"b\.dart:14: Empfänger _other nicht auflösbar \(fail-closed\)"]),
+    ("Empfänger mehrdeutig", two({DART_B: ("  final MethodChannel _method;\n", "  final MethodChannel _method;\n"
+                                           "  void swap() { _method = _permissions; }\n")}),
+     [r"b\.dart:15: Empfänger _method mehrdeutig: ramuri/permissions, ramuri/ppg_camera"]),
+    ("Kanal-Objekt links von ?? ohne Parameter MethodChannel?",
+     two({DART_B: ("permissions ?? permissionChannel", "_method ?? permissionChannel")}),
+     [r"b\.dart:6: Kanal-Objekt '_method \?\? permissionChannel': links von \?\? steht kein Parameter"]),
+    ("Helfer: Kanal-Argument nicht auflösbar", two({DART_B: (ASK_P, "_ask(_nope, 'requestCamera')")}),
+     [r"b\.dart:10: Empfänger _nope nicht auflösbar"]),
+    ("Kotlin-Handler an keinem auflösbaren Konstruktor",
+     two({KT_B: ("perm.setMethodCallHandler", "channelFor(messenger).setMethodCallHandler")}),
+     [r"B\.kt:13: setMethodCallHandler hängt an keinem MethodChannel-Konstruktor"]),
+    ("Kotlin-Handler an einer Variable ohne Konstruktor",
+     two({KT_B: ("private val perm = MethodChannel(messenger, \"ramuri/permissions\")", "private val perm = other")}),
+     [r"B\.kt:13: setMethodCallHandler an perm: keine Variable mit genau einem MethodChannel-Konstruktor"]),
+    ("Kotlin-Handler an einer Variable mit zweitem Wert",
+     two({KT_B: ("    init {\n", "    init {\n        perm = MethodChannel(messenger, \"ramuri/ppg_camera\")\n")}),
+     [r"B\.kt:14: setMethodCallHandler an perm: keine Variable mit genau einem MethodChannel-Konstruktor"]),
+    ("call.method außerhalb eines Handlers",
+     two({KT_B: ("    init {\n", "    fun f(call: MethodCall) = call.method == \"stop\"\n    init {\n")}),
+     [r"B\.kt:5: call\.method außerhalb eines Handlers"]),
     ("symbolischer Link", {"app/packages/adapters/lib/src/l.dart": ("link", "a.dart")},
      [r"src/l\.dart: symbolischer Link \(fail-closed\)"]),
     ("symbolischer Link auf ein Verzeichnis", {"app/packages/adapters/lib/sub": ("link", "src")},
