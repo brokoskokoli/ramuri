@@ -1,7 +1,10 @@
 import 'package:core/core.dart';
 import 'package:test/test.dart';
 
-final _now = DateTime.utc(2026, 11, 11, 12);
+// Wie der Leser (`PredictionRunReader`): Datum eines Laufs ist die lokale
+// Mitternacht seines Ortstags, „jetzt“ ein Zeitpunkt in Ortszeit. Tage mit
+// Kalenderarithmetik, nicht n × 24 h (Sommerzeitwechsel im Fenster).
+final _now = DateTime(2026, 11, 11, 12);
 
 PredictionRun _run(
   String id, {
@@ -11,7 +14,7 @@ PredictionRun _run(
   int? rpe,
 }) => PredictionRun(
   id: id,
-  date: DateTime.utc(2026, 11, 11).subtract(Duration(days: daysAgo)),
+  date: DateTime(2026, 11, 11 - daysAgo),
   movingSeconds: seconds,
   distanceMeters: meters,
   rpe: rpe,
@@ -68,6 +71,32 @@ void main() {
       );
     });
 
+    test('Lauf 23:30 Ortszeit, jetzt 00:30 Ortszeit: Alter in Ortstagen', () {
+      final now = DateTime(2026, 11, 11, 0, 30);
+      PredictionRun late(String id, int daysAgo) => PredictionRun(
+        id: id,
+        date: DateTime(2026, 11, 11 - daysAgo, 23, 30),
+        movingSeconds: 1500,
+        distanceMeters: 5000,
+      );
+      final vortag = late('vortag', 1);
+      final rand = late('rand', 84);
+      final draussen = late('draussen', 85);
+      expect(daysBetween(vortag.date, now), 1);
+      expect(daysBetween(rand.date, now), 84);
+      expect(daysBetween(draussen.date, now), 85);
+      expect(
+        [
+          for (final r in referenceRunChoices(
+            runs: [draussen, rand, vortag],
+            now: now,
+          ))
+            r.id,
+        ],
+        ['vortag', 'rand'],
+      );
+    });
+
     test('ohne passende Läufe leer', () {
       expect(
         referenceRunChoices(
@@ -94,7 +123,7 @@ void main() {
       expect(r.runId, '42');
       expect(r.distanceMeters, 5000);
       expect(r.seconds, 1500);
-      expect(r.date, DateTime.utc(2026, 11, 8));
+      expect(r.date, DateTime(2026, 11, 8));
       expect(r.createdAt, _now);
       expect(
         referenceFromRun(_run('x', daysAgo: 1, meters: null), _now),
