@@ -11,7 +11,8 @@ Aufruf:
                                                   verlassen oder mit leerem Pfadabschnitt beginnen, sowie
                                                   aneinandergereihte Zeichenketten als URI ('a' 'b', auch r'a'
                                                   r'b'), Interpolation und nicht lesbare Direktiven. Kommentare
-                                                  und Zeichenketten werden wie in Dart zerlegt.
+                                                  und Zeichenketten werden wie in Dart zerlegt, auch im
+                                                  Ausdruck einer Interpolation ${…}.
   check_debug_code.py artifact <apk|aab> [<repo>]  Release-Artefakt: Jede Datei app/lib/debug/*.dart trägt einen
                                                   Marker (const String <name>Marker = '…';). Keiner davon darf in
                                                   einer Datei des Artefakts stehen.
