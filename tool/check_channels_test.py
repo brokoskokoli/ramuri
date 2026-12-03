@@ -346,6 +346,9 @@ CASES = [
     ("Helfer: Kanal-Argument nicht auflösbar", two({DART_B: (ASK_P, "_ask(_nope, 'requestCamera')")}),
      [r"b\.dart:10: Empfänger _nope nicht auflösbar"]),
     # Öffentliches Kanal-Objekt einer anderen Datei: nur Adapter-Dateien mit Kanal-Konstruktor zählen.
+    ("Kanal-Objekt einer Adapter-Datei mit OptionalMethodChannel",
+     two({DART_C: ("const MethodChannel permissionChannel = MethodChannel(",
+                   "const MethodChannel permissionChannel = OptionalMethodChannel(")}), []),
     ("Laufvariable als Empfänger, gleichnamige Zuweisung unter app/lib",
      both(sub(DART, "Stream<dynamic>", "Future<void> z() async { for (final d in [_ch]) { await d.invokeMethod('m'); "
                                        "} }\nStream<dynamic>"),
