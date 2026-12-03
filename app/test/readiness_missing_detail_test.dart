@@ -227,6 +227,28 @@ void main() {
         );
         expect(_key('readiness_detail_start_morning_sleep'), findsOneWidget);
         expect(_key('readiness_detail_enter_sleep'), findsNothing);
+        // Name der Messung (FR-0111, FR-0215): Knopf und Hinweis sagen
+        // „Tagesmessung“; lange Texte brechen um statt überzulaufen.
+        for (final id in ['hrv', 'restingHeartRate', 'sleep']) {
+          expect(
+            find.descendant(
+              of: _key('readiness_detail_start_morning_$id'),
+              matching: find.text(
+                de ? 'Tagesmessung starten' : 'Start daily measurement',
+              ),
+            ),
+            findsOneWidget,
+            reason: id,
+          );
+        }
+        expect(
+          _text('readiness_detail_hint_sleep_sleepAtMorning'),
+          de
+              ? 'Bei der Tagesmessung angeben.'
+              : 'Enter it with the daily measurement.',
+        );
+        expect(find.textContaining('Morgenmessung'), findsNothing);
+        expect(find.textContaining('morning measurement'), findsNothing);
         // Befinden: nur Hinweis.
         expect(
           _key('readiness_detail_hint_wellbeing_wellbeingAfterRun'),

@@ -91,12 +91,57 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Täglich um 06:30'), findsOneWidget);
     expect(sched.morningAt, DateTime(2026, 11, 15, 6, 30).toUtc());
-    expect(sched.morningLabels?.channelName, 'Morgenmessung');
+    expect(sched.morningLabels?.channelName, 'Tagesmessung');
     await tester.tap(find.byKey(const Key('morning_reminder_switch')));
     await tester.pumpAndSettle();
     expect(sched.morningAt, isNull);
     expect(find.text('Aus'), findsOneWidget);
   });
+
+  // Name der Messung (FR-0215): nur die Texte der Erinnerung ändern sich;
+  // Kennung des Kanals und Zeitpunkt bleiben, die Texte tragen keine Werte
+  // (SEC-0001).
+  for (final (locale, title, body, toggle) in [
+    (
+      'de',
+      'Tagesmessung',
+      'Zeit für deine Tagesmessung.',
+      'Erinnerung an die Tagesmessung',
+    ),
+    (
+      'en',
+      'Daily measurement',
+      'Time for your daily measurement.',
+      'Daily measurement reminder',
+    ),
+  ]) {
+    testWidgets('eingeschaltet ($locale): Texte der Tagesmessung, Kanal und '
+        'Zeitpunkt wie bisher', (tester) async {
+      final (_, sched, c) = await _setup(tester, enabled: true, locale: locale);
+      expect(c.morning.enabled, isTrue);
+      expect(sched.morningAt, DateTime(2026, 11, 15, 6, 30).toUtc());
+      final labels = sched.morningLabels!;
+      expect(labels.title, title);
+      expect(labels.body, body);
+      expect(labels.channelName, title);
+      for (final t in [labels.title, labels.body, labels.channelName]) {
+        expect(t, isNot(matches(RegExp(r'[0-9]'))), reason: t);
+      }
+      expect(find.text(toggle), findsOneWidget);
+      // Dieselbe Kennung wie vor der Umbenennung: Android benennt den
+      // vorhandenen Kanal um, statt einen zweiten anzulegen.
+      final kotlin = File(
+        'android/app/src/main/kotlin/io/github/brokoskokoli/ramuri/'
+        'MorningReminder.kt',
+      ).readAsStringSync();
+      expect(
+        RegExp(r'const val NOTIFICATION_CHANNEL_ID = "([^"]*)"')
+            .firstMatch(kotlin)
+            ?.group(1),
+        'morning_reminders',
+      );
+    });
+  }
 
   testWidgets('Berechtigung abgelehnt: Schalter bleibt aus', (tester) async {
     final (_, sched, c) = await onTrend(tester);

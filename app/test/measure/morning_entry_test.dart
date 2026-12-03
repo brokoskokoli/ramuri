@@ -170,7 +170,7 @@ void main() {
         MorningCard(session: s, clock: _clock),
         dark: dark,
       );
-      expect(find.text('Morgenmessung'), findsOneWidget);
+      expect(find.text('Tagesmessung'), findsOneWidget);
       expect(
         find.text(
           'Heute noch nicht gemessen. 2 min Ruhe, dann 60 s mit der Kamera.',
@@ -277,7 +277,7 @@ void main() {
         dark: dark,
       );
       await check([
-        find.text('Morgenmessung'),
+        find.text('Tagesmessung'),
         find.byKey(const Key('morning_card_open')),
         find.byKey(const Key('morning_dev_hint')),
       ]);
@@ -294,7 +294,7 @@ void main() {
         dark: dark,
       );
       await check([
-        find.text('Morgenmessung'),
+        find.text('Tagesmessung'),
         find.byKey(const Key('morning_card_when')),
         find.text('52,4'),
       ]);
