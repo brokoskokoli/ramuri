@@ -186,8 +186,8 @@ void pairsTests() {
     final r = await _pumpPairs(tester);
     expect(
       find.text(
-        '1 Morgen mit Gurt-RR, 1 ohne. Gespeichert wird, wenn bei der '
-        'Morgenmessung eine Pulsquelle mit RR verbunden ist. Den Vergleich '
+        '1 Messung mit Gurt-RR, 1 ohne. Gespeichert wird, wenn bei der '
+        'Tagesmessung eine Pulsquelle mit RR verbunden ist. Den Vergleich '
         'zeigt der Abschnitt „Kamera gegen Gurt“; er geht in keine Auswertung '
         'ein.',
       ),
@@ -239,7 +239,7 @@ void pairsTests() {
     await _pumpPairs(tester, locale: 'en');
     expect(find.text('Share pairs as CSV'), findsOneWidget);
     expect(
-      find.textContaining('1 morning with strap RR, 1 without'),
+      find.textContaining('1 measurement with strap RR, 1 without'),
       findsOneWidget,
     );
   });
@@ -654,7 +654,7 @@ void diagnosticsTests() {
     }
     expect(
       find.text(
-        'Nur für die Fehlersuche. Gilt für die Morgenmessung im '
+        'Nur für die Fehlersuche. Gilt für die Tagesmessung im '
         'Entwicklermodus; die Einstellung wird mit der Messung gespeichert. '
         'Was die Kamera nicht anbietet, bleibt unverändert.',
       ),
@@ -798,7 +798,7 @@ void diagnosticsTests() {
       'White balance fixed from start',
       'Linear tone curve',
       'Lens shading fixed',
-      'For troubleshooting only. Applies to the morning measurement in '
+      'For troubleshooting only. Applies to the daily measurement in '
           'developer mode; the setting is saved with the measurement. '
           'Anything the camera does not offer stays unchanged.',
     ]) {

@@ -176,7 +176,7 @@ Falls vorhanden, können zusätzlich RR-Intervalle, Herzfrequenzvariabilität (H
 - **Quelle:** SRC-003 (Maintainer 2026-11-09)
 - **Verwandt:** FR-0021, FR-0019, SEC-0001, DEC-0072
 
-Sendet der Pulssensor RR-Intervalle in der Heart Rate Measurement (`0x2A37`), speichert die App sie während des Laufs als Rohdaten mit, zusammen mit Zeitbezug und Quellgerät. So lassen sich spätere Auswertungen (etwa Morgenmessung, DFA α1, Ermüdung im langen Lauf) rückwirkend auf alle Läufe anwenden. Phase 2 speichert nur; Auswertung und Anzeige gehören nicht dazu.
+Sendet der Pulssensor RR-Intervalle in der Heart Rate Measurement (`0x2A37`), speichert die App sie während des Laufs als Rohdaten mit, zusammen mit Zeitbezug und Quellgerät. So lassen sich spätere Auswertungen (etwa Tagesmessung, DFA α1, Ermüdung im langen Lauf) rückwirkend auf alle Läufe anwenden. Phase 2 speichert nur; Auswertung und Anzeige gehören nicht dazu.
 
 **Akzeptanzkriterien:**
 - [ ] RR-Intervalle eines Geräts, das sie sendet, werden vollständig und in der empfangenen Auflösung (1/1024 s) gespeichert, je Wert mit Quellgerät und Zuordnung zum Empfangszeitpunkt.

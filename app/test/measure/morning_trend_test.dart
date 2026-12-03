@@ -214,7 +214,7 @@ Future<void> _chooseRow(WidgetTester tester, DateTime at) async {
   await tester.pumpAndSettle();
 }
 
-const _later = 'zählt nicht, an diesem Morgen zählt eine andere';
+const _later = 'zählt nicht, an diesem Tag zählt eine andere';
 
 String _text(WidgetTester tester, String key) =>
     tester.widget<Text>(find.byKey(Key(key))).data!;
@@ -523,14 +523,17 @@ void main() {
       final s = await _session(dev: false);
       await _pump(tester, s, state: _state());
       expect(find.text('Liegend'), findsNothing); // kein Umschalter mehr
+      // Titel der Seite (FR-0215): „Tageswerte“.
+      expect(find.text('Tageswerte'), findsOneWidget);
+      expect(find.textContaining('Morgenwerte'), findsNothing);
       expect(
         _text(tester, 'morning_series_info'),
-        'Eine Reihe mit diesem Handy · letzte 14 Tage · 7 gültige Morgen',
+        'Eine Reihe mit diesem Handy · letzte 14 Tage · 7 gültige Tage',
       );
       // heute die erste Messung (52,4; nicht 70)
       expect(_text(tester, 'morning_hr_card_last'), '52,4');
       expect(
-        find.textContaining('Mittel der letzten 7 Morgen, 54,6'),
+        find.textContaining('Mittel der letzten 7 Tage, 54,6'),
         findsWidgets,
       );
       // Screenreader: Zahl der sitzenden Punkte im Diagramm-Label

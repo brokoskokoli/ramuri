@@ -148,7 +148,7 @@ Ein Gesamtexport lässt sich wieder importieren, damit ein Gerätewechsel mögli
 
 **Festlegung (SRC-003, Maintainer 2026-11-18):** Ein Archiv ohne Passwort öffnet die App ohne Abfrage (zuerst Versuch mit dem leeren Passwort). Passt das leere Passwort nicht, fragt sie wie bisher nach dem Passwort (SEC-0011).
 
-**Festlegung (SRC-003, Maintainer 2026-11-15):** Leer ist die App, wenn sie keine Läufe, nachgetragenen Trainings, Ziele und Pläne, Referenzleistungen, Geräte, importierten Gesundheitsdaten und Morgenmessungen enthält; ein Profil aus der Ersteinrichtung zählt nicht und wird durch das des Archivs ersetzt. Der Hinweis vor dem Import nennt das. Prüfung und Einzelheiten: [Archivvertrag](../contracts/archive.md), Abschnitt 4.6.
+**Festlegung (SRC-003, Maintainer 2026-11-15):** Leer ist die App, wenn sie keine Läufe, nachgetragenen Trainings, Ziele und Pläne, Referenzleistungen, Geräte, importierten Gesundheitsdaten und Tagesmessungen enthält; ein Profil aus der Ersteinrichtung zählt nicht und wird durch das des Archivs ersetzt. Der Hinweis vor dem Import nennt das. Prüfung und Einzelheiten: [Archivvertrag](../contracts/archive.md), Abschnitt 4.6.
 
 **Akzeptanzkriterien:**
 - [ ] Nach Export und Reimport auf einem anderen Gerät sind Läufe, Einstellungen und berechnete Werte vorhanden.

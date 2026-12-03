@@ -935,21 +935,32 @@ void main() {
       ) async {
         final r = await _Rig.make();
         await r.show(tester, dark: dark);
-        expect(_text('Morgenmessung'), findsOneWidget);
+        expect(_text('Tagesmessung'), findsOneWidget);
+        expect(_text('Morgenmessung'), findsNothing);
         expect(
-          _text('Gleich nach dem Aufwachen, erst zur Toilette.'),
+          _text(
+            'Am besten jeden Tag zur gleichen Zeit, zum Beispiel gleich nach '
+            'dem Aufwachen.',
+          ),
           findsOneWidget,
         );
-        expect(_text('Vor Kaffee und Frühstück messen.'), findsOneWidget);
+        expect(_text('Vor Kaffee, Essen und Sport messen.'), findsOneWidget);
         expect(
           _text(
             '2 min ruhig bleiben (überspringbar), dann messen, bis zu 2 min. Atme ganz normal.',
           ),
           findsOneWidget,
         );
+        expect(
+          _text(
+            'Hand als Kuppel über die Kamera wölben, Mittelfinger leicht '
+            'auflegen, Hand abstützen, nicht bewegen.',
+          ),
+          findsOneWidget,
+        );
         expect(r.c.engine.posture, RestingPosture.lying);
         expect(
-          _text('Empfohlen. Bleib jeden Morgen bei derselben Haltung.'),
+          _text('Empfohlen. Bleib jeden Tag bei derselben Haltung.'),
           findsOneWidget,
         );
         // Keine Dauerwahl, kein sofortiges Messen, kein Atemtempo.
@@ -1457,7 +1468,18 @@ void main() {
       testWidgets('Englisch: Ergebnis und Einstieg', (tester) async {
         final r = await _Rig.make();
         await r.show(tester, dark: dark, lang: 'en');
-        expect(_text('Morning measurement'), findsOneWidget);
+        expect(_text('Daily measurement'), findsOneWidget);
+        expect(
+          _text(
+            'Best at the same time every day, for example right after '
+            'waking up.',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          _text('Measure before coffee, food and exercise.'),
+          findsOneWidget,
+        );
         expect(_text('Start rest phase'), findsOneWidget);
         await r.runThrough(tester);
         expect(_text('Saved'), findsOneWidget);
