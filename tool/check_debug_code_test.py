@@ -137,6 +137,22 @@ STATIC = [
     ("Interpolation mit $name im URI",
      with_file("app/lib/app.dart", "import 'deb$u/debug_a.dart';\n"),
      "app/lib/app.dart: Interpolation im URI nicht erlaubt"),
+    ("Kommentar mit Apostroph in ${…} vor dem Import",
+     with_file("app/lib/app.dart", "@pragma('${ /* ' */ 1}')\nlibrary;\n\n"
+                                   "import 'package:running_app/debug/debug_a.dart' as zz;\n"
+                                   "const m = zz.aMarker; // } '\n"),
+     "app/lib/app.dart bindet die Debug-Quelle package:running_app/debug/debug_a.dart ein"),
+    ("verschachtelter Kommentar mit } in ${…} vor dem Import",
+     with_file("app/lib/app.dart", "const p = '${ /* a /* } */ ' */ 1}';\n"
+                                   "import 'debug/debug_a.dart';\n"),
+     "app/lib/app.dart bindet die Debug-Quelle debug/debug_a.dart ein"),
+    ("Zeilenkommentar mit Anführungszeichen in ${…} vor dem Import",
+     with_file("app/lib/app.dart", "const p = \"\"\"${ 1 // \"\"\" }\n}\"\"\";\n"
+                                   "import 'debug/debug_a.dart';\n"),
+     "app/lib/app.dart bindet die Debug-Quelle debug/debug_a.dart ein"),
+    ("Kommentar in ${…} nicht beendet",
+     with_file("app/lib/app.dart", "const p = '${ /* offen }';\nimport 'debug/debug_a.dart';\n"),
+     "app/lib/app.dart: Kommentar nicht beendet (fail-closed)"),
     ("Import ohne Zeichenkette",
      with_file("app/lib/app.dart", "import\n;\n"),
      "app/lib/app.dart: import ohne Zeichenkette als URI (fail-closed)"),

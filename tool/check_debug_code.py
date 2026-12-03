@@ -37,21 +37,10 @@ def tokens(text):
         c = t[i]
         if c.isspace():
             i += 1
-        elif t.startswith("//", i):
-            j = t.find("\n", i)
-            i = n if j < 0 else j
-        elif t.startswith("/*", i):
-            lvl, j = 1, i + 2
-            while j < n and lvl:
-                if t.startswith("/*", j):
-                    lvl, j = lvl + 1, j + 2
-                elif t.startswith("*/", j):
-                    lvl, j = lvl - 1, j + 2
-                else:
-                    j += 1
-            if lvl:
+        elif t.startswith("//", i) or t.startswith("/*", i):
+            i = _comment_end(t, i)
+            if i is None:
                 return out, "Kommentar nicht beendet (fail-closed)"
-            i = j
         elif c in "'\"" or (c in "rR" and t[i + 1:i + 2] in ("'", '"')):
             j, error = _string(t, i)
             if error:
@@ -70,6 +59,23 @@ def tokens(text):
     return out, None
 
 
+def _comment_end(t, i):
+    """Ende des Kommentars ab i (// bis zum Zeilenende, /* … */ auch verschachtelt); None, wenn er nicht endet."""
+    n = len(t)
+    if t.startswith("//", i):
+        j = t.find("\n", i)
+        return n if j < 0 else j
+    lvl, j = 1, i + 2
+    while j < n and lvl:
+        if t.startswith("/*", j):
+            lvl, j = lvl + 1, j + 2
+        elif t.startswith("*/", j):
+            lvl, j = lvl - 1, j + 2
+        else:
+            j += 1
+    return None if lvl else j
+
+
 def _string(t, i):
     """((Inhalt oder None, Anfang, Ende), Fehler) der Zeichenkette ab i (mit Präfix r/R, auch dreifach)."""
     start, raw = i, t[i] in "rR"
@@ -80,7 +86,13 @@ def _string(t, i):
     i += len(close)
     begin, interp, depth = i, False, 0
     while i < len(t):
-        if depth:  # Ausdruck in ${…}: Zeichenketten darin überspringen, Klammern zählen
+        if depth:  # Ausdruck in ${…}: Kommentare und Zeichenketten darin überspringen, Klammern zählen
+            if t.startswith("//", i) or t.startswith("/*", i):
+                # wie außerhalb: sonst verschöbe ein ' oder } im Kommentar das Ende der Zeichenkette
+                i = _comment_end(t, i)
+                if i is None:
+                    return None, "Kommentar nicht beendet (fail-closed)"
+                continue
             if t[i] in "'\"" or (t[i] in "rR" and t[i + 1:i + 2] in ("'", '"')):
                 inner, error = _string(t, i)
                 if error:
