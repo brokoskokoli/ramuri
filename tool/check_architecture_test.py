@@ -179,6 +179,13 @@ CASES = [
      r"app/lib/features/y/y\.dart:1: Prozent-Kodierung in URI nicht erlaubt: 'package:core/fak%65s\.dart' \(fail-closed\)"),
     ("Backslash im Package-URI", {A + "y/y.dart": "import 'package:core/fakes\\\\fake_p.dart';\n"}, 0, 0,
      r"app/lib/features/y/y\.dart:1: Backslash in URI nicht erlaubt"),
+    ("Fragezeichen im Package-URI", {A + "y/y.dart": "import 'package:core/fakes.dart?x=1';\n"}, 0, 0,
+     r"app/lib/features/y/y\.dart:1: Fragezeichen in URI nicht erlaubt: 'package:core/fakes\.dart\?x=1' \(fail-closed\)"),
+    ("Raute im Package-URI", {A + "y/y.dart": "import 'package:core/fakes.dart#x';\n"}, 0, 0,
+     r"app/lib/features/y/y\.dart:1: Raute in URI nicht erlaubt: 'package:core/fakes\.dart#x' \(fail-closed\)"),
+    ("Fragezeichen im relativen URI", {A + "y/y.dart": "import '../../../packages/core/lib/fakes.dart?x=1';\n"}, 0, 0,
+     r"app/lib/features/y/y\.dart:1: Fragezeichen in URI nicht erlaubt: '\.\./\.\./\.\./packages/core/lib/fakes\.dart\?x=1' "
+     r"\(fail-closed\)"),
     ("lib/ui importiert Fakes", {U + "format/f.dart": "import 'package:core/fakes.dart';\n"}, 0, 0,
      r"app/lib/ui/format/f\.dart:1: Fakes \(package:core/fakes\.dart\) außerhalb"),
     ("Wurzeldatei importiert Fakes", {"app/lib/main.dart": "import 'package:core/fakes.dart';\n"}, 0, 0,
