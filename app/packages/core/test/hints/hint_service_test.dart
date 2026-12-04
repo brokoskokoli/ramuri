@@ -341,6 +341,125 @@ void main() {
     });
   });
 
+  group('Beintraining über Mitternacht und Zeitumstellung (PAR-239, '
+      'PAR-241, „fix“)', () {
+    /// Offene Einheit [kind] am Kalendertag [day] (synthetisch).
+    void unitOn(DateTime day, PlanUnitKind kind, int id) {
+      fs.data.planVersions[1] = PlanVersionRecord(
+        id: 1,
+        goalId: 1,
+        createdAt: recalcNow,
+        validFrom: DateTime.utc(2020),
+        trigger: PlanTrigger.create,
+        reason: 'start',
+        version: const PlanVersion(),
+        inputsJson: '{}',
+        summaryJson: '{}',
+      );
+      fs.data.planUnits[id] = PlanUnit(
+        id: id,
+        day: day,
+        kind: kind,
+        phase: PlanPhase.build,
+        weekIndex: 0,
+        minutes: 40,
+        segments: const [],
+      );
+      fs.data.planUnitPlan[id] = 1;
+    }
+
+    Future<void> legs(DateTime day, LegTrainingLevel level) =>
+        w.session.manualTrainings.add(
+          ManualTraining(
+            day: day,
+            kind: ManualTrainingKind.strengthLegs,
+            duration: const Duration(minutes: 45),
+            rpe: 8,
+            legLevel: level,
+          ),
+        );
+
+    HintService at(DateTime utc, Duration offset) => HintService(
+      session: w.session,
+      clock: FakeClock(utc, utcOffset: offset),
+    );
+
+    /// Ortszeit [local] (als UTC-Felder) bei Versatz [offset] in UTC.
+    DateTime utcOf(DateTime local, Duration offset) => local.subtract(offset);
+
+    for (final offset in const [Duration(hours: -8), Duration(hours: 14)]) {
+      test(
+        'Versatz ${offset.inHours} h: 23:59 am Tag T bleibt die harte '
+        'Einheit ohne Hinweis, 00:01 an T+1 Hinweis mit „Locker laufen“',
+        () async {
+          final t = DateTime.utc(2030, 3, 1);
+          final next = t.add(const Duration(days: 1));
+          await legs(t, LegTrainingLevel.moderate);
+          unitOn(t, PlanUnitKind.intervals, 1);
+          unitOn(next, PlanUnitKind.intervals, 2);
+          final late = await at(
+            utcOf(DateTime.utc(2030, 3, 1, 23, 59), offset),
+            offset,
+          ).today();
+          expect(late.hint?.code, isNot(HintCode.legTraining));
+          final early = (await at(
+            utcOf(DateTime.utc(2030, 3, 2, 0, 1), offset),
+            offset,
+          ).today()).hint!;
+          expect(early.code, HintCode.legTraining);
+          expect(early.action, HintAction.easyRun);
+          expect(early.evidenceOf(EvidenceKey.legTrainingDaysAgo), 1);
+        },
+      );
+    }
+
+    test(
+      '„hart“ am Samstag 27.03.2027: Sonntag (Zeitumstellung, +1 h bis '
+      '02:00, danach +2 h) und Montag (Wochenwechsel), Dienstag nicht',
+      () async {
+        final sat = DateTime.utc(2027, 3, 27);
+        DateTime d(int n) => sat.add(Duration(days: n));
+        await legs(sat, LegTrainingLevel.hard);
+        for (var n = 0; n <= 3; n++) {
+          unitOn(d(n), PlanUnitKind.tempo, n + 1);
+        }
+        const winter = Duration(hours: 1);
+        const summer = Duration(hours: 2);
+        // Samstag 23:59 (+1 h): Tag des Trainings, kein Hinweis.
+        expect(
+          (await at(
+            utcOf(DateTime.utc(2027, 3, 27, 23, 59), winter),
+            winter,
+          ).today()).hint?.code,
+          isNot(HintCode.legTraining),
+        );
+        // Sonntag 01:30 (+1 h) und 03:30 (+2 h): gestern.
+        for (final (local, offset) in [
+          (DateTime.utc(2027, 3, 28, 1, 30), winter),
+          (DateTime.utc(2027, 3, 28, 3, 30), summer),
+        ]) {
+          final h = (await at(utcOf(local, offset), offset).today()).hint!;
+          expect(h.code, HintCode.legTraining);
+          expect(h.evidenceOf(EvidenceKey.legTrainingDaysAgo), 1);
+          expect(h.evidenceOf(EvidenceKey.legTrainingDay), sat);
+        }
+        // Montag 00:01 (+2 h): vorgestern.
+        final mon = (await at(
+          utcOf(DateTime.utc(2027, 3, 29, 0, 1), summer),
+          summer,
+        ).today()).hint!;
+        expect(mon.code, HintCode.legTraining);
+        expect(mon.evidenceOf(EvidenceKey.legTrainingDaysAgo), 2);
+        // Dienstag: kein Abstandstag mehr.
+        final tue = await at(
+          utcOf(DateTime.utc(2027, 3, 30, 0, 1), summer),
+          summer,
+        ).today();
+        expect(tue.hint?.code, isNot(HintCode.legTraining));
+      },
+    );
+  });
+
   group('PAR-178 mit anderer Sportart (PAR-233)', () {
     Future<int> setUpWeeks() async {
       await LoadSettings.saveAllRecorded(

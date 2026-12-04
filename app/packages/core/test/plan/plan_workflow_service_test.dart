@@ -696,6 +696,190 @@ void main() {
       },
     );
   });
+
+  group('Lockerung nach Beintraining (PAR-241, nur „adaptiv“)', () {
+    /// Plan mit harter Einheit, „adaptiv“; die Uhr steht am Mittag des
+    /// ersten Tags mit harter Einheit ab übermorgen.
+    Future<(WorkflowEnv, DateTime)> hardDay({
+      PlanAdaptationMode mode = PlanAdaptationMode.adaptive,
+    }) async {
+      final e = await WorkflowEnv.open();
+      await e.goals.save(workflowGoal(), today: workflowToday);
+      await e.service.write(
+        trigger: PlanTrigger.create,
+        today: workflowToday,
+        inputs: PlanInputs.forNewGoal(
+          workflowGoal(),
+          workflowToday,
+        ).copyWith(startWeeklyMinutes: 180),
+      );
+      await SettingsPlanAdaptationStore(e.session.settings)
+          .set(mode, at: e.clock.now());
+      for (var n = 2; n < 28; n++) {
+        final u = await e.plans.unitOn(workflowDay(n));
+        if (u != null && u.isHard) {
+          e.clock.set(workflowLocalAt(workflowDay(n)));
+          return (e, workflowDay(n));
+        }
+      }
+      fail('kein Tag mit harter Einheit');
+    }
+
+    Future<int> legs(
+      WorkflowEnv e,
+      DateTime day,
+      LegTrainingLevel level,
+    ) async => (await e.session.manualTrainings.add(
+      ManualTraining(
+        day: day,
+        kind: ManualTrainingKind.strengthLegs,
+        duration: const Duration(minutes: 45),
+        rpe: 8,
+        legLevel: level,
+      ),
+    )).id;
+
+    DateTime before(DateTime d, [int n = 1]) => d.subtract(Duration(days: n));
+
+    test(
+      'rückwirkend gestern „hart“ eingetragen: heutige harte Einheit wird '
+      'locker (Grund legTraining); erneute Prüfung schreibt keine Fassung',
+      () async {
+        final (e, day) = await hardDay();
+        await legs(e, before(day), LegTrainingLevel.hard);
+        final r = await e.service.recheckRecoveryToday();
+        expect(r?.wasWritten, isTrue);
+        final h = await e.plans.history();
+        expect(h.last.trigger, PlanTrigger.feedback);
+        expect(h.last.reason, planReasonLegTraining);
+        final unit = (await e.plans.unitOn(day))!;
+        expect(unit.isHard, isFalse);
+        final eased = recoveryEasedFromSummary(h.last.summary)
+            .where((x) => planDay(x.day) == day)
+            .single;
+        expect(eased.cause, RecoveryEaseCause.legTraining);
+        expect(eased.leg?.trainingDay, before(day));
+        expect(eased.leg?.level, LegTrainingLevel.hard);
+        // Unveränderter Stand: keine neue Fassung.
+        expect(await e.service.recheckRecoveryToday(), isNull);
+        expect(await e.plans.history(), hasLength(h.length));
+      },
+    );
+
+    test('„hart“ vor 3 Tagen: keine Fassung', () async {
+      final (e, day) = await hardDay();
+      final n = (await e.plans.history()).length;
+      await legs(e, before(day, 3), LegTrainingLevel.hard);
+      expect(await e.service.recheckRecoveryToday(), isNull);
+      expect(await e.plans.history(), hasLength(n));
+      expect((await e.plans.unitOn(day))!.isHard, isTrue);
+    });
+
+    test('Nachtrag gelöscht: die harte Einheit kommt zurück', () async {
+      final (e, day) = await hardDay();
+      final id = await legs(e, before(day), LegTrainingLevel.moderate);
+      expect((await e.service.recheckRecoveryToday())?.wasWritten, isTrue);
+      expect((await e.plans.unitOn(day))!.isHard, isFalse);
+      await e.session.manualTrainings.delete(id);
+      expect((await e.service.recheckRecoveryToday())?.wasWritten, isTrue);
+      expect((await e.plans.unitOn(day))!.isHard, isTrue);
+    });
+
+    test('Tageswechsel: Öffnen ohne fällige Prüfung bestimmt die Lockerung '
+        'neu; 23:59 am Tag des Trainings bleibt dessen Einheit, ab 00:01 '
+        'des Folgetags ist sie locker', () async {
+      final (e, day) = await hardDay();
+      final t = before(day);
+      // Nachtrag ohne Prüfung (z. B. aus dem Archiv übernommen).
+      await legs(e, t, LegTrainingLevel.moderate);
+      await e.session.settings.set(
+        planLastCheckDayKey,
+        workflowDayText(day),
+        at: e.clock.now(),
+      );
+      e.clock.set(DateTime(t.year, t.month, t.day, 23, 59));
+      final unitT = await e.plans.unitOn(t);
+      e.results.clear();
+      expect((await e.runDue()).kind, PlanDueKind.none);
+      expect(await e.plans.unitOn(t), unitT);
+      // Schon am Vortag ab heute gelockert (jeder Abstandstag ab heute).
+      expect((await e.plans.unitOn(day))!.isHard, isFalse);
+      expect(e.results.single.version?.reason, planReasonLegTraining);
+      e.clock.set(DateTime(day.year, day.month, day.day, 0, 1));
+      final n = (await e.plans.history()).length;
+      e.results.clear();
+      await e.runDue();
+      expect(e.results, isEmpty);
+      expect(await e.plans.history(), hasLength(n));
+      expect((await e.plans.unitOn(day))!.isHard, isFalse);
+    });
+
+    test('„fix“: keine Fassung, keine Änderung', () async {
+      final (e, day) = await hardDay(mode: PlanAdaptationMode.fixed);
+      final n = (await e.plans.history()).length;
+      await legs(e, before(day), LegTrainingLevel.hard);
+      expect(await e.service.recheckRecoveryToday(), isNull);
+      e.results.clear();
+      await e.runDue();
+      expect(await e.plans.history(), hasLength(n));
+      expect((await e.plans.unitOn(day))!.isHard, isTrue);
+    });
+
+    test('Wechsel auf „fix“ nimmt eine Lockerung von morgen zurück, Wechsel '
+        'auf „adaptiv“ lockert wieder', () async {
+      final (e, day) = await hardDay();
+      // Heute ist der Tag des Trainings, die Einheit morgen ist gelockert.
+      e.clock.set(workflowLocalAt(before(day)));
+      await legs(e, before(day), LegTrainingLevel.moderate);
+      expect((await e.service.recheckRecoveryToday())?.wasWritten, isTrue);
+      expect((await e.plans.unitOn(day))!.isHard, isFalse);
+      final fixed = await e.service.setAdaptation(PlanAdaptationMode.fixed);
+      expect(fixed?.wasWritten, isTrue);
+      expect((await e.plans.history()).last.reason, planReasonAdaptationFixed);
+      expect((await e.plans.unitOn(day))!.isHard, isTrue);
+      final back = await e.service.setAdaptation(PlanAdaptationMode.adaptive);
+      expect(back?.wasWritten, isTrue);
+      expect((await e.plans.unitOn(day))!.isHard, isFalse);
+    });
+
+    test(
+      'Wochenprüfung (PAR-182, PAR-201) bei „fix“ sieht den Hinweis '
+      'nach PAR-240 nicht: gleiche Einheiten mit und ohne Beintraining',
+      () async {
+        Future<List<(DateTime, PlanUnitKind, int)>> weekly({
+          required bool withLegs,
+        }) async {
+          final (e, day) = await hardDay(mode: PlanAdaptationMode.fixed);
+          if (withLegs) {
+            await legs(e, before(day), LegTrainingLevel.hard);
+            // Der Hinweis des Tages wird gewählt und gemerkt.
+            await HintService(session: e.session, clock: e.clock).today();
+          }
+          await e.session.settings.set(
+            planLastCheckDayKey,
+            workflowDayText(before(day, 7)),
+            at: e.clock.now(),
+          );
+          expect((await e.runDue()).kind, PlanDueKind.weekly);
+          return [
+            for (final u in await e.plans.unitsBetween(day, planFarFuture))
+              (u.day, u.kind, u.minutes),
+          ];
+        }
+
+        expect(await weekly(withLegs: true), await weekly(withLegs: false));
+      },
+    );
+
+    test('unter Warnsignal: keine Lockerungsfassung', () async {
+      final (e, day) = await hardDay();
+      await e.reportWarning();
+      final n = (await e.plans.history()).length;
+      await legs(e, before(day), LegTrainingLevel.hard);
+      expect(await e.service.recheckLegTrainingToday(), isNull);
+      expect(await e.plans.history(), hasLength(n));
+    });
+  });
 }
 
 /// Sitzung ohne Warnspeicher (andere Sitzungsarten): leitet alles an
