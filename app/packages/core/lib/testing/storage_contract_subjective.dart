@@ -20,6 +20,14 @@ final subjectiveContractCases = <StorageContractCase>[
     _deleteRun,
   ),
   const StorageContractCase('Angaben und Trainings: Alles löschen', _deleteAll),
+  const StorageContractCase(
+    'Morgenfrage Beine: setzen, ersetzen, mit null löschen, Liste nach Tag',
+    _legFeelings,
+  ),
+  const StorageContractCase(
+    'Morgenfrage Beine: Alles löschen entfernt die Angaben',
+    _legFeelingsDeleteAll,
+  ),
 ];
 
 String _s(StoredRunSubjective? x) => x == null
@@ -348,5 +356,82 @@ Future<void> _deleteAll(StorageContractHarness h) async {
   expectEq((await s.manualTrainings.list()).length, 0, 'nach Neuöffnen');
   final t = await s.manualTrainings.add(_training(2));
   expectEq(t.id, 1, 'Zähler zurückgesetzt');
+  await s.close();
+}
+
+LegFeelingStore _legs(StorageSession s) {
+  expectTrue(s is LegFeelingStorage, 'Sitzung führt die Morgenfrage Beine');
+  return (s as LegFeelingStorage).legFeelings;
+}
+
+String _legList(List<(DateTime, LegFeeling)> l) =>
+    [for (final (d, v) in l) '${legFeelingIsoDay(d)}=${v.level}'].join(',');
+
+Future<void> _legFeelings(StorageContractHarness h) async {
+  var s = await h.open();
+  final legs = _legs(s);
+  final d1 = DateTime.utc(2030, 1, 5);
+  expectEq(await legs.legFeeling(d1), null, 'leer');
+  expectEq(_legList(await legs.legFeelings()), '', 'Liste leer');
+
+  await legs.setLegFeeling(d1, LegFeeling.muchWorse);
+  expectEq(await legs.legFeeling(d1), LegFeeling.muchWorse, 'gesetzt');
+  // Uhrzeit zählt nicht, nur der Tag.
+  expectEq(
+    await legs.legFeeling(DateTime.utc(2030, 1, 5, 23, 59)),
+    LegFeeling.muchWorse,
+    'gleicher Tag, andere Uhrzeit',
+  );
+  expectEq(await legs.legFeeling(DateTime.utc(2030, 1, 6)), null, 'Folgetag');
+
+  await legs.setLegFeeling(DateTime.utc(2030, 1, 5, 18), LegFeeling.usual);
+  expectEq(await legs.legFeeling(d1), LegFeeling.usual, 'ersetzt');
+  expectEq(_legList(await legs.legFeelings()), '2030-01-05=3', 'eine Zeile');
+
+  // Liste nach Tag, ältester zuerst, unabhängig von der Reihenfolge des Setzens.
+  await legs.setLegFeeling(DateTime.utc(2030, 1, 7), LegFeeling.muchBetter);
+  await legs.setLegFeeling(DateTime.utc(2029, 12, 31), LegFeeling.worse);
+  await legs.setLegFeeling(DateTime.utc(2030, 1, 6), LegFeeling.better);
+  expectEq(
+    _legList(await legs.legFeelings()),
+    '2029-12-31=4,2030-01-05=3,2030-01-06=2,2030-01-07=1',
+    'Liste nach Tag',
+  );
+  final list = await legs.legFeelings();
+  expectEq(
+    list.first.$1,
+    DateTime.utc(2029, 12, 31),
+    'Tag als UTC-Mitternacht',
+  );
+
+  await legs.setLegFeeling(d1, null);
+  expectEq(await legs.legFeeling(d1), null, 'mit null gelöscht');
+  expectEq(
+    _legList(await legs.legFeelings()),
+    '2029-12-31=4,2030-01-06=2,2030-01-07=1',
+    'nur dieser Tag gelöscht',
+  );
+  // Löschen ohne Angabe ist kein Fehler.
+  await legs.setLegFeeling(d1, null);
+  await s.close();
+
+  s = await h.open();
+  expectEq(
+    _legList(await _legs(s).legFeelings()),
+    '2029-12-31=4,2030-01-06=2,2030-01-07=1',
+    'nach Neuöffnen',
+  );
+  await s.close();
+}
+
+Future<void> _legFeelingsDeleteAll(StorageContractHarness h) async {
+  var s = await h.open();
+  await _legs(s).setLegFeeling(DateTime.utc(2030, 1, 5), LegFeeling.muchWorse);
+  await _legs(s).setLegFeeling(DateTime.utc(2030, 1, 6), LegFeeling.better);
+  await s.deleteAll();
+  expectEq(_legList(await _legs(s).legFeelings()), '', 'gelöscht');
+  await s.close();
+  s = await h.open();
+  expectEq(_legList(await _legs(s).legFeelings()), '', 'nach Neuöffnen');
   await s.close();
 }

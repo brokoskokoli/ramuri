@@ -131,6 +131,10 @@ SECTIONS_S18 = SECTIONS_S17
 # `strength_legs`, sonst null) kommt ans Zeilenende. Archive bis Schema 19 lesen null.
 SECTIONS_S20 = SECTIONS_S18
 
+# Schema 21 (weiter Format 2, FR-0225, PAR-243): Abschnitt 35 `morning_legs` am Ende (Morgenfrage Beine:
+# `day` Ortstag, Schluessel, aufsteigend; `level` 1 bis 5). Archive bis Schema 20 haben den Abschnitt nicht.
+SECTIONS_S21 = SECTIONS_S20 + ["morning_legs"]
+
 # "Heute" der Leser-Tests im Adapter-Paket (Ortstag, siehe archive_import_vectors_test.dart).
 # manual_trainings darf nicht nach diesem Tag liegen (Vertrag 4.3).
 V2_TODAY = "2026-11-20"
@@ -543,8 +547,22 @@ def archive_rows_s20(bad_level=None):
     return r
 
 
-def archive_plaintext(version=1, future_training=False, schema=None, reserved_row=False, bad_level=None):
-    if schema == 20:
+def archive_rows_s21(bad_legs=False):
+    """Schema 21: die Zeilen von Schema 20 und `morning_legs` mit den Stufen 1, 3 und 5, die letzte genau auf
+    V2_TODAY. [bad_legs]: die mittlere Angabe mit Stufe 6 fuer den Negativvektor."""
+    r = archive_rows_s20()
+    r["morning_legs"] = [dict(day="2026-11-01", level=1), dict(day="2026-11-12", level=3),
+                         dict(day=V2_TODAY, level=5)]
+    if bad_legs:
+        r["morning_legs"][1]["level"] = 6
+    return r
+
+
+def archive_plaintext(version=1, future_training=False, schema=None, reserved_row=False, bad_level=None,
+                      bad_legs=False):
+    if schema == 21:
+        r, sections = archive_rows_s21(bad_legs), SECTIONS_S21
+    elif schema == 20:
         r, sections = archive_rows_s20(bad_level), SECTIONS_S20
     elif schema == 18:
         r, sections = archive_rows_s18(), SECTIONS_S18
@@ -627,6 +645,8 @@ def main():
     jl20, gz20 = archive_plaintext(2, schema=20)
     _, gz20_legs_without = archive_plaintext(2, schema=20, bad_level="legs_without")
     _, gz20_other_with = archive_plaintext(2, schema=20, bad_level="other_with")
+    jl21, gz21 = archive_plaintext(2, schema=21)
+    _, gz21_level_6 = archive_plaintext(2, schema=21, bad_legs=True)
     _, gz2_future = archive_plaintext(2, future_training=True)
     _, gz10_warn = archive_plaintext(2, schema=10, reserved_row=True)
     # (name, passwort, salz, klartext)
@@ -655,6 +675,7 @@ def main():
         ("archive_v2_s17", "archiv-test-passwort-s17+", bytes(range(184, 200)), gz17),
         ("archive_v2_s18", "archiv-test-passwort-s18+", bytes([0x18] * 16), gz18),
         ("archive_v2_s20", "archiv-test-passwort-s20+", bytes([0x20] * 16), gz20),
+        ("archive_v2_s21", "archiv-test-passwort-s21+", bytes([0x21] * 16), gz21),
     ]
     # Format 2 mit einem Training nach heute (V2_TODAY): Negativvektor "corrupt", Quelle von neg_v2_*.
     v2_future = ("v2_future_training_src", "archiv-test-passwort-v2+", bytes(range(216, 232)), gz2_future)
@@ -662,7 +683,7 @@ def main():
     manifest = []
     for name, pw, salt, pt in cases:
         key = derive(pw.encode("utf-8"), salt)
-        ver = 2 if name in ("archive_v2", "archive_v2_s6", "archive_v2_s7", "archive_v2_s8", "archive_v2_s9", "archive_v2_s10", "archive_v2_s11", "archive_v2_s12", "archive_v2_s13", "archive_v2_s14", "archive_v2_s15", "archive_v2_s16", "archive_v2_s17", "archive_v2_s18", "archive_v2_s20") else 1
+        ver = 2 if name in ("archive_v2", "archive_v2_s6", "archive_v2_s7", "archive_v2_s8", "archive_v2_s9", "archive_v2_s10", "archive_v2_s11", "archive_v2_s12", "archive_v2_s13", "archive_v2_s14", "archive_v2_s15", "archive_v2_s16", "archive_v2_s17", "archive_v2_s18", "archive_v2_s20", "archive_v2_s21") else 1
         h, cts = encrypt(pt, salt, key, ver)
         fname = f"{name}.runarchv"
         open(os.path.join(out, fname), "wb").write(h + b"".join(cts))
@@ -764,6 +785,12 @@ def main():
             manifest[-1]["jsonl_sha256"] = hashlib.sha256(jl20).hexdigest()
             manifest[-1]["row_counts"] = {s: len(archive_rows_s20()[s]) for s in SECTIONS_S20}
             manifest[-1]["today"] = V2_TODAY
+        if name == "archive_v2_s21":
+            open(os.path.join(out, "archive_v2_s21.jsonl"), "wb").write(jl21)
+            manifest[-1]["jsonl_file"] = "archive_v2_s21.jsonl"
+            manifest[-1]["jsonl_sha256"] = hashlib.sha256(jl21).hexdigest()
+            manifest[-1]["row_counts"] = {s: len(archive_rows_s21()[s]) for s in SECTIONS_S21}
+            manifest[-1]["today"] = V2_TODAY
         if name == "archive_small":
             open(os.path.join(out, "archive_small.jsonl"), "wb").write(jl)
             manifest[-1]["jsonl_file"] = "archive_small.jsonl"
@@ -816,6 +843,11 @@ def main():
              "Schema 20, manual_trainings other mit leg_level: Archiv abgelehnt")):
         bh, bcts = encrypt(gzb, s20salt, s20key, 2)
         neg.append((n, bh + b"".join(bcts), "corrupt", "archive_v2_s20", note))
+    # Schema 21 mit Stufe 6 in `morning_legs`: Rahmen gueltig, Inhalt abgelehnt (Vertrag 4.3, Abschnitt 35).
+    s21pw, s21salt = "archiv-test-passwort-s21+", bytes([0x21] * 16)
+    lh, lcts = encrypt(gz21_level_6, s21salt, derive(s21pw.encode(), s21salt), 2)
+    neg.append(("neg_s21_legs_level_6", lh + b"".join(lcts), "corrupt", "archive_v2_s21",
+                "Schema 21, morning_legs mit level 6: Archiv abgelehnt"))
     for n, data, err, base, note in neg:
         if n == "neg_extra_empty_last": data = h + ct0 + ct1
         if n == "neg_full_chunk_flagged_not_last": data = h + ctx
@@ -828,7 +860,7 @@ def main():
             manifest[-1].update(layer="content", today=V2_TODAY,
                                 password=s10_warn[1], salt_hex=s10_warn[2].hex(),
                                 key_hex=derive(s10_warn[1].encode(), s10_warn[2]).hex())
-        if n.startswith("neg_s20_"):  # Rahmen und Kryptografie gueltig, Inhalt abgelehnt
+        if n.startswith("neg_s20_") or n.startswith("neg_s21_"):  # Rahmen und Kryptografie gueltig, Inhalt abgelehnt
             manifest[-1].update(layer="content", today=V2_TODAY)
         if n == "neg_v2_training_after_today":  # Rahmen und Kryptografie gueltig, Inhalt abgelehnt
             manifest[-1].update(layer="content", today=V2_TODAY)

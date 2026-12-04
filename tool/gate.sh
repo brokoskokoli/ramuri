@@ -446,7 +446,8 @@ GATE_TZ_APP_TESTS="test/system_clock_test.dart test/readiness_home_test.dart tes
   test/plan_unit_done_test.dart test/run_day_start_test.dart
   test/plan_calendar_test.dart test/plan_started_unit_test.dart test/plan_warning_page_test.dart test/home_hints_test.dart
   test/plan_change_page_test.dart test/prediction_card_test.dart test/plan_goal_form_test.dart test/reminder_wiring_test.dart
-  test/measure/resting_measure_screen_test.dart test/reference_form_test.dart test/plan_underload_test.dart"
+  test/measure/resting_measure_screen_test.dart test/reference_form_test.dart test/plan_underload_test.dart
+  test/home_legs_question_test.dart"
 zeitzonen_tests() {
   for z in $GATE_TZ_ZONES; do
     echo "== TZ=$z"

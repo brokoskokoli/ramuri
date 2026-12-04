@@ -58,6 +58,9 @@ Map<String, Object?> _row(ArchiveSectionSpec s, int i, {int schema = 4}) => {
       c.name: switch ((s.name, c.name)) {
         ('manual_trainings', 'kind') => 'other',
         ('manual_trainings', 'leg_level') => null,
+        // Ortstag vor heute, Stufe 1 bis 5 (PAR-243).
+        ('morning_legs', 'day') => '2026-01-${'$i'.padLeft(2, '0')}',
+        ('morning_legs', 'level') => (i - 1) % 5 + 1,
         _ => c.name == s.key && s.keyIsText ? 'key$i' : _valueFor(c, i),
       },
 };
@@ -524,12 +527,12 @@ void main() {
 
   group('Manifest und Schema', () {
     test(
-      'Schema größer als 20: neueres Archiv, auch mit fremden Schlüsseln',
+      'Schema größer als 21: neueres Archiv, auch mit fremden Schlüsseln',
       () async {
-        final lines = valid()..[0] = _manifest(schema: 21);
+        final lines = valid()..[0] = _manifest(schema: 22);
         await c.rejectsLines(lines, ArchiveImportFailure.newerSchema);
         c = _Case(dir);
-        lines[0] = '{"type":"manifest","format":1,"schema_version":21,"created_at_us":1,"neu":true}';
+        lines[0] = '{"type":"manifest","format":1,"schema_version":22,"created_at_us":1,"neu":true}';
         await c.rejectsLines(lines, ArchiveImportFailure.newerSchema);
       },
     );
@@ -1262,6 +1265,78 @@ void main() {
       expect(c.sink.rows['manual_trainings'], rows);
     });
 
+    Future<void> rejectsV2(
+      List<String> lines, [
+      ArchiveImportFailure f = ArchiveImportFailure.damaged,
+      int header = 2,
+    ]) async {
+      await c.rejects(await file(lines, header: header), f);
+      expect(c.sink.rows['run_feedback'] ?? const [], isNotNull);
+      c = _Case(dir);
+    }
+
+    Map<String, Object?> leg(String day, Object? level) => {
+      'day': day,
+      'level': level,
+    };
+
+    List<String> v21(List<Map<String, Object?>> legs) => v2(
+      schema: 21,
+      trainings: const [],
+      feedback: const [],
+      extra: {'morning_legs': legs},
+    );
+
+    test(
+      'Schema 21: Morgenfrage Beine 1, 3 und 5, auch heute, kommt an',
+      () async {
+        final rows = [
+          leg('2026-11-01', 1),
+          leg('2026-11-19', 3),
+          leg('2026-11-20', 5),
+        ];
+        await c.run(await file(v21(rows)));
+        expect(c.sink.rows['morning_legs'], rows);
+      },
+    );
+
+    test('Schema 20 ohne Abschnitt morning_legs liest sich ein', () async {
+      await c.run(await file(v20([mt20('run', null)])));
+      expect(c.sink.commits, 1);
+      expect(c.sink.rows['morning_legs'] ?? const [], isEmpty);
+      expect(c.sink.rows['manual_trainings'], hasLength(1));
+    });
+
+    test('Schema 20 mit Abschnitt morning_legs: beschädigt', () async {
+      final l = v20(const []);
+      final end = l.length - 1;
+      l.insert(end, _section('morning_legs'));
+      await rejectsV2(l);
+    });
+
+    for (final (name, rows) in [
+      ('Stufe 0', [leg('2026-11-01', 0)]),
+      ('Stufe 6', [leg('2026-11-01', 6)]),
+      ('Stufe -1', [leg('2026-11-01', -1)]),
+      ('Stufe 2.5', [leg('2026-11-01', 2.5)]),
+      ('Stufe als Text', [leg('2026-11-01', '3')]),
+      ('Stufe fehlt', [leg('2026-11-01', null)]),
+      ('Tag 2026-13-01', [leg('2026-13-01', 3)]),
+      ('Tag 2026-02-30', [leg('2026-02-30', 3)]),
+      ('Tag ohne Nullen', [leg('2026-1-01', 3)]),
+      ('Tag mit Uhrzeit', [leg('2026-11-01T00:00', 3)]),
+      ('Tag nach heute', [leg('2026-11-21', 3)]),
+      (
+        'zwei Zeilen am selben Tag',
+        [leg('2026-11-01', 3), leg('2026-11-01', 4)],
+      ),
+      ('Tage absteigend', [leg('2026-11-02', 3), leg('2026-11-01', 4)]),
+    ]) {
+      test('Leser lehnt ab: Morgenfrage Beine, $name', () async {
+        await rejectsV2(v21(rows));
+      });
+    }
+
     test('Schema 19: Nachträge lesen sich mit leg_level null', () async {
       await c.run(
         await file(
@@ -1283,16 +1358,6 @@ void main() {
         ['1|other|hc-1|null', '2|run|null|null'],
       );
     });
-
-    Future<void> rejectsV2(
-      List<String> lines, [
-      ArchiveImportFailure f = ArchiveImportFailure.damaged,
-      int header = 2,
-    ]) async {
-      await c.rejects(await file(lines, header: header), f);
-      expect(c.sink.rows['run_feedback'] ?? const [], isNotNull);
-      c = _Case(dir);
-    }
 
     test('gültig, auch heute', () async {
       final lines = v2(
@@ -1439,8 +1504,8 @@ void main() {
       },
     );
 
-    test('archiveSectionsFor: Schema außerhalb von 4 bis 20 wirft', () {
-      for (final bad in [-1, 0, 1, 2, 3, 21, 100]) {
+    test('archiveSectionsFor: Schema außerhalb von 4 bis 21 wirft', () {
+      for (final bad in [-1, 0, 1, 2, 3, 22, 100]) {
         expect(() => archiveSectionsFor(bad), throwsRangeError, reason: '$bad');
       }
       expect(archiveSectionsFor(4), hasLength(19));
@@ -1476,6 +1541,12 @@ void main() {
       );
       // Rohsignal (WP37): Abschnitt 34 erst ab Schema 14, Schlüssel measurement_id;
       // die neuen Spalten von Abschnitt 16 und 32 fehlen in Schema 13.
+      // Morgenfrage Beine: Abschnitt 35 erst ab Schema 21, Schlüssel Tag.
+      expect(archiveSectionsFor(20), hasLength(34));
+      expect(archiveSectionsFor(21), hasLength(35));
+      expect(archiveSectionsFor(21).last.name, 'morning_legs');
+      expect(archiveSectionsFor(21).last.key, 'day');
+      expect(archiveSectionsFor(21).last.keyIsText, isTrue);
       expect(archiveSectionsFor(14), hasLength(34));
       expect(archiveSectionsFor(14).last.name, 'morning_raw_signals');
       expect(archiveSectionsFor(14).last.key, 'measurement_id');
@@ -2965,9 +3036,9 @@ void main() {
       await c.rejectsLines(l, ArchiveImportFailure.damaged);
     });
 
-    test('Schema 21: neueres Archiv', () async {
+    test('Schema 22: neueres Archiv', () async {
       await rejectsV2(
-        v2(schema: 8)..[0] = '{"type":"manifest","format":2,"schema_version":21,"created_at_us":1}',
+        v2(schema: 8)..[0] = '{"type":"manifest","format":2,"schema_version":22,"created_at_us":1}',
         ArchiveImportFailure.newerSchema,
       );
     });

@@ -1,6 +1,7 @@
 // E2E: Archiv exportieren, Daten loeschen, Archiv wieder einlesen (FR-0192,
 // FR-0198), einmal mit und einmal ohne Passwort (SEC-0011), mit Kraft-Nachtraegen
-// (Beine/Huefte mit Stufe, Oberkoerper/Rumpf; DEC-0077). Der Weg ueber die Oberflaeche endet im System-Dateidialog
+// (Beine/Huefte mit Stufe, Oberkoerper/Rumpf; DEC-0077) und einer Angabe der
+// Morgenfrage Beine (morning_legs, FR-0225). Der Weg ueber die Oberflaeche endet im System-Dateidialog
 // (Speichern/Teilen/Datei waehlen); den bedient dieser Test NICHT. Er nutzt
 // die App-Schicht direkt darunter, so wie die App sie verdrahtet
 // (AppDependencies.archiveExport schreibt die echte, verschluesselte Archivdatei
@@ -46,6 +47,10 @@ Future<String> _snapshot(WidgetTester t, StorageSession s) async {
         'manual ${m.training.isoDay} ${m.training.kind} ${m.training.duration} '
         '${m.training.rpe} ${m.training.legLevel?.wire}',
       );
+    }
+    for (final (day, v)
+        in await (s as LegFeelingStorage).legFeelings.legFeelings()) {
+      b.writeln('legs ${legFeelingIsoDay(day)} ${v.level}');
     }
     return b.toString();
   }))!;
@@ -133,6 +138,11 @@ void main() {
           rpe: 5,
         ),
       );
+      // Morgenfrage Beine (FR-0225, PAR-243): Stufe 4 an einem festen Tag.
+      await (s as LegFeelingStorage).legFeelings.setLegFeeling(
+        DateTime.utc(2025, 1, 5),
+        LegFeeling.worse,
+      );
     });
     final before = await _snapshot(t, s);
     final runsBefore = (await t.runAsync(() => s.runs.list()))!.length;
@@ -154,6 +164,11 @@ void main() {
       ),
       isTrue,
       reason: 'Kraft Oberkörper/Rumpf ohne Stufe angelegt',
+    );
+    expect(
+      before.contains('legs 2025-01-05 4'),
+      isTrue,
+      reason: 'Morgenfrage Beine angelegt',
     );
 
     step('ARCHIVE export');
@@ -181,6 +196,7 @@ void main() {
     final emptied = await _snapshot(t, s);
     expect(emptied, isNot(before));
     expect(emptied, isNot(contains('manual')));
+    expect(emptied, isNot(contains('legs ')));
     expect(emptied, isNot(contains('run ')));
     expect(
       (await t.runAsync(() => ArchiveRestoreService.isEmpty(s)))!,

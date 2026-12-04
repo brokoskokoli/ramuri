@@ -20,6 +20,7 @@ import '../plan/plan_recovery_trigger.dart';
 import '../plan/plan_started_unit.dart';
 import '../../ui/format/plan_texts.dart';
 import '../plan/plan_underload_card.dart';
+import '../plan/plan_warning_report.dart';
 import '../recalculation/recalculation_controller.dart';
 import '../run/run_ports.dart';
 import '../measure/morning_belt.dart';
@@ -34,6 +35,7 @@ import '../readiness/readiness_service.dart';
 import '../readiness/readiness_today.dart';
 import 'home_recovery.dart';
 import 'home_start_row.dart';
+import 'legs_question_card.dart';
 import 'overview_screen.dart';
 import 'run_starter.dart';
 import '../plan/plan_done_texts.dart';
@@ -359,6 +361,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       r == PlanActionResult.done ? l.planWarnLifted : l.planWarnFailed,
     );
     _reloadHints();
+  }
+
+  /// „Beschwerden melden“ unter der Morgenfrage „Beine“: derselbe Ablauf wie
+  /// auf der Plan-Seite (FR-0203); Abbrechen ändert nichts.
+  Future<void> _reportWarning() async {
+    if (_busy) return;
+    final reported = await confirmAndReportWarning(
+      context,
+      controller: _plan,
+      busy: (b) {
+        if (mounted) setState(() => _busy = b);
+      },
+    );
+    if (reported) _reloadHints();
   }
 
   /// Hinweis bzw. Frage der Unterforderung (PAR-236) beantworten.
@@ -725,6 +741,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             // Der Zugang ist ohne Profil und ohne Freigaben offen (FR-0001,
             // CON-0007); nur der Standort wird geprüft (FR-0195).
             _startCard(context, l10n),
+            _legsCard(context),
             const SizedBox(height: 16),
             FutureBuilder<_Data>(
               future: _future,
@@ -754,6 +771,36 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// Morgenfrage „Beine“ (FR-0225, PAR-243): zu jeder Uhrzeit, nur mit Plan
+  /// und ohne Warnsignal, auf demselben Stand wie die Karten darüber. Sie
+  /// steht unter „Heute geplant“, damit „Einheit starten“ nicht nach unten
+  /// rutscht. Die Angabe selbst ändert hier nichts am Plan, danach läuft nur
+  /// die Prüfung von heute.
+  Widget _legsCard(BuildContext context) {
+    final s = _shownCards?.plan;
+    final session = widget.session;
+    // Ohne Stand „ready“ gibt es keine Fassung (`hasPlan` ist dann falsch).
+    if (s == null ||
+        session is! LegFeelingStorage ||
+        !s.hasPlan ||
+        s.warning != null) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: LegsQuestionCard(
+        key: ValueKey('home_legs_$_shownDay'),
+        store: (session as LegFeelingStorage).legFeelings,
+        clock: widget.clock,
+        onChanged: () {
+          final recovery = PlanRecoveryScope.maybeOf(context);
+          if (recovery != null) unawaited(recovery.recheck());
+        },
+        onReport: _busy ? null : _reportWarning,
       ),
     );
   }

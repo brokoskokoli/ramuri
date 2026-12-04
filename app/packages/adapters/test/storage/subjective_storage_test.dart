@@ -279,7 +279,7 @@ void main() {
     };
 
     test('Felder gleich, leg_level NULL, Indizes und Zähler bleiben, '
-        'Schema = Dump v20', () async {
+        'Schema = Dump v21', () async {
       final verifier = SchemaVerifier(GeneratedHelper());
       final v19 = await verifier.schemaAt(19);
       v19.rawDatabase
@@ -292,7 +292,7 @@ void main() {
         ..execute('DELETE FROM manual_trainings WHERE id = 9');
       final db = AppDatabase(v19.newConnection());
       addTearDown(db.close);
-      await verifier.migrateAndValidate(db, 20);
+      await verifier.migrateAndValidate(db, 21);
 
       expect(await rows(db), [
         '3|2030-01-04|run|2700|4||',
@@ -392,7 +392,7 @@ void main() {
             .data
             .values
             .single,
-        20,
+        21,
       );
       await db1.validateDatabaseSchema();
       expect(await rows(db1), [
@@ -423,7 +423,7 @@ void main() {
   });
 
   group('Migration von Schema 4 mit Bestandsdaten', () {
-    test('Daten bleiben, neue Tabellen leer und benutzbar, Schema = Dump v20', () async {
+    test('Daten bleiben, neue Tabellen leer und benutzbar, Schema = Dump v21', () async {
       final verifier = SchemaVerifier(GeneratedHelper());
       final v4 = await verifier.schemaAt(4);
       v4.rawDatabase
@@ -449,7 +449,7 @@ void main() {
       // Bis zum aktuellen Stand: Schritt 9 legt `runs.mode` mit der Definition
       // der App an (samt 'sport'), die Zwischenstände 10–17 gleichen dem Dump
       // daher nicht; erst Schritt 17 baut `runs` passend um.
-      await verifier.migrateAndValidate(db, 20);
+      await verifier.migrateAndValidate(db, 21);
 
       expect(await count(db, 'runs'), 1);
       final pre = await db
@@ -482,7 +482,7 @@ void main() {
       expect(await count(db, 'manual_trainings'), 1);
     });
 
-    test('Migration läuft über die App-Strategie (Version 4 -> 20) auf verschlüsselter Datei', () async {
+    test('Migration läuft über die App-Strategie (Version 4 -> 21) auf verschlüsselter Datei', () async {
       // Schema 4 aus dem Dump aufbauen: zwei Tabellen der App weglassen.
       final s0 = await EncryptedStorage(path).open(testKey());
       final db0 = (s0 as EncryptedStorageSession).database;
@@ -532,7 +532,7 @@ void main() {
             .data
             .values
             .single,
-        20,
+        21,
       );
       await db1.validateDatabaseSchema();
     });
@@ -616,29 +616,44 @@ void main() {
       final s = await setup();
       addTearDown(s.close);
       await addStrength(s);
+      await s.legFeelings.setLegFeeling(
+        DateTime.utc(2030, 1, 2),
+        LegFeeling.muchWorse,
+      );
       expect(await count(s.database, 'manual_trainings'), 3);
+      expect(await count(s.database, 'morning_legs'), 1);
       final f = Files(path);
       await s.database.customStatement('PRAGMA foreign_keys = OFF');
       await s.deleteAll();
       expect(await count(s.database, 'run_feedback'), 0);
       expect(await count(s.database, 'manual_trainings'), 0);
+      expect(await count(s.database, 'morning_legs'), 0);
       expect(f.has(_noteMarker), isFalse);
       expect(f.has(_complaintMarker), isFalse);
     });
 
-    test('Neubeginn (FileDatabaseFiles.deleteAll): in der neuen Datenbank '
-        'gibt es keine Kraft-Nachträge mehr', () async {
-      final s = await setup();
-      await addStrength(s);
-      expect(await count(s.database, 'manual_trainings'), 3);
-      await s.close();
-      await FileDatabaseFiles(path).deleteAll();
-      expect(File(path).existsSync(), isFalse);
-      final fresh = openPlain(path);
-      addTearDown(fresh.close);
-      expect(await fresh.manualTrainings.list(), isEmpty);
-      expect(await count(fresh.database, 'manual_trainings'), 0);
-    });
+    test(
+      'Neubeginn (FileDatabaseFiles.deleteAll): in der neuen Datenbank '
+      'gibt es keine Kraft-Nachträge und keine Angaben zu den Beinen mehr',
+      () async {
+        final s = await setup();
+        await addStrength(s);
+        await s.legFeelings.setLegFeeling(
+          DateTime.utc(2030, 1, 2),
+          LegFeeling.better,
+        );
+        expect(await count(s.database, 'manual_trainings'), 3);
+        await s.close();
+        await FileDatabaseFiles(path).deleteAll();
+        expect(File(path).existsSync(), isFalse);
+        final fresh = openPlain(path);
+        addTearDown(fresh.close);
+        expect(await fresh.manualTrainings.list(), isEmpty);
+        expect(await count(fresh.database, 'manual_trainings'), 0);
+        expect(await fresh.legFeelings.legFeelings(), isEmpty);
+        expect(await count(fresh.database, 'morning_legs'), 0);
+      },
+    );
 
     test('ein nachgetragenes Training einzeln löschen', () async {
       final s = await setup();
@@ -647,6 +662,145 @@ void main() {
       await s.manualTrainings.delete(t.id);
       expect(await s.manualTrainings.list(), isEmpty);
       expect(await count(s.database, 'run_feedback'), 2);
+    });
+  });
+
+  group('CHECK-Bedingungen von morning_legs (FR-0225)', () {
+    late AppDatabase db;
+    setUp(() async => db = await openDb());
+    tearDown(() => db.close());
+
+    String insert({String day = "'2030-01-01'", String level = '3'}) =>
+        'INSERT INTO morning_legs (day, level) VALUES ($day, $level)';
+
+    for (final (v, ok) in [
+      ('0', false),
+      ('1', true),
+      ('5', true),
+      ('6', false),
+      ('3.5', false),
+      ('NULL', false),
+    ]) {
+      test('Stufe $v ${ok ? 'gültig' : 'abgelehnt'}', () async {
+        if (ok) {
+          await exec(db, insert(level: v));
+          expect(await count(db, 'morning_legs'), 1);
+        } else {
+          await expectRejected(db, insert(level: v), 'Stufe $v');
+        }
+      });
+    }
+
+    for (final day in [
+      "'2026-13-01'",
+      "'2030-02-30'",
+      "'2030-1-01'",
+      "'2030-01-01 12:00'",
+      'NULL',
+    ]) {
+      test('Tag $day abgelehnt', () async {
+        await expectRejected(db, insert(day: day), 'Tag $day');
+      });
+    }
+
+    test('zweiter Eintrag für denselben Tag: Tabelle lehnt ab, Port ersetzt, '
+        'nie zwei Zeilen', () async {
+      await exec(db, insert(level: '5'));
+      await expectRejected(db, insert(level: '2'), 'zweite Zeile am Tag');
+      final store = EncryptedStorageSession(db).legFeelings;
+      await store.setLegFeeling(DateTime.utc(2030, 1, 1, 7), LegFeeling.usual);
+      await store.setLegFeeling(DateTime.utc(2030, 1, 1, 23), LegFeeling.worse);
+      expect(await count(db, 'morning_legs'), 1);
+      expect(
+        await store.legFeeling(DateTime.utc(2030, 1, 1)),
+        LegFeeling.worse,
+      );
+      final row = await db
+          .customSelect('SELECT day, level FROM morning_legs')
+          .getSingle();
+      expect(row.data, {'day': '2030-01-01', 'level': 4});
+    });
+  });
+
+  group('Migration 20 -> 21: morning_legs (alte Daten, neue Version)', () {
+    test('Daten der Vorversion bleiben, neue Tabelle leer, '
+        'Schema = Dump v21', () async {
+      final verifier = SchemaVerifier(GeneratedHelper());
+      final v20 = await verifier.schemaAt(20);
+      v20.rawDatabase
+        ..execute(
+          'INSERT INTO manual_trainings (id, day, kind, duration_s, rpe, '
+          "leg_level) VALUES (3, '2030-01-04', 'strength_legs', 2700, 6, "
+          "'hard'), (5, '2030-01-02', 'other', 3000, 4, NULL)",
+        )
+        ..execute(
+          "INSERT INTO settings (key, value, updated_at_us) VALUES ('units', 'km', 1)",
+        );
+      final db = AppDatabase(v20.newConnection());
+      addTearDown(db.close);
+      await verifier.migrateAndValidate(db, 21);
+      expect(await count(db, 'morning_legs'), 0);
+      expect(
+        [
+          for (final r
+              in await db
+                  .customSelect(
+                    'SELECT id, day, kind, duration_s, rpe, leg_level '
+                    'FROM manual_trainings ORDER BY id',
+                  )
+                  .get())
+            r.data.values.join('|'),
+        ],
+        [
+          '3|2030-01-04|strength_legs|2700|6|hard',
+          '5|2030-01-02|other|3000|4|null',
+        ],
+      );
+      expect(
+        (await db.customSelect('SELECT value FROM settings').getSingle())
+            .data['value'],
+        'km',
+      );
+      await exec(db, "INSERT INTO morning_legs VALUES ('2030-01-05', 5)");
+      expect(await count(db, 'morning_legs'), 1);
+    });
+
+    test('über die App-Strategie auf verschlüsselter Datei', () async {
+      final s0 = await EncryptedStorage(path).open(testKey());
+      final db0 = (s0 as EncryptedStorageSession).database;
+      await s0.manualTrainings.add(
+        ManualTraining(
+          day: DateTime.utc(2030, 1, 4),
+          kind: ManualTrainingKind.other,
+          duration: const Duration(minutes: 30),
+          rpe: 4,
+        ),
+      );
+      await exec(db0, 'DROP TABLE morning_legs');
+      await exec(db0, 'PRAGMA user_version = 20');
+      await s0.close();
+
+      final s1 = await EncryptedStorage(path).open(testKey());
+      addTearDown(s1.close);
+      final db1 = (s1 as EncryptedStorageSession).database;
+      expect(
+        (await db1.customSelect('PRAGMA user_version').getSingle())
+            .data
+            .values
+            .single,
+        21,
+      );
+      await db1.validateDatabaseSchema();
+      expect((await s1.manualTrainings.list()).single.training.rpe, 4);
+      expect(await s1.legFeelings.legFeelings(), isEmpty);
+      await s1.legFeelings.setLegFeeling(
+        DateTime.utc(2030, 1, 5),
+        LegFeeling.better,
+      );
+      expect(
+        await s1.legFeelings.legFeeling(DateTime.utc(2030, 1, 5)),
+        LegFeeling.better,
+      );
     });
   });
 }

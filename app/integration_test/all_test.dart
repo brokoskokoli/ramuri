@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
 import 'e2e_archive_test.dart' as archive;
+import 'e2e_morning_legs_test.dart' as morning_legs;
 import 'e2e_morning_test.dart' as morning;
 import 'e2e_other_sport_test.dart' as other_sport;
 import 'e2e_health_test.dart' as health;
@@ -27,6 +28,9 @@ void main() {
   group('Lauf', run.main);
   // Plan und Warnsignal zuletzt: brauchen nur den Speicher, kein Lauf-Zustand.
   group('Plan und Warnsignal', plan.main);
+  // Morgenfrage Beine direkt danach: braucht einen Plan ohne Warnsignal
+  // (legt sonst selbst ein Ziel an) und loescht ihre Angabe am Ende wieder.
+  group('Morgenfrage Beine', morning_legs.main);
   // Archiv zuletzt vor den Profil-Tests: der Reimport ersetzt die Datenbank
   // durch den Stand, den er vorher exportiert hat (also unveraendert).
   group('Archiv', archive.main);

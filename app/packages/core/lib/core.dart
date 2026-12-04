@@ -235,6 +235,7 @@ export 'src/statistics/run_summary.dart';
 export 'src/statistics/value_explanation.dart';
 export 'src/statistics/weekly_distance.dart';
 export 'src/storage/storage_key_service.dart';
+export 'src/subjective/leg_feeling.dart';
 export 'src/subjective/manual_training.dart';
 export 'src/subjective/run_subjective.dart';
 export 'src/subjective/srpe.dart';

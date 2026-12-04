@@ -61,7 +61,12 @@ Object _valueFor(ArchiveColumn c, int i) => switch (c.type) {
 /// Eine Zeile mit Werten in allen Spalten (kein NULL).
 Map<String, Object?> _row(ArchiveSectionSpec s, int i) => {
   for (final c in s.columns)
-    c.name: c.name == s.key && s.keyIsText ? 'key$i' : _valueFor(c, i),
+    c.name: switch ((s.name, c.name)) {
+      // Ortstag vor heute, Stufe 1 bis 5 (PAR-243).
+      ('morning_legs', 'day') => '2026-01-${'$i'.padLeft(2, '0')}',
+      ('morning_legs', 'level') => (i - 1) % 5 + 1,
+      _ => c.name == s.key && s.keyIsText ? 'key$i' : _valueFor(c, i),
+    },
 };
 
 Map<String, List<Map<String, Object?>>> _fullDb({int rowsPer = 1}) => {
@@ -132,7 +137,7 @@ void main() {
         expect(lines.first, {
           'type': 'manifest',
           'format': 2,
-          'schema_version': 20,
+          'schema_version': 21,
           'created_at_us': DateTime.utc(2026, 11, 7, 12).microsecondsSinceEpoch,
         });
         final sections = [
@@ -140,7 +145,7 @@ void main() {
             if (l['type'] == 'section') l['name'],
         ];
         expect(sections, [for (final s in archiveSections) s.name]);
-        expect(sections, hasLength(34));
+        expect(sections, hasLength(35));
         // Jede Tabelle mit mindestens einer Zeile.
         for (final s in archiveSections.where((s) => !s.isReserved)) {
           final rows = _rowsOf(lines, s.name);
@@ -290,7 +295,7 @@ void main() {
         r'^\| (\d+) \| `(\w+)` \| (.+) \|$',
         multiLine: true,
       ).allMatches(doc).toList();
-      expect(rows, hasLength(34));
+      expect(rows, hasLength(35));
       for (final m in rows) {
         final spec = archiveSections[int.parse(m.group(1)!) - 1];
         expect(spec.name, m.group(2));

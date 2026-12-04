@@ -84,7 +84,8 @@ class _FakeSession
         PlanStorage,
         WarningStorage,
         HealthStorage,
-        MorningStorage {
+        MorningStorage,
+        LegFeelingStorage {
   _FakeSession(this._owner, this._data)
     : runs = FakeRunStore(_data),
       markers = FakeRunMarkerStore(_data),
@@ -98,6 +99,7 @@ class _FakeSession
       consents = FakeConsentStore(_data),
       subjective = FakeRunSubjectiveStore(_data),
       manualTrainings = FakeManualTrainingStore(_data),
+      legFeelings = FakeLegFeelingStore(_data),
       prediction = FakePredictionStore(_data),
       goals = FakeGoalStore(_data),
       plans = FakePlanRepository(_data),
@@ -133,6 +135,8 @@ class _FakeSession
   final RunSubjectiveStore subjective;
   @override
   final ManualTrainingStore manualTrainings;
+  @override
+  final LegFeelingStore legFeelings;
   @override
   final PredictionStore prediction;
 

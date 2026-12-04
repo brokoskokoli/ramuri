@@ -170,6 +170,11 @@ Future<void> fillAllTables(AppDatabase db) async {
     db,
     "INSERT INTO manual_trainings (day, kind, duration_s, rpe, hc_id) VALUES ('2026-11-01', 'other', 3600, 4, NULL), ('2026-11-20', 'run', 1800, 0, 'hc-ex-1')",
   );
+  // Morgenfrage Beine (Schema 21): drei Tage mit den Stufen 1, 3 und 5.
+  await sql(
+    db,
+    "INSERT INTO morning_legs (day, level) VALUES ('2026-11-01', 1), ('2026-11-02', 3), ('2026-11-03', 5)",
+  );
   // Health Connect (WP32): je Tabelle Zeilen (synthetisch), Zonenversatz mit und ohne.
   await sql(
     db,

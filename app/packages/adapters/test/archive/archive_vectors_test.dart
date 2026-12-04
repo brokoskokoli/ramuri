@@ -608,6 +608,44 @@ void main() {
     expect(lines.last['rows'], v['row_counts']);
   });
 
+  test('archive_v2_s21: Format 2, Schema 21, morning_legs mit den Stufen 1, 3 und 5 (Abschnitt 35)', () async {
+    final v = positive.firstWhere((v) => v['name'] == 'archive_v2_s21');
+    final plain = await _collect(
+      createArchiveCipher().decrypt(
+        v['password'] as String,
+        Stream.value(_read(v['file'] as String)),
+      ),
+    );
+    expect(_read(v['file'] as String)[9], 2);
+    final text = utf8.decode(gzip.decode(plain));
+    expect(await _sha(utf8.encode(text)), v['jsonl_sha256']);
+    final lines = [
+      for (final l in const LineSplitter().convert(text))
+        jsonDecode(l) as Map<String, dynamic>,
+    ];
+    expect(lines.first['format'], 2);
+    expect(lines.first['schema_version'], 21);
+    final sections = [
+      for (final l in lines)
+        if (l['type'] == 'section') l['name'],
+    ];
+    expect(sections, hasLength(35));
+    expect(sections.last, 'morning_legs');
+    final start = lines.indexWhere(
+      (l) => l['type'] == 'section' && l['name'] == 'morning_legs',
+    );
+    final legs = [
+      for (final l
+          in lines.skip(start + 1).takeWhile((l) => l['type'] == 'row'))
+        l['data'] as Map,
+    ];
+    expect(
+      [for (final r in legs) '${r['day']}:${r['level']}'],
+      ['2026-11-01:1', '2026-11-12:3', '${v['today']}:5'],
+    );
+    expect(lines.last['rows'], v['row_counts']);
+  });
+
   test('archive_v2_s11: Format 2, Schema 11, active_warning mit einer Zeile (Abschnitt 21)', () async {
     final v = positive.firstWhere((v) => v['name'] == 'archive_v2_s11');
     final plain = await _collect(

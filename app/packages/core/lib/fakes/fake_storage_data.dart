@@ -17,6 +17,7 @@ import '../ports/storage_raw.dart';
 import '../ports/storage_runs.dart';
 import '../src/recording/treadmill.dart';
 import '../ports/storage_values.dart';
+import '../src/subjective/leg_feeling.dart';
 import '../src/subjective/manual_training.dart';
 import '../src/subjective/run_subjective.dart';
 
@@ -48,6 +49,9 @@ class FakeStorageData {
   final sections = <int, List<RatedSection>>{};
   final values = <ValueOwner, Map<String, ValuePair>>{};
   final subjective = <int, StoredRunSubjective>{};
+
+  /// Morgenfrage „Beine“ (FR-0225): Schlüssel ist der Tag (UTC-Mitternacht).
+  final legFeelings = <DateTime, LegFeeling>{};
   final manualTrainings = <int, ManualTraining>{};
 
   ProfileRecord profile = const ProfileRecord();
@@ -204,6 +208,7 @@ class FakeStorageData {
     sections.clear();
     values.clear();
     subjective.clear();
+    legFeelings.clear();
     manualTrainings.clear();
     profile = const ProfileRecord();
     settings.clear();

@@ -506,6 +506,15 @@ CREATE TABLE manual_trainings (
 CREATE INDEX manual_trainings_day ON manual_trainings (day);
 CREATE UNIQUE INDEX manual_trainings_hc_id ON manual_trainings (hc_id);
 
+-- Schema 21: Morgenfrage „Beine“ (FR-0225, PAR-243), höchstens eine Angabe je
+-- Ortstag (`day` wie `manual_trainings.day`). `level` 1 „viel besser als
+-- sonst“ bis 5 „viel schlechter als sonst“, 3 „wie sonst“. Gilt ohne
+-- Tagesmessung, deshalb nicht an `morning_measurements`.
+CREATE TABLE morning_legs (
+  day TEXT NOT NULL PRIMARY KEY CHECK (day GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(day) IS day),
+  level INTEGER NOT NULL CHECK (typeof(level) = 'integer' AND level BETWEEN 1 AND 5)
+) AS MorningLegsRow;
+
 -- ------------------------------------- Leistungsprognose (Version 6, WP20)
 -- Referenzleistungen (FR-0129): Art, Distanz, Zeit, Datum. `performed_on` ist
 -- der lokale Kalendertag als ISO-Datum (YYYY-MM-DD). `created_at_us` entscheidet
