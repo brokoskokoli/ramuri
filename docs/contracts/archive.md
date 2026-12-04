@@ -140,7 +140,7 @@ Quelle der Spalten: `app/packages/adapters/lib/src/storage/schema.drift` (Schema
 | 15 | `settings` | key T, value T, updated_at_us I |
 | 16 | `known_devices` | id I, device_id T, display_name T?, is_preferred B, added_at_us I, last_used_at_us I? |
 | 17 | `run_feedback` | run_id I, rpe I?, wellbeing I?, complaints T?, warning_answer T?, note T?, srpe_points R?, srpe_duration_s R?, srpe_method T?, srpe_method_version I? |
-| 18 | `manual_trainings` | id I, day T, kind T, duration_s I, rpe I, hc_id T? |
+| 18 | `manual_trainings` | id I, day T, kind T, duration_s I, rpe I, hc_id T?, leg_level T? |
 | 19 | `goals` | id I, type T, distance T?, target_s R?, target_date T?, run_days I, max_session_s R, weekly_cap_s R, current_weekly_s R?, can_run_30 T, hard_session B, created_at_us I |
 | 20 | `plans` | id I, goal_id I, created_at_us I, valid_from T, trigger T, reason T, method T, method_version I, parameter_version I, inputs T, summary T |
 | 21 | `active_warning` | id I (immer 1), reported_on T, source T, run_id I? |
