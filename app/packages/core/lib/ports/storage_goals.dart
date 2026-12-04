@@ -10,9 +10,10 @@ abstract interface class GoalStore {
   /// Legt das Ziel an oder ersetzt es (Ändern, PAR-203). Ungültig
   /// ([TrainingGoal.validate]): `rejected`, das bisherige Ziel bleibt.
   ///
-  /// [today] (Ortstag „heute“, kein Uhr-Zugriff im Speicher) ist Pflicht,
-  /// damit ein Zieldatum in der Vergangenheit abgelehnt wird, auch wenn
-  /// `createdAt` älter ist. Beim Anlegen gilt `today = createdAt`.
+  /// [today] (Ortstag „heute“ in der Zone der Uhr als Datumswert, also
+  /// UTC-Mitternacht; kein Uhr-Zugriff im Speicher) ist Pflicht, damit ein
+  /// Zieldatum in der Vergangenheit abgelehnt wird, auch wenn `createdAt`
+  /// älter ist.
   Future<void> save(TrainingGoal goal, {required DateTime today});
 
   /// Löscht das Ziel. Kein Ziel: `notFound`.
@@ -27,7 +28,7 @@ abstract interface class GoalStorage {
 
 /// Prüfung vor dem Speichern, gleich für Fake und Datenbank. Gültig wird zum
 /// Anlegezeitpunkt beurteilt: Ein Datum von heute ist gültig, ein früheres
-/// nicht. Maßgeblich ist [today] (beim Anlegen `createdAt`). Der Stand (PAR-192)
+/// nicht. Maßgeblich ist [today] (Ortstag als Datumswert). Der Stand (PAR-192)
 /// wird nicht verlangt: Läufe ersetzen ihn, die Planung prüft ihn.
 void checkGoalForStorage(TrainingGoal g, {required DateTime today}) {
   if (g.validate(today, null, false) != null) {

@@ -90,7 +90,7 @@ class _Env {
     fail('keine harte Einheit');
   }
 
-  DateTime get today => calendarDay(clock.now());
+  DateTime get today => calendarDay(clock.now(), clock);
 
   Future<void> mode(PlanAdaptationMode m) =>
       SettingsPlanAdaptationStore(session.settings).set(m, at: clock.now());

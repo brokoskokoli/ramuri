@@ -208,7 +208,7 @@ void main() {
     // Ohne Plan aus dem vorigen Test: Ziel direkt anlegen.
     if (await t.runAsync(() => (s as GoalStorage).goals.goal()) == null) {
       final c = PlanController(session: s, clock: const SystemClock());
-      final today = calendarDay(const SystemClock().now());
+      final today = calendarDay(const SystemClock().now(), const SystemClock());
       await t.runAsync(
         () => c.saveGoal(
           TrainingGoal(

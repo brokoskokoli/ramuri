@@ -93,7 +93,7 @@ class PlanController extends ChangeNotifier {
 
   bool _disposed = false;
 
-  DateTime _today() => calendarDay(clock.now());
+  DateTime _today() => calendarDay(clock.now(), clock);
 
   /// Führt [action] in der Schreibreihe der Sitzung aus: nach allen vorher
   /// angestoßenen Aktionen jedes Plan-Controllers der Sitzung, nie parallel.

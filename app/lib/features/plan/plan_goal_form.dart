@@ -125,7 +125,7 @@ class _PlanGoalFormScreenState extends State<PlanGoalFormScreen> {
   /// Der Stand wird gefragt: beim Anlegen ohne Läufe (PAR-192) und beim neuen
   /// Einstieg nach langer Pause (auch mit Läufen: der Nutzer wählt, PAR-181).
   bool get _askStand => widget.newStart || (!_editing && !_standFromRuns);
-  DateTime get _today => calendarDay(widget.clock.now());
+  DateTime get _today => calendarDay(widget.clock.now(), widget.clock);
 
   @override
   void initState() {
@@ -324,7 +324,7 @@ class _PlanGoalFormScreenState extends State<PlanGoalFormScreen> {
     final draft = _draft();
     // Der Stand ist nur beim Anlegen ohne Läufe und beim neuen Einstieg
     // gefragt (PAR-192, PAR-181).
-    final problem = draft.validate(widget.clock.now(), null, _askStand);
+    final problem = draft.validate(_today, null, _askStand);
     if (problem != null) {
       setState(() {
         _error = _problemText(l, problem);
@@ -419,7 +419,7 @@ class _PlanGoalFormScreenState extends State<PlanGoalFormScreen> {
     final t = _today;
     final first = DateTime(t.year, t.month, t.day);
     final current = _date;
-    final initial = current == null || calendarDay(current).isBefore(t)
+    final initial = current == null || calendarDate(current).isBefore(t)
         ? first
         : DateTime(current.year, current.month, current.day);
     _releaseFocus();
@@ -430,9 +430,9 @@ class _PlanGoalFormScreenState extends State<PlanGoalFormScreen> {
       lastDate: DateTime(t.year + 5, 12, 31),
     );
     if (picked != null && mounted) {
-      // Lokaler Kalendertag (lokale Mitternacht), wie ihn der Speicher
-      // liefert; UTC-Mitternacht läge westlich von UTC auf dem Vortag.
-      _set(() => _date = DateTime(picked.year, picked.month, picked.day));
+      // Der Kalender liefert lokale Mitternacht; gespeichert wird der
+      // gewählte Tag als Datumswert (UTC-Mitternacht), in jeder Zone derselbe.
+      _set(() => _date = calendarDate(picked));
     }
   }
 
@@ -453,7 +453,7 @@ class _PlanGoalFormScreenState extends State<PlanGoalFormScreen> {
     final offload = OffloadScope.of(context);
     final reference = await showReferenceForm(
       context,
-      now: widget.clock.now(),
+      clock: widget.clock,
       formatter: AppSettingsScope.formatterOf(context),
       loadRuns: storedReferenceRuns(
         session: widget.session,
@@ -464,7 +464,7 @@ class _PlanGoalFormScreenState extends State<PlanGoalFormScreen> {
     if (reference == null || !mounted) return;
     final store = (widget.session as PredictionStorage).prediction;
     try {
-      await store.addReference(reference);
+      await store.addReference(reference, today: _today);
       await _refreshReference();
     } on Object {
       if (!mounted) return;
@@ -840,7 +840,7 @@ class _PlanGoalFormScreenState extends State<PlanGoalFormScreen> {
     final ref = _reference;
     final unused = _unusedReference;
     final unusedProblem = ref == null && unused != null
-        ? unused.validate(widget.clock.now(), const PredictionParameters())
+        ? unused.validate(_today, const PredictionParameters())
         : null;
     final formatter = AppSettingsScope.formatterOf(context);
     return [
@@ -958,16 +958,9 @@ class _PlanGoalFormScreenState extends State<PlanGoalFormScreen> {
                     onPressed: _busy
                         ? null
                         : () {
-                            // Das Angebot ist UTC-Mitternacht; übernommen
-                            // wird sein Tag als lokaler Kalendertag wie bei
-                            // der Wahl im Kalender.
-                            _set(
-                              () => _date = DateTime(
-                                offer.year,
-                                offer.month,
-                                offer.day,
-                              ),
-                            );
+                            // Das Angebot ist ein Datumswert
+                            // (UTC-Mitternacht) wie die Wahl im Kalender.
+                            _set(() => _date = calendarDate(offer));
                             _assess();
                           },
                     child: Text(

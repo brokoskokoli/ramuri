@@ -1,5 +1,9 @@
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 import 'package:test/test.dart';
+
+/// Uhr in UTC: Kalendertage der Zeitpunkte sind ihre UTC-Tage.
+final _utc = FakeClock(DateTime.utc(2026));
 
 final d0 = DateTime.utc(2026, 11, 11); // Mittwoch
 final anchor = DateTime.utc(2026, 11, 9);
@@ -315,6 +319,7 @@ void main() {
     );
     test('Hinweis: Planlage entscheidet, ohne Plan die WP20-Ersatzregel', () {
       final p = predictPerformance(
+        clock: _utc,
         now: d0,
         references: const [],
         runs: const [],
@@ -326,6 +331,7 @@ void main() {
       // Plan sagt ja, keine Läufe: Hinweis
       expect(
         showFiveKilometerTestHint(
+          clock: _utc,
           prediction: p,
           now: d0,
           runs: const [],
@@ -345,6 +351,7 @@ void main() {
       ];
       expect(
         showFiveKilometerTestHint(
+          clock: _utc,
           prediction: p,
           now: d0,
           runs: many,
@@ -354,11 +361,21 @@ void main() {
       );
       // ohne Plan: Ersatzregel
       expect(
-        showFiveKilometerTestHint(prediction: p, now: d0, runs: many),
+        showFiveKilometerTestHint(
+          clock: _utc,
+          prediction: p,
+          now: d0,
+          runs: many,
+        ),
         isTrue,
       );
       expect(
-        showFiveKilometerTestHint(prediction: p, now: d0, runs: const []),
+        showFiveKilometerTestHint(
+          clock: _utc,
+          prediction: p,
+          now: d0,
+          runs: const [],
+        ),
         isFalse,
       );
     });

@@ -1,5 +1,5 @@
 /// Ortszeit über die Uhr ([Clock.utcOffsetAt]): die eine Quelle der Zeitzone
-/// für Fachlogik in `core` (statt `toLocal()` oder `DateTime(…)` in der Zone
+/// für Fachlogik in `core` (statt der Ortszeit oder `DateTime(…)` in der Zone
 /// des Prozesses). Blattmodul: hängt nur vom Port [Clock] ab.
 library;
 

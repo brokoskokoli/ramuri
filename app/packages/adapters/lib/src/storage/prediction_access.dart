@@ -12,8 +12,11 @@ class DriftPredictionStore implements PredictionStore {
   final d.AppDatabase _db;
 
   @override
-  Future<int> addReference(ReferencePerformance reference) => guarded(() async {
-    checkReferenceForStorage(reference);
+  Future<int> addReference(
+    ReferencePerformance reference, {
+    required DateTime today,
+  }) => guarded(() async {
+    checkReferenceForStorage(reference, today: today);
     final runText = reference.runId;
     final runId = runText == null ? null : int.tryParse(runText);
     if (runText != null && runId == null) {
@@ -41,7 +44,7 @@ class DriftPredictionStore implements PredictionStore {
               kind: reference.kind.name,
               distanceM: reference.distanceMeters,
               timeS: reference.seconds,
-              performedOn: isoDay(calendarDay(reference.date)),
+              performedOn: isoDay(calendarDate(reference.date)),
               createdAtUs: usOf(reference.createdAt),
               runId: Value(runId),
             ),
@@ -86,7 +89,7 @@ class DriftPredictionStore implements PredictionStore {
             kind: enumOf(ReferenceKind.values, r.kind, (v) => v.name),
             distanceMeters: r.distanceM,
             seconds: r.timeS,
-            date: DateTime.parse(r.performedOn),
+            date: parseIsoDay(r.performedOn),
             createdAt: timeOf(r.createdAtUs),
             runId: r.runId == null ? null : '${r.runId}',
           ),

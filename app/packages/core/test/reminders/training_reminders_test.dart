@@ -165,8 +165,8 @@ void main() {
         ],
         settings: _on,
         now: now,
-        // Zieldatum wie aus dem Speicher: lokale Mitternacht (DateTime.parse).
-        planEnd: DateTime(2026, 11, 14),
+        // Zieldatum wie aus dem Speicher: Datumswert (UTC-Mitternacht).
+        planEnd: DateTime.utc(2026, 11, 14),
         clock: processZone,
       );
       expect([for (final x in r) x.day], [_d(11, 10), _d(11, 14)]);

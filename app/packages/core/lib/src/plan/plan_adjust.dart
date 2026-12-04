@@ -6,7 +6,7 @@ import 'walk_run_units.dart';
 import 'weekly_time.dart';
 
 /// Anpassung des Plans von selbst und auf Antwort des Nutzers (PAR-200 bis
-/// PAR-202). Alles rein: kein `DateTime.now()`, kein Speicher. Eine Änderung
+/// PAR-202). Alles rein: keine Systemuhr, kein Speicher. Eine Änderung
 /// ist ein neuer Anker mit neuer Startwochenzeit in den [PlanInputs]
 /// (inputsVersion 1); wer sie schreibt, ruft danach `recalculatePlan` mit den
 /// neuen Eingaben auf. Absolvierte Einheiten bleiben unverändert (sie sind

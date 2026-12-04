@@ -157,7 +157,7 @@ class _PlanScreenState extends State<PlanScreen> {
     if (target != _scroll.offset) _scroll.jumpTo(target);
   }
 
-  DateTime get _today => calendarDay(widget.clock.now());
+  DateTime get _today => calendarDay(widget.clock.now(), widget.clock);
 
   DateTime _monday(int offset) {
     final t = _today;

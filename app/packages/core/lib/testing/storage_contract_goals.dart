@@ -18,6 +18,9 @@ final List<StorageContractCase> goalContractCases = [
 
 GoalStore _g(StorageSession s) => (s as GoalStorage).goals;
 
+/// Ortstag „heute“ beim Anlegen (Datumswert, Tag von [t0]).
+final DateTime _today = DateTime.utc(2030, 1, 1);
+
 TrainingGoal _goal({
   GoalType type = GoalType.time,
   GoalDistance? distance = GoalDistance.tenKilometers,
@@ -36,7 +39,7 @@ TrainingGoal _goal({
   type: type,
   distance: distance,
   targetSeconds: targetSeconds,
-  targetDate: targetDate ?? DateTime(2030, 6, 1),
+  targetDate: targetDate ?? DateTime.utc(2030, 6, 1),
   runDays: runDays,
   maxSessionSeconds: maxSession,
   weeklyCapSeconds: weeklyCap,
@@ -46,7 +49,7 @@ TrainingGoal _goal({
 String _d(TrainingGoal? g) => g == null
     ? 'null'
     : '${g.type.name}/${g.distance?.name}/${g.targetSeconds}/'
-          '${g.targetDate == null ? null : calendarDay(g.targetDate!)}/'
+          '${g.targetDate == null ? null : calendarDate(g.targetDate!)}/'
           '${(g.runDays.toList()..sort())}/${g.maxSessionSeconds}/'
           '${g.weeklyCapSeconds}/${us(g.createdAt)}/${g.hardSessionEnabled}/'
           '${g.currentWeeklySeconds}/${g.canRun30.name}';
@@ -55,7 +58,7 @@ Future<void> _lifecycle(StorageContractHarness h) async {
   var s = await h.open();
   expectTrue(await _g(s).goal() == null, 'ohne Ziel null');
   final time = _goal();
-  await _g(s).save(time, today: time.createdAt);
+  await _g(s).save(time, today: _today);
   expectEq(_d(await _g(s).goal()), _d(time), 'Zeitziel gelesen');
   // Offenes Ziel ohne Zielzeit und Datum (FR-0137) ersetzt das Ziel.
   final openOk = TrainingGoal(
@@ -67,7 +70,7 @@ Future<void> _lifecycle(StorageContractHarness h) async {
     weeklyCapSeconds: 7200,
     createdAt: at(9),
   );
-  await _g(s).save(openOk, today: openOk.createdAt);
+  await _g(s).save(openOk, today: _today);
   expectEq(_d(await _g(s).goal()), _d(openOk), 'offenes Ziel ersetzt');
   final dist = _goal(
     type: GoalType.distance,
@@ -78,7 +81,7 @@ Future<void> _lifecycle(StorageContractHarness h) async {
     canRun30: ContinuousRun30.no,
     hard: false,
   );
-  await _g(s).save(dist, today: dist.createdAt);
+  await _g(s).save(dist, today: _today);
   await s.close();
   s = await h.open();
   expectEq(_d(await _g(s).goal()), _d(dist), 'nach Neuöffnen');
@@ -90,10 +93,10 @@ Future<void> _lifecycle(StorageContractHarness h) async {
 Future<void> _invalid(StorageContractHarness h) async {
   final s = await h.open();
   final good = _goal();
-  await _g(s).save(good, today: good.createdAt);
+  await _g(s).save(good, today: _today);
   final bad = <String, TrainingGoal>{
     'Zeitziel ohne Zeit': _goal(targetSeconds: null),
-    'Datum vor Anlegen': _goal(targetDate: DateTime(2029, 12, 31)),
+    'Datum vor Anlegen': _goal(targetDate: DateTime.utc(2029, 12, 31)),
     'keine Lauftage': _goal(runDays: const {}),
     'Tag 8': _goal(runDays: const {8}),
     'Zeit 0': _goal(maxSession: 0),
@@ -103,18 +106,18 @@ Future<void> _invalid(StorageContractHarness h) async {
   };
   for (final e in bad.entries) {
     await expectFails(
-      () => _g(s).save(e.value, today: e.value.createdAt),
+      () => _g(s).save(e.value, today: _today),
       StorageFailure.rejected,
       e.key,
     );
   }
   // Ändern: das Datum liegt nach `createdAt`, aber vor heute.
   await expectFails(
-    () => _g(s).save(good, today: DateTime(2031, 1, 1)),
+    () => _g(s).save(good, today: DateTime.utc(2031, 1, 1)),
     StorageFailure.rejected,
     'Datum vor heute beim Ändern',
   );
-  await _g(s).save(good, today: DateTime(2030, 6, 1));
+  await _g(s).save(good, today: DateTime.utc(2030, 6, 1));
   expectEq(_d(await _g(s).goal()), _d(good), 'bisheriges Ziel bleibt');
   await s.close();
 }
@@ -127,7 +130,7 @@ Future<void> _none(StorageContractHarness h) async {
 
 Future<void> _deleteAll(StorageContractHarness h) async {
   var s = await h.open();
-  await _g(s).save(_goal(), today: _goal().createdAt);
+  await _g(s).save(_goal(), today: _today);
   await s.deleteAll();
   expectTrue(await _g(s).goal() == null, 'Ziel nach Alles löschen');
   await s.close();

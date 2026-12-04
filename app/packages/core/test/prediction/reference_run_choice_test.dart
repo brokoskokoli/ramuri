@@ -1,10 +1,14 @@
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 import 'package:test/test.dart';
 
-// Wie der Leser (`PredictionRunReader`): Datum eines Laufs ist die lokale
-// Mitternacht seines Ortstags, „jetzt“ ein Zeitpunkt in Ortszeit. Tage mit
-// Kalenderarithmetik, nicht n × 24 h (Sommerzeitwechsel im Fenster).
-final _now = DateTime(2026, 11, 11, 12);
+/// Uhr in UTC: Kalendertage der Zeitpunkte sind ihre UTC-Tage.
+final _utc = FakeClock(DateTime.utc(2026));
+
+// Wie der Leser (`PredictionRunReader`): Datum eines Laufs ist ein Datumswert
+// (UTC-Mitternacht seines Ortstags), „jetzt“ ein Zeitpunkt, dessen Tag die Uhr
+// bestimmt. Tage mit Kalenderarithmetik, nicht n × 24 h.
+final _now = DateTime.utc(2026, 11, 11, 12);
 
 PredictionRun _run(
   String id, {
@@ -14,7 +18,7 @@ PredictionRun _run(
   int? rpe,
 }) => PredictionRun(
   id: id,
-  date: DateTime(2026, 11, 11 - daysAgo),
+  date: DateTime.utc(2026, 11, 11 - daysAgo),
   movingSeconds: seconds,
   distanceMeters: meters,
   rpe: rpe,
@@ -35,7 +39,14 @@ void main() {
         _run('mitte', daysAgo: 10),
       ];
       expect(
-        [for (final r in referenceRunChoices(runs: runs, now: _now)) r.id],
+        [
+          for (final r in referenceRunChoices(
+            clock: _utc,
+            runs: runs,
+            now: _now,
+          ))
+            r.id,
+        ],
         ['neu', 'genau3', 'mitte', 'grenze'],
       );
     });
@@ -47,12 +58,13 @@ void main() {
         suggestionMinimumMeters: 6000,
       );
       expect(
-        referenceRunChoices(runs: runs, now: _now, parameters: p),
+        referenceRunChoices(clock: _utc, runs: runs, now: _now, parameters: p),
         isEmpty,
       );
       expect(
         [
           for (final r in referenceRunChoices(
+            clock: _utc,
             runs: runs,
             now: _now,
             parameters: const PredictionParameters(runPickerWindowDays: 10),
@@ -66,40 +78,53 @@ void main() {
     test('gleicher Tag: Reihenfolge des Lesers bleibt', () {
       final runs = [_run('spaet', daysAgo: 1), _run('frueh', daysAgo: 1)];
       expect(
-        [for (final r in referenceRunChoices(runs: runs, now: _now)) r.id],
+        [
+          for (final r in referenceRunChoices(
+            clock: _utc,
+            runs: runs,
+            now: _now,
+          ))
+            r.id,
+        ],
         ['spaet', 'frueh'],
       );
     });
 
-    test('Lauf 23:30 Ortszeit, jetzt 00:30 Ortszeit: Alter in Ortstagen', () {
-      final now = DateTime(2026, 11, 11, 0, 30);
-      PredictionRun late(String id, int daysAgo) => PredictionRun(
-        id: id,
-        date: DateTime(2026, 11, 11 - daysAgo, 23, 30),
-        movingSeconds: 1500,
-        distanceMeters: 5000,
-      );
-      final vortag = late('vortag', 1);
-      final rand = late('rand', 84);
-      final draussen = late('draussen', 85);
-      expect(daysBetween(vortag.date, now), 1);
-      expect(daysBetween(rand.date, now), 84);
-      expect(daysBetween(draussen.date, now), 85);
-      expect(
-        [
-          for (final r in referenceRunChoices(
-            runs: [draussen, rand, vortag],
-            now: now,
-          ))
-            r.id,
-        ],
-        ['vortag', 'rand'],
-      );
-    });
+    test(
+      'Lauf am Vortag, jetzt 00:30 der Uhr-Zone: Alter in Kalendertagen',
+      () {
+        final now = DateTime.utc(2026, 11, 11, 0, 30);
+        PredictionRun late(String id, int daysAgo) => PredictionRun(
+          id: id,
+          date: DateTime.utc(2026, 11, 11 - daysAgo),
+          movingSeconds: 1500,
+          distanceMeters: 5000,
+        );
+        final vortag = late('vortag', 1);
+        final rand = late('rand', 84);
+        final draussen = late('draussen', 85);
+        final today = calendarDay(now, _utc);
+        expect(daysBetweenDates(vortag.date, today), 1);
+        expect(daysBetweenDates(rand.date, today), 84);
+        expect(daysBetweenDates(draussen.date, today), 85);
+        expect(
+          [
+            for (final r in referenceRunChoices(
+              clock: _utc,
+              runs: [draussen, rand, vortag],
+              now: now,
+            ))
+              r.id,
+          ],
+          ['vortag', 'rand'],
+        );
+      },
+    );
 
     test('ohne passende Läufe leer', () {
       expect(
         referenceRunChoices(
+          clock: _utc,
           runs: [_run('kurz', daysAgo: 1, meters: 2000)],
           now: _now,
         ),
@@ -123,7 +148,7 @@ void main() {
       expect(r.runId, '42');
       expect(r.distanceMeters, 5000);
       expect(r.seconds, 1500);
-      expect(r.date, DateTime(2026, 11, 8));
+      expect(r.date, DateTime.utc(2026, 11, 8));
       expect(r.createdAt, _now);
       expect(
         referenceFromRun(_run('x', daysAgo: 1, meters: null), _now),

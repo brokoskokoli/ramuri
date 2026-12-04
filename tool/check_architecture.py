@@ -526,14 +526,9 @@ def check_channels(root):
     return n
 
 LOCAL_TIME_ALLOWED = (CORE_LIB + "ports/clock.dart",)
-# Ausnahmen mit Begründung: Datei -> Grund. Nur entfernen, nie ohne Begründung ergänzen.
-LOCAL_TIME_EXCEPTIONS = {
-    CORE_SRC + "calendar/calendar_day.dart":
-        "calendarDay/daysBetween: Kalendertag auch von Datumswerten (lokale Mitternacht aus DateTime.parse) mit "
-        "Aufrufern in core, adapters und App (gespeicherte Tage von Zielen und Prognosen); bleibt bewusst in der "
-        "Zone des Prozesses, die Umstellung auf die Uhr braucht eine Festlegung der Datumsdarstellung und folgt "
-        "gesondert",
-}
+# Ausnahmen mit Begründung: Datei -> Grund. Nur entfernen, nie ohne Begründung ergänzen. Leer: Auch der Kalendertag
+# (calendar/calendar_day.dart) läuft über die Uhr; Datumswerte ohne Uhrzeit sind UTC-Mitternacht.
+LOCAL_TIME_EXCEPTIONS = {}
 LOCAL_TIME_WORD = re.compile(r"(?<![\w$])(toLocal|timeZoneOffset)(?![\w$])|"
                              r"(?<![\w$])DateTime\s*\.\s*(now|timestamp)(?![\w$])")
 

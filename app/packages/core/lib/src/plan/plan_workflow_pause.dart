@@ -47,12 +47,11 @@ extension PlanPauseWorkflow on PlanWorkflowService {
     if ((await _plans.history()).isEmpty) {
       throw const StorageException(StorageFailure.notFound);
     }
-    // Zeitpunkt statt Ortstag: `validate` liest ihn im Ortstag.
-    final now = clock.now();
-    if (goal.validate(now, null, true) != null) {
+    final today = _today();
+    if (goal.validate(today, null, true) != null) {
       throw const StorageException(StorageFailure.rejected);
     }
-    await _goals.save(goal, today: now);
+    await _goals.save(goal, today: today);
     events.stored();
     try {
       await _restartForPause(q, chosen: true, events: events);

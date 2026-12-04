@@ -40,11 +40,14 @@ BASE = {
     "app/test/x_test.dart": "import 'package:core/fakes.dart';\n",
     "app/integration_test/e2e_test.dart": "import 'package:core/fakes.dart';\n",
     "app/packages/core/test/fakes_test.dart": "import 'package:core/fakes.dart';\nimport '../lib/fakes/fake_p.dart';\n",
-    # Ortszeit: nur der Port Clock und die gelistete Ausnahme; Tests liegen außerhalb von lib/.
+    # Ortszeit: nur der Port Clock (keine Ausnahme mehr); Tests liegen außerhalb von lib/.
     L + "ports/clock.dart": "DateTime now() => DateTime.now().toUtc();\nDuration o(DateTime t) => t.toLocal().timeZoneOffset;\n",
-    C + "calendar/calendar_day.dart": "DateTime calendarDay(DateTime t) => t.toLocal();\n",
+    C + "calendar/calendar_day.dart": "DateTime calendarDay(DateTime t, Duration o) => t.add(o);\n",
     "app/packages/core/test/time_test.dart": "final n = DateTime.now().toLocal();\n",
 }
+
+# Ausnahme für die Fälle zur Prüfung veralteter Einträge (das echte Skript hat keine).
+_EXC = '{"app/packages/core/lib/src/calendar/calendar_day.dart": "Testgrund"}'
 
 CYCLE = {C + "c/c.dart": "import '../a/a.dart';\nclass Cc {}\n"}
 
@@ -280,10 +283,16 @@ CASES = [
                       "int toLocalDay = 1;\nfinal x = myDateTime.nowish;\n"}, 0, 0, None),
     ("Ortszeit in Zeichenketten-Ausdruck", {C + "c/c.dart": "String f(DateTime t) => '${t.toLocal()}';\n"}, 0, 0,
      r"app/packages/core/lib/src/c/c\.dart:1: Ortszeit \(toLocal\)"),
-    ("Ausnahme ohne Treffer ist veraltet", {C + "calendar/calendar_day.dart": "DateTime calendarDay(DateTime t) => t;\n"},
-     0, 0, r"calendar/calendar_day\.dart: Ausnahme in LOCAL_TIME_EXCEPTIONS ohne Treffer"),
+    ("Kalendertag nutzt toLocal() (keine Ausnahme mehr)",
+     {C + "calendar/calendar_day.dart": "DateTime calendarDay(DateTime t) => t.toLocal();\n"}, 0, 0,
+     r"app/packages/core/lib/src/calendar/calendar_day\.dart:1: Ortszeit \(toLocal\) in core/lib"),
+    # Die Prüfung auf veraltete Ausnahmen bleibt; die Fälle setzen dafür eine Ausnahme ins Skript.
+    ("gelistete Ausnahme mit Treffer ist erlaubt",
+     {C + "calendar/calendar_day.dart": "DateTime calendarDay(DateTime t) => t.toLocal();\n"}, 0, 0, None, _EXC),
+    ("Ausnahme ohne Treffer ist veraltet", {}, 0, 0,
+     r"calendar/calendar_day\.dart: Ausnahme in LOCAL_TIME_EXCEPTIONS ohne Treffer", _EXC),
     ("Ausnahme-Datei fehlt", {C + "calendar/calendar_day.dart": None}, 0, 0,
-     r"calendar/calendar_day\.dart: Ausnahme in LOCAL_TIME_EXCEPTIONS ohne Treffer oder Datei fehlt"),
+     r"calendar/calendar_day\.dart: Ausnahme in LOCAL_TIME_EXCEPTIONS ohne Treffer oder Datei fehlt", _EXC),
     ("lib/ui fehlt", {U + "ui.dart": None, U + "format/f.dart": None}, 0, 0, r"app/lib/ui/: Suchpfad fehlt"),
     ("Suchpfad fehlt", {A + "x/x_screen.dart": None, A + "y/y.dart": None}, 0, 0, r"app/lib/features/: Suchpfad fehlt"),
 ]
@@ -307,8 +316,12 @@ def build(extra):
                 par = os.path.dirname(par)
     return d
 
-def script(tmp, core, app):
+def script(tmp, core, app, exc=None):
     text = open(CHECK, encoding="utf-8").read()
+    if exc is not None:
+        text, n = re.subn(r"^LOCAL_TIME_EXCEPTIONS = \{\}$", f"LOCAL_TIME_EXCEPTIONS = {exc}", text, flags=re.M)
+        if n != 1:
+            sys.exit("FEHLER: LOCAL_TIME_EXCEPTIONS nicht genau einmal leer in check_architecture.py")
     for const, val in (("CORE_CYCLE_MODULES", core), ("APP_CYCLE_FEATURES", app)):
         text, n = re.subn(rf"^{const} = \d+$", f"{const} = {val}", text, flags=re.M)
         if n != 1:
@@ -326,10 +339,10 @@ def main():
     tmp = tempfile.mkdtemp(prefix="check_arch_bin_")
     try:
         cases = list(CASES)
-        for name, extra, core, app, want in cases:
+        for name, extra, core, app, want, *exc in cases:
             d = build(extra)
             try:
-                rc, out = run(script(tmp, core, app), d)
+                rc, out = run(script(tmp, core, app, *exc), d)
             finally:
                 shutil.rmtree(d)
             ok = (rc == 0) if want is None else (rc == 1 and re.search(want, out))
