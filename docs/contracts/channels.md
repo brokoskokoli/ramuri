@@ -100,6 +100,8 @@ Dart-Pfade stehen relativ zu `app/`, Kotlin-Pfade relativ zu
 | `ramuri/voice` | `stop` | – | – |
 | `ramuri/voice` | `available` | `language` | bool: Sprache sprechbar |
 
+**Datensatz von `readPage` (`ramuri/health`):** Jeder Eintrag in `records` ist eine Map mit `id`, `origin`, `startMs`, `endMs`, `offsetSeconds`. Je Datenart kommen dazu: Einzelwerte `value`, `unit` (VO₂max zusätzlich `method`); Pulsverlauf `samples` (Liste `[Zeit in ms, Schläge pro Minute]`); Schlaf `stages` (Liste `[Beginn in ms, Ende in ms, Phase]`); Trainingseinheit `exerciseType`, `title`, `notes`, `rpe` und `segments` (Liste `[Beginn in ms, Ende in ms, Typ, Wiederholungen, Satznummer, Gewicht in kg, RPE]`; die letzten drei `null`, wenn nicht geliefert).
+
 ## Ereignisse
 
 | Kanal | Argumente beim Abonnieren | Ereignisse |

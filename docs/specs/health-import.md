@@ -41,7 +41,7 @@ Phase 3 nennt nur Schlaf- und HRV-Daten (SRC-001 §24, Z. 1373–1374). Die übr
 - [ ] Importierte Daten sind als solche und mit ihrer Quelle erkennbar (SEC-0005).
 - [ ] Importierte Trainings und Pulsdaten gehen erst nach „als Training übernehmen“ in Belastung und Pausenregel ein (FR-0199, K62 Punkt 2).
 
-**Umsetzung (WP32, K64):** Die Quelle erscheint als Paketname der Quell-App (`metadata.dataOrigin`). Der Pulsverlauf wird nur zu importierten Trainingseinheiten gelesen und geht in keine Berechnung ein, auch nach der Übernahme nicht. Das Detail einer importierten Einheit zeigt Art, Beginn, Dauer, Quelle und Pulskurve, keine Strecke, Pace und kein Ø-Puls. Eine übernommene Einheit bleibt im Verlauf neben dem Nachtrag sichtbar, als übernommen markiert. Werte außerhalb der Bereiche (PAR-160, PAR-017) verwirft der Import und zählt sie.
+**Umsetzung (WP32, K64):** Die Quelle erscheint als Paketname der Quell-App (`metadata.dataOrigin`). Der Pulsverlauf wird nur zu importierten Trainingseinheiten gelesen und geht in keine Berechnung ein, auch nach der Übernahme nicht. Das Detail einer importierten Einheit zeigt Art, Beginn, Dauer, Quelle und Pulskurve, keine Strecke, Pace und kein Ø-Puls. Eine übernommene Einheit bleibt im Verlauf neben dem Nachtrag sichtbar, als übernommen markiert. Werte außerhalb der Bereiche (PAR-160, PAR-017) verwirft der Import und zählt sie. Von einer Trainingseinheit liest die App seit dem Nachtrag vom 2026-12-04 zu ADR-0007 auch Titel, Notiz, RPE und Übungsabschnitte.
 
 ### FR-0024 — Fremde VO2max-Werte nicht ungeprüft zusammenführen
 - **Status:** Approved | **Phase:** 3
