@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:core/core.dart';
@@ -300,6 +301,32 @@ Future<_CameraSetup> _cameraSetup({bool on = true}) async {
   );
 }
 
+/// Wahl von Hand, deren Speichern erst auf [done] fertig wird; mit [readGate] liefert das
+/// Lesen den Stand beim Aufruf erst auf Zuruf. Sonst geht alles an [_inner].
+class _SlowChoiceStore implements PpgCameraChoiceStore {
+  _SlowChoiceStore(this._inner);
+  final PpgCameraChoiceStore _inner;
+  final done = Completer<void>();
+  Completer<void>? readGate;
+
+  @override
+  Future<PpgCameraRef?> readAuto() => _inner.readAuto();
+  @override
+  Future<PpgCameraRef?> readManual() async {
+    final value = await _inner.readManual();
+    await readGate?.future;
+    return value;
+  }
+
+  @override
+  Future<void> setAuto(PpgCameraRef? camera) => _inner.setAuto(camera);
+  @override
+  Future<void> setManual(PpgCameraRef? camera) async {
+    await done.future;
+    await _inner.setManual(camera);
+  }
+}
+
 /// Wahl von Hand, deren Speichern scheitert; Lesen geht an [_inner].
 class _FailingChoiceStore implements PpgCameraChoiceStore {
   _FailingChoiceStore(this._inner);
@@ -573,6 +600,124 @@ void cameraTests() {
     await _pumpCamera(tester, s);
     expect(find.text('Keine Rückkamera'), findsOneWidget);
     expect(_entry(null), findsNothing);
+  });
+
+  testWidgets('Kamera: leere Liste – „Erneut versuchen“ liest neu; bleibt sie '
+      'leer, bleibt die Karte, sonst Kameras und „Kamera suchen“', (
+    tester,
+  ) async {
+    final s = await _cameraSetup();
+    s.camera.cameraList = const [];
+    await _pumpCamera(tester, s);
+    final reload = find.byKey(const Key('about_ppg_camera_reload'));
+    expect(find.text('Keine Rückkamera'), findsOneWidget);
+    expect(reload, findsOneWidget);
+    expect(
+      find.descendant(of: reload, matching: find.text('Erneut versuchen')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('about_ppg_camera_find')), findsNothing);
+    final reads = s.camera.camerasCount;
+    final height = tester.getSize(find.byKey(const Key('about_ppg_camera')));
+    // Die Liste liefert weiter nichts: Karte unverändert.
+    await tester.tap(reload);
+    await tester.pumpAndSettle();
+    expect(s.camera.camerasCount, reads + 1);
+    expect(find.text('Keine Rückkamera'), findsOneWidget);
+    expect(reload, findsOneWidget);
+    expect(_entry(null), findsNothing);
+    expect(tester.getSize(find.byKey(const Key('about_ppg_camera'))), height);
+    // Geänderte Liste: Kameras und „Kamera suchen“.
+    s.camera.cameraList = _cameras;
+    await tester.tap(reload);
+    await tester.pumpAndSettle();
+    expect(s.camera.camerasCount, reads + 2);
+    expect(find.text('Keine Rückkamera'), findsNothing);
+    expect(reload, findsNothing);
+    expect(find.text('Kamera 0/2'), findsOneWidget);
+    expect(_selected(tester, null), isTrue);
+    expect(find.byKey(const Key('about_ppg_camera_find')), findsOneWidget);
+    expect(await s.choice.readManual(), isNull);
+  });
+
+  testWidgets('Kamera: leere Liste, Englisch „Try again“', (tester) async {
+    final s = await _cameraSetup();
+    s.camera.cameraList = const [];
+    await _pumpCamera(tester, s, locale: 'en');
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('about_ppg_camera_reload')),
+        matching: find.text('Try again'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Kamera: Rückkehr in den Vordergrund liest Liste und Wahl neu', (
+    tester,
+  ) async {
+    final s = await _cameraSetup();
+    s.camera.cameraList = const [];
+    await _pumpCamera(tester, s);
+    expect(find.text('Keine Rückkamera'), findsOneWidget);
+    s.camera.cameraList = _cameras;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('Keine Rückkamera'), findsNothing);
+    expect(find.text('Kamera 0/2'), findsOneWidget);
+    expect(find.byKey(const Key('about_ppg_camera_find')), findsOneWidget);
+    // Gewählte Kamera verschwindet, während die App im Hintergrund ist.
+    await tester.tap(_entry(const PpgCameraRef('0', '2')));
+    await tester.pumpAndSettle();
+    expect(_selected(tester, const PpgCameraRef('0', '2')), isTrue);
+    s.camera.cameraList = [
+      for (final c in _cameras)
+        if (c.ref != const PpgCameraRef('0', '2')) c,
+    ];
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('Kamera 0/2'), findsNothing);
+    expect(
+      find.text('Gewählte Kamera nicht gefunden, es gilt die Standardkamera'),
+      findsOneWidget,
+    );
+    expect(_selected(tester, null), isTrue);
+  });
+
+  testWidgets('Kamera: Neulesen während des Speicherns überschreibt die neue '
+      'Wahl nicht', (tester) async {
+    final s = await _cameraSetup();
+    final slow = _SlowChoiceStore(s.choice);
+    await _pumpCamera(tester, (
+      settings: s.settings,
+      mode: s.mode,
+      choice: slow,
+      diagnostics: s.diagnostics,
+      camera: s.camera,
+    ));
+    expect(_selected(tester, null), isTrue);
+    await tester.tap(_entry(const PpgCameraRef('0', '2')));
+    await tester.pump();
+    // Rückkehr in den Vordergrund, während das Speichern noch läuft: Das Lesen sieht die
+    // alte Wahl und kommt erst nach dem Speichern zurück.
+    slow.readGate = Completer<void>();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    slow.done.complete();
+    await tester.pump();
+    expect(_selected(tester, const PpgCameraRef('0', '2')), isTrue);
+    slow.readGate!.complete();
+    await tester.pumpAndSettle();
+    expect(await s.choice.readManual(), const PpgCameraRef('0', '2'));
+    expect(_selected(tester, const PpgCameraRef('0', '2')), isTrue);
   });
 
   testWidgets('Kamera: ohne Kamera-Recht bleibt die Liste', (tester) async {

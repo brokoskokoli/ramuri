@@ -126,6 +126,25 @@ class CameraFinderController extends ChangeNotifier {
       target == null &&
       defaultCamera != null;
 
+  /// „Erneut versuchen“ ist möglich: nach Ende der Vorschau mit Fehler, ohne nutzbare Kamera
+  /// oder bei nicht lesbarer Kameraliste (FR-0220).
+  bool get canRetry =>
+      _phase == CameraFinderPhase.stopped ||
+      _phase == CameraFinderPhase.noCamera ||
+      _phase == CameraFinderPhase.listFailed;
+
+  /// „Erneut versuchen“ (FR-0220): nur wenn [canRetry]. Setzt Auswahl und Fehlergrund der
+  /// beendeten Suche zurück und beginnt wie beim Öffnen der Seite ([load]); gespeichert wird
+  /// nichts.
+  Future<void> retry() async {
+    if (!canRetry || _disposed) return;
+    _selected = null;
+    _stopReason = null;
+    _paused = false;
+    _set(CameraFinderPhase.loading);
+    await load();
+  }
+
   /// Liest die Kameras, fragt bei Bedarf das Kamera-Recht und startet die Vorschau.
   Future<void> load() async {
     List<PpgCameraInfo> all;
@@ -186,6 +205,12 @@ class CameraFinderController extends ChangeNotifier {
   void _on(PpgPreviewEvent e) {
     switch (e) {
       case PpgPreviewStarted(:final mode, :final textures):
+        // Ein zweiter Start (Rückfall in den Wechsel, PAR-227): ein voller Durchgang zählt erst
+        // ab hier; die Fenster der Kameras laufen weiter.
+        if (_mode != mode) {
+          _passed.clear();
+          _live = null;
+        }
         _mode = mode;
         _textures = textures;
       case PpgPreviewTurn(camera: final ref):
