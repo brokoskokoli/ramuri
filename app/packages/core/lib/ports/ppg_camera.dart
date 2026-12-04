@@ -127,9 +127,10 @@ final class PpgCameraFrame extends PpgCameraEvent {
   final List<double>? isp;
 }
 
-/// Diagnose-Schalter der Bildverarbeitung der Kamera (FR-0217, ADR-0011): nur
-/// Morgenmessung im Entwicklermodus, Vorgabe jeweils aus. [wire] ist der Name im
-/// Kanal und in der gespeicherten Form.
+/// Diagnose-Schalter der Bildverarbeitung der Kamera (FR-0217, ADR-0011).
+/// Ohne Entwicklermodus gilt immer [ppgCameraDiagnosticsDefault]; im
+/// Entwicklermodus sind die Schalter umstellbar. [wire] ist der Name im Kanal
+/// und in der gespeicherten Form.
 enum PpgCameraDiagnostic {
   /// Rauschunterdrückung aus (`NOISE_REDUCTION_MODE_OFF`).
   noiseReductionOff('noise_reduction_off'),
@@ -156,6 +157,20 @@ enum PpgCameraDiagnostic {
     return null;
   }
 }
+
+/// Standard der Diagnose-Schalter: reduzierte Bildverarbeitung der Kamera
+/// (FR-0217, ADR-0011 Nachtrag 2026-12-04, `camera-ppg` ab Version 7) –
+/// Rauschunterdrückung aus, Kantenschärfung aus, Tonwertkurve linear,
+/// Linsenschattierung fest; der Weißabgleich bleibt automatisch
+/// ([PpgCameraDiagnostic.awbFixed] gehört nicht dazu). Gilt ohne
+/// Entwicklermodus immer und im Entwicklermodus, solange kein Schalter
+/// umgestellt ist. Die Kamera setzt davon nur, was sie anbietet.
+const Set<PpgCameraDiagnostic> ppgCameraDiagnosticsDefault = {
+  PpgCameraDiagnostic.noiseReductionOff,
+  PpgCameraDiagnostic.edgeOff,
+  PpgCameraDiagnostic.tonemapLinear,
+  PpgCameraDiagnostic.shadingOff,
+};
 
 /// Wie der Weißabgleich fest ab Start gehalten wird: [matrix] = AWB aus mit den
 /// Farbverstärkungen und der Matrix des ersten eingeschwungenen Ergebnisses

@@ -141,18 +141,24 @@ String ppgDiagnosticSettingKey(PpgCameraDiagnostic d) => switch (d) {
 };
 
 /// Port: Diagnose-Schalter der Kamera-Bildverarbeitung (FR-0217) lesen und
-/// setzen. Vorgabe jeweils aus.
+/// setzen. Ohne gespeicherte Einstellung gilt je Schalter
+/// [ppgCameraDiagnosticsDefault].
 abstract interface class PpgCameraDiagnosticsStore {
-  /// Die eingeschalteten Schalter.
+  /// Die eingeschalteten Schalter (Standard, wo nichts gespeichert ist).
   Future<Set<PpgCameraDiagnostic>> read();
 
   Future<void> set(PpgCameraDiagnostic diagnostic, {required bool on});
+
+  /// Alle Schalter auf den Standard zurück ([ppgCameraDiagnosticsDefault]).
+  Future<void> reset();
 }
 
 /// Schalter in [SettingsStore] unter [ppgDiagnosticSettingKey] als `1` (an)
-/// bzw. leer (aus; der Speicher kennt kein Entfernen). Geräteeinstellungen wie
-/// die Kamerawahl: kein Archivinhalt (`archiveExcludedSettingKeys`), `deleteAll`
-/// setzt sie zurück. Jeder andere Wert gilt als aus.
+/// bzw. `0` (aus); leer, fehlend oder jeder andere Wert gilt wie im Standard
+/// ([ppgCameraDiagnosticsDefault]). [reset] schreibt leer (der Speicher kennt
+/// kein Entfernen). Geräteeinstellungen wie die Kamerawahl: kein Archivinhalt
+/// (`archiveExcludedSettingKeys`), `deleteAll` setzt sie zurück, danach gilt
+/// der Standard.
 class SettingsPpgCameraDiagnosticsStore implements PpgCameraDiagnosticsStore {
   const SettingsPpgCameraDiagnosticsStore(this._settings, this._clock);
 
@@ -162,34 +168,50 @@ class SettingsPpgCameraDiagnosticsStore implements PpgCameraDiagnosticsStore {
   @override
   Future<Set<PpgCameraDiagnostic>> read() async => {
     for (final d in PpgCameraDiagnostic.values)
-      if (await _settings.get(ppgDiagnosticSettingKey(d)) == '1') d,
+      if (_on(await _settings.get(ppgDiagnosticSettingKey(d)), d)) d,
+  };
+
+  static bool _on(String? value, PpgCameraDiagnostic d) => switch (value) {
+    '1' => true,
+    '0' => false,
+    _ => ppgCameraDiagnosticsDefault.contains(d),
   };
 
   @override
   Future<void> set(PpgCameraDiagnostic diagnostic, {required bool on}) =>
       _settings.set(
         ppgDiagnosticSettingKey(diagnostic),
-        on ? '1' : '',
+        on ? '1' : '0',
         at: _clock.now(),
       );
+
+  @override
+  Future<void> reset() async {
+    final at = _clock.now();
+    for (final d in PpgCameraDiagnostic.values) {
+      await _settings.set(ppgDiagnosticSettingKey(d), '', at: at);
+    }
+  }
 }
 
-/// Was die Morgenmessung (FR-0215) beim Start von der Kamera anfordert
-/// (FR-0217): im Entwicklermodus die ISP-Werte je Bild und die eingeschalteten
-/// Diagnose-Schalter, sonst nichts (Vorgabe). Scheitert das Lesen, gilt die
-/// Vorgabe, damit die Messung wie ohne Diagnose läuft. Ruhepulsmessung
-/// (FR-0214) und Kamerasuche rufen das nicht auf.
+/// Was Tagesmessung (FR-0215) und Ruhepulsmessung (FR-0214) beim Start von der
+/// Kamera anfordern (FR-0217): ohne Entwicklermodus immer den Standard
+/// ([ppgCameraDiagnosticsDefault]) ohne ISP-Werte; im Entwicklermodus die
+/// gelesenen Schalter, die ISP-Werte je Bild nur mit [ispFrames] (Tagesmessung).
+/// Scheitert das Lesen von Entwicklermodus oder Schaltern, gilt der Standard
+/// ohne ISP-Werte.
 Future<({Set<PpgCameraDiagnostic> diagnostics, bool ispFrames})>
-morningCameraDiagnostics({
+ppgCameraDiagnosticsFor({
   required Future<bool> Function() developerMode,
   required PpgCameraDiagnosticsStore store,
+  required bool ispFrames,
 }) async {
   try {
     if (!await developerMode()) {
-      return (diagnostics: const <PpgCameraDiagnostic>{}, ispFrames: false);
+      return (diagnostics: ppgCameraDiagnosticsDefault, ispFrames: false);
     }
-    return (diagnostics: await store.read(), ispFrames: true);
+    return (diagnostics: await store.read(), ispFrames: ispFrames);
   } catch (_) {
-    return (diagnostics: const <PpgCameraDiagnostic>{}, ispFrames: false);
+    return (diagnostics: ppgCameraDiagnosticsDefault, ispFrames: false);
   }
 }

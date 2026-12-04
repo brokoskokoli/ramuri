@@ -86,11 +86,12 @@ void main() {
       expect(x.utcOffset, off);
     });
 
-    test('Version 6 (Neusperre der Belichtung) wird gespeichert, ältere '
-        'Datensätze mit Version 1 bis 5 bleiben lesbar und unverändert (Fake-Speicher)', () async {
+    test('Version 7 (reduzierte Bildverarbeitung) wird gespeichert, ältere '
+        'Datensätze mit Version 1 bis 6 bleiben lesbar und unverändert (Fake-Speicher)', () async {
       final store = FakeMorningStore(FakeStorageData());
-      final v6 = build(meas(ibis: const [1000, double.nan, 1020, 1010]))!;
-      expect(v6.methodVersion, 6);
+      final v7 = build(meas(ibis: const [1000, double.nan, 1020, 1010]))!;
+      expect(v7.methodVersion, ppgMethodVersion);
+      expect(ppgMethodVersion, 7);
       MorningMeasurement old(int version) => MorningMeasurement(
         measuredAt: local(7, version, 13).toUtc(),
         utcOffset: off,
@@ -108,11 +109,11 @@ void main() {
         outsideWindow: false,
       );
       final oldIds = {
-        for (final v in [1, 2, 3, 4, 5]) v: await store.add(old(v)),
+        for (final v in [1, 2, 3, 4, 5, 6]) v: await store.add(old(v)),
       };
-      final newId = await store.add(v6);
+      final newId = await store.add(v7);
       final byId = {for (final e in await store.list()) e.id: e.value};
-      expect(byId[newId]!.methodVersion, 6);
+      expect(byId[newId]!.methodVersion, 7);
       expect(byId[newId]!.method, 'camera-ppg');
       for (final MapEntry(key: v, value: id) in oldIds.entries) {
         final o = byId[id]!;
@@ -426,7 +427,48 @@ void main() {
       final plain = buildMorningRawSignal([frame(0)]);
       expect(plain.ispFrames, isNull);
       expect(plain.diagnostics, isEmpty);
-      expect(plain.withCameraDiagnostics, isFalse);
+      // Keine Schalter weicht vom Standard ab (FR-0217).
+      expect(plain.withCameraDiagnostics, isTrue);
+      final standard = buildMorningRawSignal([
+        frame(0),
+      ], diagnostics: ppgCameraDiagnosticsDefault);
+      expect(standard.diagnostics, ppgCameraDiagnosticsDefault);
+      expect(standard.withCameraDiagnostics, isFalse);
+      // Gleich viele Schalter, aber andere: weicht ab.
+      expect(
+        buildMorningRawSignal(
+          [frame(0)],
+          diagnostics: const {
+            PpgCameraDiagnostic.noiseReductionOff,
+            PpgCameraDiagnostic.edgeOff,
+            PpgCameraDiagnostic.tonemapLinear,
+            PpgCameraDiagnostic.awbFixed,
+          },
+        ).withCameraDiagnostics,
+        isTrue,
+      );
+      // Kamera bietet einen Schalter des Standards nicht an: weicht ab.
+      expect(
+        buildMorningRawSignal(
+          [frame(0)],
+          diagnostics: const {
+            PpgCameraDiagnostic.noiseReductionOff,
+            PpgCameraDiagnostic.edgeOff,
+            PpgCameraDiagnostic.tonemapLinear,
+          },
+        ).withCameraDiagnostics,
+        isTrue,
+      );
+      expect(
+        buildMorningRawSignal(
+          [frame(0)],
+          diagnostics: {
+            ...ppgCameraDiagnosticsDefault,
+            PpgCameraDiagnostic.awbFixed,
+          },
+        ).withCameraDiagnostics,
+        isTrue,
+      );
       // Variante ohne festen Weißabgleich wird nicht übernommen.
       expect(
         buildMorningRawSignal([

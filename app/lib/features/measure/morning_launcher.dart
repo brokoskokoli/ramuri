@@ -110,13 +110,15 @@ class _MorningMeasureHostState extends State<MorningMeasureHost> {
         ).read,
         choice: SettingsPpgCameraChoiceStore(widget.settings, widget.clock),
       ),
-      // Diagnose-Schalter und Werte je Bild nur im Entwicklermodus (FR-0217).
-      cameraDiagnostics: () => morningCameraDiagnostics(
+      // Standard der Bildverarbeitung, im Entwicklermodus die Schalter und die
+      // Werte je Bild (FR-0217).
+      cameraDiagnostics: () => ppgCameraDiagnosticsFor(
         developerMode: SettingsDeveloperModeStore(
           widget.settings,
           widget.clock,
         ).read,
         store: SettingsPpgCameraDiagnosticsStore(widget.settings, widget.clock),
+        ispFrames: true,
       ),
       autoTick: widget.autoTick,
       validationState: widget.validationState,

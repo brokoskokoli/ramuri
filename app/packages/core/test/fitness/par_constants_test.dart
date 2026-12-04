@@ -809,7 +809,7 @@ final Map<String, List<Object>> parCodeValues = {
     ..._doc(
       [3],
       'Version, ab der PAR-230 gilt; die aktuelle Version (ppgMethodVersion) '
-      'ist seit der Neusperre der Belichtung (PAR-245, PAR-246) 6.',
+      'ist seit der reduzierten Bildverarbeitung (ADR-0011) 7.',
     ),
   ],
   'PAR-245': [
@@ -817,7 +817,7 @@ final Map<String, List<Object>> parCodeValues = {
       [20, 0.5, 1.5],
       'Kotlin-Konstanten in PpgCameraLogic.kt, geprüft in PpgCameraLogicTest.',
     ),
-    ppgMethodVersion,
+    ..._doc([6], 'Version, ab der PAR-245 gilt (aktuell ppgMethodVersion).'),
   ],
   'PAR-246': [
     ..._doc([
@@ -827,7 +827,7 @@ final Map<String, List<Object>> parCodeValues = {
     // Fensterbeginn frühestens so lange nach der neuen Sperre wie beim ersten Mal.
     ppgSearchStartMin(relockedAt: 60) - 60,
     ppgSearchMaxRecordSeconds,
-    ppgMethodVersion,
+    ..._doc([6], 'Version, ab der PAR-246 gilt (aktuell ppgMethodVersion).'),
   ],
   'PAR-247': [
     _sec(_mis.speedWindow),
