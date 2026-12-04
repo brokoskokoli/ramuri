@@ -11,11 +11,17 @@
 //    der Empfehlung
 //  3 zurueck auf "fix": die Einheit kehrt zurueck (Grund adaptationFixed),
 //    die Empfehlung steht wieder da
+// Vorher, eigener Fall ohne Morgenmessungen (FR-0224, PAR-241): Nachtrag
+// "Kraft Beine/Hüfte", "mittel", gestern ueber den Verlauf; "adaptiv" lockert
+// die harte Einheit von heute mit Begruendung, "fix" stellt sie her und
+// "Heute" zeigt Text 1 mit "Locker laufen", Loeschen nimmt den Hinweis weg.
 // Ausgabe: Zeilen "E2E_<zeit> ...", synthetische Werte. Marker "SHOT <name>".
 import 'package:core/core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:intl/intl.dart';
+import 'package:running_app/l10n/app_localizations.dart';
 import 'package:running_app/system_clock.dart';
 
 import 'support/e2e_support.dart';
@@ -79,8 +85,12 @@ MorningMeasurement _morning(DateTime d, int day) => MorningMeasurement(
 );
 
 /// Ziel und Plan ab [today] (Ortstag); Ergebnis: Tag der ersten harten
-/// Einheit ab heute (Ortstag).
-Future<DateTime> _seedPlan(StorageSession s, DateTime today) async {
+/// Einheit ab heute (Ortstag), die [accept] erfuellt.
+Future<DateTime> _seedPlan(
+  StorageSession s,
+  DateTime today, {
+  bool Function(DateTime day) accept = _any,
+}) async {
   final day = _planDay(today);
   final goal = _goal(day);
   await (s as GoalStorage).goals.save(goal, today: day);
@@ -96,12 +106,15 @@ Future<DateTime> _seedPlan(StorageSession s, DateTime today) async {
   );
   for (var n = 0; n < 28; n++) {
     final u = await plans.unitOn(day.add(Duration(days: n)));
-    if (u != null && u.isHard && recoveryEasable(u)) {
-      return DateTime(today.year, today.month, today.day + n);
+    final local = DateTime(today.year, today.month, today.day + n);
+    if (u != null && u.isHard && recoveryEasable(u) && accept(local)) {
+      return local;
     }
   }
   fail('keine harte Einheit in vier Wochen');
 }
+
+bool _any(DateTime _) => true;
 
 Future<PlanUnit?> _unit(WidgetTester t, StorageSession s, DateTime d) =>
     t.runAsync<PlanUnit?>(() => (s as PlanStorage).plans.unitOn(_planDay(d)));
@@ -137,6 +150,181 @@ Future<void> _switchTo(WidgetTester t, String key) async {
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'Beintraining gestern: adaptiv lockert mit Begruendung, fix zeigt den '
+    'Hinweis, Loeschen nimmt ihn weg',
+    reportingFailures((t) async {
+      step('PLANLEGS L0 start');
+      final w = buildWorld();
+      await startApp(t, w);
+      await setupIfShown(t);
+      final s = await session(t, w);
+      await t.pumpWidget(const SizedBox());
+      await pumpFor(t, const Duration(seconds: 1));
+      final today = _today(w.deps.clock);
+      // "Gestern" muss im Monat der Datumswahl liegen: kein Monatserster.
+      final d = (await t.runAsync(
+        () => _seedPlan(s, today, accept: (day) => day.day > 1),
+      ))!;
+      final clock = _FixedClock(_at(d, 0, 9));
+      log('L0 harter_tag=${_planDay(d).toIso8601String().substring(0, 10)}');
+      await t.runAsync(
+        () => s.settings.set(
+          planLastCheckDayKey,
+          isoDay(_planDay(d)),
+          at: clock.now(),
+        ),
+      );
+      final hard = (await _unit(t, s, d))!;
+      expect(hard.isHard, isTrue, reason: 'L0 harte Einheit heute');
+
+      step('PLANLEGS L1 adaptiv');
+      final w1 = buildWorld(clock: clock);
+      await startApp(t, w1);
+      await waitFor(t, () => has('home_overview'), 'Heute');
+      await _switchTo(t, 'plan_adapt_adaptive');
+      final end1 = DateTime.now().add(const Duration(seconds: 40));
+      while (await _mode(t, s) != PlanAdaptationMode.adaptive) {
+        if (DateTime.now().isAfter(end1)) {
+          fail('nach 40 s nicht erreicht: Modus adaptiv');
+        }
+        await pumpFor(t, const Duration(milliseconds: 200));
+      }
+      expect(
+        (await _unit(t, s, d))!.isHard,
+        isTrue,
+        reason: 'L1 ohne Nachtrag bleibt die Einheit hart',
+      );
+
+      step('PLANLEGS L2 nachtrag_gestern');
+      await tapKey(t, 'home_history');
+      await waitFor(t, () => has('manual_add'), 'Verlauf mit manual_add');
+      await tapKey(t, 'manual_add');
+      await waitFor(t, () => has('manual_date'), 'Nachtrag offen');
+      await tapKey(t, 'manual_date');
+      final yesterday = DateTime(d.year, d.month, d.day - 1);
+      final dayCell = find.text('${yesterday.day}');
+      await waitFor(t, () => dayCell.evaluate().isNotEmpty, 'Datumswahl offen');
+      await t.tap(dayCell.last);
+      await pumpFor(t, const Duration(milliseconds: 500));
+      await t.tap(find.text('OK').last);
+      await waitFor(
+        t,
+        () => find.text('OK').evaluate().isEmpty,
+        'Datumswahl geschlossen',
+      );
+      await tapKey(t, 'manual_kind_strength_legs');
+      await waitFor(
+        t,
+        () => has('manual_leg_level_moderate'),
+        'Stufe sichtbar',
+      );
+      await tapKey(t, 'manual_leg_level_moderate');
+      final minutes = find.byKey(const Key('manual_minutes'));
+      await t.ensureVisible(minutes);
+      await t.enterText(minutes, '45');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await waitKeyboardClosed(t, 'manual_rpe_7');
+      await tapKey(t, 'manual_rpe_7');
+      await tapKey(t, 'manual_save');
+      await waitFor(t, () => !has('manual_save'), 'Nachtrag gespeichert');
+      final stored = (await t.runAsync(() => s.manualTrainings.list()))!;
+      expect(stored, hasLength(1), reason: 'L2 ein Nachtrag');
+      final id = stored.single.id;
+      expect(stored.single.training.kind, ManualTrainingKind.strengthLegs);
+      expect(stored.single.training.legLevel, LegTrainingLevel.moderate);
+      final end2 = DateTime.now().add(const Duration(seconds: 40));
+      while ((await _unit(t, s, d))!.isHard) {
+        if (DateTime.now().isAfter(end2)) {
+          fail('nach 40 s nicht erreicht: Einheit locker nach Beintraining');
+        }
+        await pumpFor(t, const Duration(milliseconds: 200));
+      }
+      final h2 = await _history(t, s);
+      expect(h2.last.reason, planReasonLegTraining, reason: 'L2 Grund');
+      expect(
+        (await _unit(t, s, d))!.kind,
+        PlanUnitKind.easy,
+        reason: 'L2 lockerer Lauf heute',
+      );
+      await tapKey(t, 'home_plan');
+      await waitFor(t, () => has('plan_change_reason'), 'Begruendung im Plan');
+      final l = AppLocalizations.of(
+        t.element(find.byKey(const Key('plan_change_reason'))),
+      );
+      final format = DateFormat.MMMEd(l.localeName);
+      final reason = l.planAdaptReasonLegTraining(
+        LegTrainingLevel.moderate.name,
+        format.format(_planDay(yesterday)),
+        format.format(_planDay(d)),
+      );
+      log('L2 grund=${txt('plan_change_reason')}');
+      expect(txt('plan_change_reason'), contains(reason));
+      await shot(t, 'l2_plan');
+
+      step('PLANLEGS L3 fix_hinweis');
+      await _switchTo(t, 'plan_adapt_fixed');
+      final end3 = DateTime.now().add(const Duration(seconds: 40));
+      while (!(await _unit(t, s, d))!.isHard) {
+        if (DateTime.now().isAfter(end3)) {
+          fail('nach 40 s nicht erreicht: Einheit zurueck nach fix');
+        }
+        await pumpFor(t, const Duration(milliseconds: 200));
+      }
+      expect(
+        (await _unit(t, s, d))!.kind,
+        hard.kind,
+        reason: 'L3 urspruengliche Art',
+      );
+      await tapKey(t, 'home_today');
+      await waitFor(t, () => has('home_recovery_text'), 'Hinweis auf Heute');
+      log('L3 hinweis=${txt('home_recovery_text')}');
+      expect(
+        txt('home_recovery_text'),
+        startsWith(l.recoveryLegTraining(1, LegTrainingLevel.moderate.name)),
+        reason: 'L3 Text 1',
+      );
+      expect(has('home_recovery_easy'), isTrue, reason: 'L3 Locker laufen');
+      await shot(t, 'l3_heute');
+
+      step('PLANLEGS L4 loeschen');
+      await tapKey(t, 'home_history');
+      await waitFor(
+        t,
+        () => has('manual_delete_$id'),
+        'Zeile manual_delete_$id',
+      );
+      await tapKey(t, 'manual_delete_$id');
+      await waitFor(t, () => has('manual_delete_confirm'), 'Rueckfrage');
+      await tapDialog(t, 'manual_delete_confirm');
+      await waitFor(t, () => !has('manual_training_$id'), 'Zeile entfernt');
+      await tapKey(t, 'home_today');
+      await waitFor(t, () => has('home_overview'), 'Heute');
+      await waitFor(
+        t,
+        () => !has('home_recovery_easy'),
+        'kein Hinweis nach Loeschen',
+      );
+      if (has('home_recovery_text')) {
+        expect(
+          txt('home_recovery_text'),
+          isNot(
+            startsWith(
+              l.recoveryLegTraining(1, LegTrainingLevel.moderate.name),
+            ),
+          ),
+          reason: 'L4 kein Beintrainingshinweis',
+        );
+      }
+      expect(
+        (await _unit(t, s, d))!.kind,
+        hard.kind,
+        reason: 'L4 harte Einheit bleibt',
+      );
+      log('L4 ok');
+    }),
+  );
 
   testWidgets(
     'Plananpassung an Erholung: fix mit Empfehlung, adaptiv lockert, zurueck',
