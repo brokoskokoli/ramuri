@@ -33,8 +33,37 @@ Future<bool> adoptImportedExercise(
   return saved == true;
 }
 
+/// Bezeichnung der Art eines Nachtrags (FR-0199, DEC-0077); im Nachtrag und
+/// im Verlauf dieselbe.
+String manualKindLabel(AppLocalizations l10n, ManualTrainingKind kind) =>
+    switch (kind) {
+      ManualTrainingKind.run => l10n.manualKindRun,
+      ManualTrainingKind.strengthLegs => l10n.manualKindStrengthLegs,
+      ManualTrainingKind.strengthUpper => l10n.manualKindStrengthUpper,
+      ManualTrainingKind.other => l10n.manualKindOther,
+    };
+
+/// Bezeichnung der Stufe beim Beintraining (PAR-238).
+String legLevelLabel(AppLocalizations l10n, LegTrainingLevel level) =>
+    switch (level) {
+      LegTrainingLevel.light => l10n.manualLegLevelLight,
+      LegTrainingLevel.moderate => l10n.manualLegLevelModerate,
+      LegTrainingLevel.hard => l10n.manualLegLevelHard,
+    };
+
+/// Art eines Nachtrags mit Stufe, wie der Verlauf sie zeigt, z. B.
+/// „Kraft Beine/Hüfte · hart“.
+String manualKindText(AppLocalizations l10n, ManualTraining t) {
+  final kind = manualKindLabel(l10n, t.kind);
+  final level = t.legLevel;
+  return level == null
+      ? kind
+      : l10n.manualRowKindLevel(kind, legLevelLabel(l10n, level));
+}
+
 /// Training nachtragen oder ändern (FR-0199): Datum (Standard heute, nie nach
-/// heute), Art (Lauf / Sonstiges), Dauer in Minuten und RPE (Pflicht). Nichts
+/// heute), Art (Lauf, Kraft Beine/Hüfte, Kraft Oberkörper/Rumpf, Sonstiges;
+/// bei Beinen die Stufe nach PAR-238, Vorgabe „mittel“), Dauer in Minuten und RPE (Pflicht). Nichts
 /// ist vorausgewählt außer Datum und Art. Gibt `true` zurück, wenn gespeichert
 /// wurde. Inhalte stehen nie in Meldungen oder Logs.
 /// Vorbelegung des Nachtrags aus einer importierten Einheit (K62 F2): Tag, Art
@@ -84,6 +113,9 @@ class ManualTrainingScreen extends StatefulWidget {
 class _ManualTrainingScreenState extends State<ManualTrainingScreen> {
   late DateTime _day;
   late ManualTrainingKind _kind;
+
+  /// Stufe beim Beintraining; zählt nur bei [ManualTrainingKind.strengthLegs].
+  LegTrainingLevel _legLevel = LegTrainingLevel.moderate;
   int? _rpe;
   final _minutes = TextEditingController();
   bool _submitted = false;
@@ -99,6 +131,7 @@ class _ManualTrainingScreenState extends State<ManualTrainingScreen> {
     final p = t == null ? widget.prefill : null;
     _day = t?.day ?? p?.day ?? _todayDate;
     _kind = t?.kind ?? p?.kind ?? widget.initialKind ?? ManualTrainingKind.run;
+    _legLevel = t?.legLevel ?? LegTrainingLevel.moderate;
     _rpe = t?.rpe;
     if (t != null) _minutes.text = '${t.duration.inMinutes}';
     if (p != null) _minutes.text = '${p.minutes}';
@@ -142,6 +175,8 @@ class _ManualTrainingScreenState extends State<ManualTrainingScreen> {
         kind: _kind,
         duration: Duration(minutes: minutes),
         rpe: rpe,
+        // Die Stufe gehört nur zu „Kraft Beine/Hüfte“ (PAR-238).
+        legLevel: _kind == ManualTrainingKind.strengthLegs ? _legLevel : null,
         // Beim Ändern bleibt die Herkunft; neu nur aus der Übernahme.
         hcId: widget.existing?.training.hcId ?? widget.prefill?.hcId,
       );
@@ -207,21 +242,57 @@ class _ManualTrainingScreenState extends State<ManualTrainingScreen> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  SubjectiveChoice(
-                    key: const Key('manual_kind_run'),
-                    label: l10n.manualKindRun,
-                    selected: _kind == ManualTrainingKind.run,
-                    onTap: () => setState(() => _kind = ManualTrainingKind.run),
-                  ),
-                  SubjectiveChoice(
-                    key: const Key('manual_kind_other'),
-                    label: l10n.manualKindOther,
-                    selected: _kind == ManualTrainingKind.other,
-                    onTap: () =>
-                        setState(() => _kind = ManualTrainingKind.other),
-                  ),
+                  for (final (key, kind) in const [
+                    ('manual_kind_run', ManualTrainingKind.run),
+                    (
+                      'manual_kind_strength_legs',
+                      ManualTrainingKind.strengthLegs,
+                    ),
+                    (
+                      'manual_kind_strength_upper',
+                      ManualTrainingKind.strengthUpper,
+                    ),
+                    ('manual_kind_other', ManualTrainingKind.other),
+                  ])
+                    SubjectiveChoice(
+                      key: Key(key),
+                      label: manualKindLabel(l10n, kind),
+                      selected: _kind == kind,
+                      onTap: () => setState(() => _kind = kind),
+                    ),
                 ],
               ),
+              if (_kind == ManualTrainingKind.strengthLegs) ...[
+                const SizedBox(height: 20),
+                Semantics(
+                  header: true,
+                  child: Text(l10n.manualLegLevel, style: text.titleSmall),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  key: const Key('manual_leg_level'),
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final level in LegTrainingLevel.values)
+                      SubjectiveChoice(
+                        key: Key('manual_leg_level_${level.name}'),
+                        label: legLevelLabel(l10n, level),
+                        semanticLabel:
+                            '${l10n.manualKindStrengthLegs}, '
+                            '${legLevelLabel(l10n, level)}',
+                        selected: _legLevel == level,
+                        onTap: () => setState(() => _legLevel = level),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  l10n.manualLegLevelHardHelp,
+                  key: const Key('manual_leg_level_help'),
+                  style: text.bodySmall?.copyWith(color: c.textMuted),
+                ),
+              ],
               const SizedBox(height: 20),
               TextField(
                 key: const Key('manual_minutes'),
