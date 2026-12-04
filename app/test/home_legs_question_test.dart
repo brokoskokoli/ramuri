@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:running_app/data_changes.dart';
 import 'package:running_app/features/home/home_screen.dart';
+import 'package:running_app/features/home/legs_question_card.dart';
 import 'package:running_app/features/plan/plan_controller.dart';
 import 'package:running_app/features/plan/plan_data_reader.dart';
 import 'package:running_app/features/plan/plan_recovery_trigger.dart';
@@ -347,6 +348,48 @@ void main() {
   });
 
   group('Mitternacht und Zeitzone', () {
+    testWidgets('Karte allein über Mitternacht, ohne Neuladen: Auswahl des '
+        'Vortags zählt nicht, Tippen speichert für den neuen Tag', (
+      tester,
+    ) async {
+      final clock = FakeClock(_at(23, 59));
+      final s = await FakeStorage().open(_appKey);
+      final legs = _legs(s);
+      var changes = 0;
+      Widget card() => MaterialApp(
+        theme: RamuriTheme.light,
+        locale: const Locale('de'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: LegsQuestionCard(
+              store: legs,
+              clock: clock,
+              onChanged: () => changes++,
+              onReport: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(card());
+      await tester.pumpAndSettle();
+      await _tapLevel(tester, 3);
+      expect(_selected(tester), 3);
+      clock.set(_at(24, 1));
+      // Neuer Aufbau ohne Neuladen: die Angabe vom 11. ist nicht die heutige.
+      await tester.pumpWidget(card());
+      expect(_selected(tester), isNull);
+      // „wie sonst“ erneut: neue Angabe für den 12., keine Löschung.
+      await _tapLevel(tester, 3);
+      expect(await legs.legFeelings(), [
+        (_day, LegFeeling.usual),
+        (DateTime.utc(2026, 11, 12), LegFeeling.usual),
+      ]);
+      expect(_selected(tester), 3);
+      expect(changes, 2);
+    });
+
     for (final offset in const [Duration(hours: -8), Duration(hours: 14)]) {
       testWidgets('Versatz ${offset.inHours} h: 23:59 gehört zu diesem Tag, '
           'um 00:01 keine Angabe', (tester) async {
