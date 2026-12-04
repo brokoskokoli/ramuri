@@ -175,11 +175,21 @@ Future<void> _onHome(WidgetTester t) async {
 /// "Heute" ist eine Liste, die nur die sichtbaren Karten baut: nach dem Tipp
 /// auf die Morgenfrage (unten) liegt die Hinweiskarte oben ausserhalb und
 /// fehlt im Baum. Darum vor der Pruefung an den Anfang der Liste springen.
+Finder _homeList() => find.descendant(
+  of: find.byKey(const Key('home_screen')),
+  matching: find.byType(Scrollable),
+);
+
+/// Gegenstueck zu [_homeToTop]: zur Morgenfrage unten scrollen, bis [key]
+/// gebaut ist.
+Future<void> _homeScrollTo(WidgetTester t, String key) => t.scrollUntilVisible(
+  find.byKey(Key(key)),
+  300,
+  scrollable: _homeList().first,
+);
+
 Future<void> _homeToTop(WidgetTester t) async {
-  final list = find.descendant(
-    of: find.byKey(const Key('home_screen')),
-    matching: find.byType(Scrollable),
-  );
+  final list = _homeList();
   await waitFor(t, () => list.evaluate().isNotEmpty, 'Liste von Heute');
   t.state<ScrollableState>(list.first).position.jumpTo(0);
   await pumpFor(t, const Duration(milliseconds: 300));
@@ -507,6 +517,7 @@ void main() {
       // Aufraeumen: Angabe loeschen (der naechste Fall beginnt ohne Angabe,
       // Modus bleibt "fix" wie die Vorgabe), Karte "Plan angepasst" als
       // gesehen bestaetigen.
+      await _homeScrollTo(t, 'home_legs_level_5');
       await tapKey(t, 'home_legs_level_5');
       await waitFor(t, _legsNoneSelected, 'keine Stufe mehr gewaehlt');
       expect(
@@ -516,14 +527,15 @@ void main() {
         isNull,
         reason: 'F4 Angabe geloescht',
       );
-      if (has('plan_change_seen')) {
-        await tapKey(t, 'plan_change_seen');
-        await waitFor(
-          t,
-          () => !has('plan_change_card'),
-          'Karte nach plan_change_seen weg',
-        );
-      }
+      // Die Karte steht oben: dorthin zurueck, sonst ist sie nicht gebaut.
+      await _homeToTop(t);
+      await waitFor(t, () => has('plan_change_seen'), 'Karte Plan angepasst');
+      await tapKey(t, 'plan_change_seen');
+      await waitFor(
+        t,
+        () => !has('plan_change_card'),
+        'Karte nach plan_change_seen weg',
+      );
       log('F4 ok');
     }),
   );
