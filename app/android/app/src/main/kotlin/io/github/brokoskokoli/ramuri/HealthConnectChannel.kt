@@ -253,7 +253,7 @@ class HealthConnectChannel(
         const val CHANNEL = "ramuri/health"
         const val REQUEST = 6005
 
-        /** Connect-Client 1.1.0 (HealthPermissionsRequestContract): ab SDK 34 der Laufzeitrechte-Vertrag, darunter der Intent von Health Connect. */
+        /** Connect-Client 1.2.0-alpha03 (HealthPermissionsRequestContract, Schwelle wie in 1.1.0): ab SDK 34 der Laufzeitrechte-Vertrag, darunter der Intent von Health Connect. */
         fun usesRuntimePermissions(sdkInt: Int): Boolean = sdkInt >= 34
         const val INSTALL_MARKET = "market://details?id=com.google.android.apps.healthdata"
         const val INSTALL_WEB = "https://play.google.com/store/apps/details?id=com.google.android.apps.healthdata"
