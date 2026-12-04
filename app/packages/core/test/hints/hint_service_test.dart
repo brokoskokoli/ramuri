@@ -462,6 +462,82 @@ void main() {
     );
   });
 
+  group('Morgenfrage „Beine“ über Mitternacht (PAR-244, „fix“)', () {
+    void unitOn(DateTime day, PlanUnitKind kind, int id) {
+      fs.data.planVersions[1] = PlanVersionRecord(
+        id: 1,
+        goalId: 1,
+        createdAt: recalcNow,
+        validFrom: DateTime.utc(2020),
+        trigger: PlanTrigger.create,
+        reason: 'start',
+        version: const PlanVersion(),
+        inputsJson: '{}',
+        summaryJson: '{}',
+      );
+      fs.data.planUnits[id] = PlanUnit(
+        id: id,
+        day: day,
+        kind: kind,
+        phase: PlanPhase.build,
+        weekIndex: 0,
+        minutes: 40,
+        segments: const [],
+      );
+      fs.data.planUnitPlan[id] = 1;
+    }
+
+    HintService at(DateTime utc, Duration offset) => HintService(
+      session: w.session,
+      clock: FakeClock(utc, utcOffset: offset),
+    );
+
+    DateTime utcOf(DateTime local, Duration offset) => local.subtract(offset);
+
+    for (final offset in const [Duration(hours: -8), Duration(hours: 14)]) {
+      test('Versatz ${offset.inHours} h: Angabe 5 für T, 23:59 an T Hinweis '
+          '„Stufe 5, fix“ mit „Locker laufen“; 00:01 an T+1 harte Einheit '
+          'ohne Hinweis', () async {
+        final t = DateTime.utc(2030, 3, 1);
+        final next = t.add(const Duration(days: 1));
+        await (w.session as LegFeelingStorage).legFeelings.setLegFeeling(
+          t,
+          LegFeeling.muchWorse,
+        );
+        unitOn(t, PlanUnitKind.intervals, 1);
+        unitOn(next, PlanUnitKind.intervals, 2);
+        final late = (await at(
+          utcOf(DateTime.utc(2030, 3, 1, 23, 59), offset),
+          offset,
+        ).today()).hint;
+        expect(late?.code, HintCode.legFeeling);
+        expect(late?.action, HintAction.easyRun);
+        expect(late?.evidenceOf(EvidenceKey.legFeelingLevel), 5);
+        final early = await at(
+          utcOf(DateTime.utc(2030, 3, 2, 0, 1), offset),
+          offset,
+        ).today();
+        expect(early.hint?.code, isNot(HintCode.legFeeling));
+      });
+    }
+
+    test('liest die Angabe von heute, nicht die von gestern', () async {
+      await (w.session as LegFeelingStorage).legFeelings.setLegFeeling(
+        ago(1),
+        LegFeeling.muchWorse,
+      );
+      unitOn(today, PlanUnitKind.tempo, 1);
+      expect((await service.today()).hint?.code, isNot(HintCode.legFeeling));
+      await (w.session as LegFeelingStorage).legFeelings.setLegFeeling(
+        today,
+        LegFeeling.worse,
+      );
+      final h = (await service.today()).hint!;
+      expect(h.code, HintCode.legFeeling);
+      expect(h.evidenceOf(EvidenceKey.legFeelingLevel), 4);
+    });
+  });
+
   group('PAR-242: Einheit an einem Abstandstag zählt für PAR-182 nicht als '
       'RPE ≥ 6 (Tag der Einheit)', () {
     Future<void> legs(int daysAgo, LegTrainingLevel level) =>
