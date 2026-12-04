@@ -326,7 +326,7 @@ void main() {
     expect(s.cam.torchOn, isFalse);
   });
 
-  for (final locale in ['de', 'en'])
+  for (final locale in ['de', 'en']) {
     for (final (purpose, shown) in [
       (CameraFinderPurpose.measurement, true),
       (CameraFinderPurpose.settings, true),
@@ -405,6 +405,7 @@ void main() {
         expect(await choice.readAuto(), _std);
       });
     }
+  }
 
   testWidgets(
     'Zurück: Vorschau gestoppt, Taschenlampe aus, nichts gespeichert',
