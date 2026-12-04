@@ -11348,6 +11348,16 @@ class ManualTrainings extends Table
     $customConstraints:
         'CHECK (leg_level IN (\'light\', \'moderate\', \'hard\'))',
   );
+  static const VerificationMeta _hcAutoMeta = const VerificationMeta('hcAuto');
+  late final GeneratedColumn<int> hcAuto = GeneratedColumn<int>(
+    'hc_auto',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    $customConstraints: 'NOT NULL DEFAULT 0 CHECK (typeof(hc_auto) = \'integer\' AND hc_auto IN (0, 1) AND(hc_auto = 0 OR hc_id IS NOT NULL))',
+    defaultValue: const CustomExpression('0'),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -11357,6 +11367,7 @@ class ManualTrainings extends Table
     rpe,
     hcId,
     legLevel,
+    hcAuto,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -11417,6 +11428,12 @@ class ManualTrainings extends Table
         legLevel.isAcceptableOrUnknown(data['leg_level']!, _legLevelMeta),
       );
     }
+    if (data.containsKey('hc_auto')) {
+      context.handle(
+        _hcAutoMeta,
+        hcAuto.isAcceptableOrUnknown(data['hc_auto']!, _hcAutoMeta),
+      );
+    }
     return context;
   }
 
@@ -11454,6 +11471,10 @@ class ManualTrainings extends Table
         DriftSqlType.string,
         data['${effectivePrefix}leg_level'],
       ),
+      hcAuto: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}hc_auto'],
+      )!,
     );
   }
 
@@ -11486,6 +11507,11 @@ class ManualTrainingRow extends DataClass
   /// lässt diese Zeilen stehen.
   final String? hcId;
   final String? legLevel;
+
+  /// Schema 22: 1 = automatisch aus Health Connect übernommen und seither nicht
+  /// von Hand geändert (FR-0199); nur mit `hc_id`. Spaltenprüfung statt
+  /// Tabellenprüfung, damit die Migration die Spalte anhängen kann.
+  final int hcAuto;
   const ManualTrainingRow({
     required this.id,
     required this.day,
@@ -11494,6 +11520,7 @@ class ManualTrainingRow extends DataClass
     required this.rpe,
     this.hcId,
     this.legLevel,
+    required this.hcAuto,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -11509,6 +11536,7 @@ class ManualTrainingRow extends DataClass
     if (!nullToAbsent || legLevel != null) {
       map['leg_level'] = Variable<String>(legLevel);
     }
+    map['hc_auto'] = Variable<int>(hcAuto);
     return map;
   }
 
@@ -11523,6 +11551,7 @@ class ManualTrainingRow extends DataClass
       legLevel: legLevel == null && nullToAbsent
           ? const Value.absent()
           : Value(legLevel),
+      hcAuto: Value(hcAuto),
     );
   }
 
@@ -11539,6 +11568,7 @@ class ManualTrainingRow extends DataClass
       rpe: serializer.fromJson<int>(json['rpe']),
       hcId: serializer.fromJson<String?>(json['hc_id']),
       legLevel: serializer.fromJson<String?>(json['leg_level']),
+      hcAuto: serializer.fromJson<int>(json['hc_auto']),
     );
   }
   @override
@@ -11552,6 +11582,7 @@ class ManualTrainingRow extends DataClass
       'rpe': serializer.toJson<int>(rpe),
       'hc_id': serializer.toJson<String?>(hcId),
       'leg_level': serializer.toJson<String?>(legLevel),
+      'hc_auto': serializer.toJson<int>(hcAuto),
     };
   }
 
@@ -11563,6 +11594,7 @@ class ManualTrainingRow extends DataClass
     int? rpe,
     Value<String?> hcId = const Value.absent(),
     Value<String?> legLevel = const Value.absent(),
+    int? hcAuto,
   }) => ManualTrainingRow(
     id: id ?? this.id,
     day: day ?? this.day,
@@ -11571,6 +11603,7 @@ class ManualTrainingRow extends DataClass
     rpe: rpe ?? this.rpe,
     hcId: hcId.present ? hcId.value : this.hcId,
     legLevel: legLevel.present ? legLevel.value : this.legLevel,
+    hcAuto: hcAuto ?? this.hcAuto,
   );
   ManualTrainingRow copyWithCompanion(ManualTrainingsCompanion data) {
     return ManualTrainingRow(
@@ -11581,6 +11614,7 @@ class ManualTrainingRow extends DataClass
       rpe: data.rpe.present ? data.rpe.value : this.rpe,
       hcId: data.hcId.present ? data.hcId.value : this.hcId,
       legLevel: data.legLevel.present ? data.legLevel.value : this.legLevel,
+      hcAuto: data.hcAuto.present ? data.hcAuto.value : this.hcAuto,
     );
   }
 
@@ -11593,14 +11627,15 @@ class ManualTrainingRow extends DataClass
           ..write('durationS: $durationS, ')
           ..write('rpe: $rpe, ')
           ..write('hcId: $hcId, ')
-          ..write('legLevel: $legLevel')
+          ..write('legLevel: $legLevel, ')
+          ..write('hcAuto: $hcAuto')
           ..write(')'))
         .toString();
   }
 
   @override
   int get hashCode =>
-      Object.hash(id, day, kind, durationS, rpe, hcId, legLevel);
+      Object.hash(id, day, kind, durationS, rpe, hcId, legLevel, hcAuto);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -11611,7 +11646,8 @@ class ManualTrainingRow extends DataClass
           other.durationS == this.durationS &&
           other.rpe == this.rpe &&
           other.hcId == this.hcId &&
-          other.legLevel == this.legLevel);
+          other.legLevel == this.legLevel &&
+          other.hcAuto == this.hcAuto);
 }
 
 class ManualTrainingsCompanion extends UpdateCompanion<ManualTrainingRow> {
@@ -11622,6 +11658,7 @@ class ManualTrainingsCompanion extends UpdateCompanion<ManualTrainingRow> {
   final Value<int> rpe;
   final Value<String?> hcId;
   final Value<String?> legLevel;
+  final Value<int> hcAuto;
   const ManualTrainingsCompanion({
     this.id = const Value.absent(),
     this.day = const Value.absent(),
@@ -11630,6 +11667,7 @@ class ManualTrainingsCompanion extends UpdateCompanion<ManualTrainingRow> {
     this.rpe = const Value.absent(),
     this.hcId = const Value.absent(),
     this.legLevel = const Value.absent(),
+    this.hcAuto = const Value.absent(),
   });
   ManualTrainingsCompanion.insert({
     this.id = const Value.absent(),
@@ -11639,6 +11677,7 @@ class ManualTrainingsCompanion extends UpdateCompanion<ManualTrainingRow> {
     required int rpe,
     this.hcId = const Value.absent(),
     this.legLevel = const Value.absent(),
+    this.hcAuto = const Value.absent(),
   }) : day = Value(day),
        kind = Value(kind),
        durationS = Value(durationS),
@@ -11651,6 +11690,7 @@ class ManualTrainingsCompanion extends UpdateCompanion<ManualTrainingRow> {
     Expression<int>? rpe,
     Expression<String>? hcId,
     Expression<String>? legLevel,
+    Expression<int>? hcAuto,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -11660,6 +11700,7 @@ class ManualTrainingsCompanion extends UpdateCompanion<ManualTrainingRow> {
       if (rpe != null) 'rpe': rpe,
       if (hcId != null) 'hc_id': hcId,
       if (legLevel != null) 'leg_level': legLevel,
+      if (hcAuto != null) 'hc_auto': hcAuto,
     });
   }
 
@@ -11671,6 +11712,7 @@ class ManualTrainingsCompanion extends UpdateCompanion<ManualTrainingRow> {
     Value<int>? rpe,
     Value<String?>? hcId,
     Value<String?>? legLevel,
+    Value<int>? hcAuto,
   }) {
     return ManualTrainingsCompanion(
       id: id ?? this.id,
@@ -11680,6 +11722,7 @@ class ManualTrainingsCompanion extends UpdateCompanion<ManualTrainingRow> {
       rpe: rpe ?? this.rpe,
       hcId: hcId ?? this.hcId,
       legLevel: legLevel ?? this.legLevel,
+      hcAuto: hcAuto ?? this.hcAuto,
     );
   }
 
@@ -11707,6 +11750,9 @@ class ManualTrainingsCompanion extends UpdateCompanion<ManualTrainingRow> {
     if (legLevel.present) {
       map['leg_level'] = Variable<String>(legLevel.value);
     }
+    if (hcAuto.present) {
+      map['hc_auto'] = Variable<int>(hcAuto.value);
+    }
     return map;
   }
 
@@ -11719,7 +11765,8 @@ class ManualTrainingsCompanion extends UpdateCompanion<ManualTrainingRow> {
           ..write('durationS: $durationS, ')
           ..write('rpe: $rpe, ')
           ..write('hcId: $hcId, ')
-          ..write('legLevel: $legLevel')
+          ..write('legLevel: $legLevel, ')
+          ..write('hcAuto: $hcAuto')
           ..write(')'))
         .toString();
   }
@@ -16208,6 +16255,59 @@ class HealthExercises extends Table
     $customConstraints:
         'CHECK (offset_s IS NULL OR typeof(offset_s) = \'integer\')',
   );
+  static const VerificationMeta _rpeMeta = const VerificationMeta('rpe');
+  late final GeneratedColumn<double> rpe = GeneratedColumn<double>(
+    'rpe',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    $customConstraints: 'CHECK (rpe IS NULL OR(typeof(rpe) IN (\'real\', \'integer\') AND rpe BETWEEN 0 AND 10))',
+  );
+  static const VerificationMeta _strengthAreaMeta = const VerificationMeta(
+    'strengthArea',
+  );
+  late final GeneratedColumn<String> strengthArea = GeneratedColumn<String>(
+    'strength_area',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    $customConstraints: 'CHECK (strength_area IS NULL OR strength_area IN (\'legs\', \'upper\'))',
+  );
+  static const VerificationMeta _legLevelMeta = const VerificationMeta(
+    'legLevel',
+  );
+  late final GeneratedColumn<String> legLevel = GeneratedColumn<String>(
+    'leg_level',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    $customConstraints: 'CHECK (leg_level IS NULL OR(leg_level IN (\'light\', \'moderate\', \'hard\') AND strength_area IS \'legs\'))',
+  );
+  static const VerificationMeta _autoStateMeta = const VerificationMeta(
+    'autoState',
+  );
+  late final GeneratedColumn<String> autoState = GeneratedColumn<String>(
+    'auto_state',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    $customConstraints: 'CHECK (auto_state IS NULL OR auto_state IN (\'adopted_unseen\', \'adopted_seen\', \'declined\'))',
+  );
+  static const VerificationMeta _autoDayMeta = const VerificationMeta(
+    'autoDay',
+  );
+  late final GeneratedColumn<String> autoDay = GeneratedColumn<String>(
+    'auto_day',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    $customConstraints: 'CHECK (auto_day IS NULL OR(auto_day GLOB \'[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\' AND date(auto_day) IS auto_day))',
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -16217,6 +16317,11 @@ class HealthExercises extends Table
     startUs,
     endUs,
     offsetS,
+    rpe,
+    strengthArea,
+    legLevel,
+    autoState,
+    autoDay,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -16282,6 +16387,39 @@ class HealthExercises extends Table
         offsetS.isAcceptableOrUnknown(data['offset_s']!, _offsetSMeta),
       );
     }
+    if (data.containsKey('rpe')) {
+      context.handle(
+        _rpeMeta,
+        rpe.isAcceptableOrUnknown(data['rpe']!, _rpeMeta),
+      );
+    }
+    if (data.containsKey('strength_area')) {
+      context.handle(
+        _strengthAreaMeta,
+        strengthArea.isAcceptableOrUnknown(
+          data['strength_area']!,
+          _strengthAreaMeta,
+        ),
+      );
+    }
+    if (data.containsKey('leg_level')) {
+      context.handle(
+        _legLevelMeta,
+        legLevel.isAcceptableOrUnknown(data['leg_level']!, _legLevelMeta),
+      );
+    }
+    if (data.containsKey('auto_state')) {
+      context.handle(
+        _autoStateMeta,
+        autoState.isAcceptableOrUnknown(data['auto_state']!, _autoStateMeta),
+      );
+    }
+    if (data.containsKey('auto_day')) {
+      context.handle(
+        _autoDayMeta,
+        autoDay.isAcceptableOrUnknown(data['auto_day']!, _autoDayMeta),
+      );
+    }
     return context;
   }
 
@@ -16319,6 +16457,26 @@ class HealthExercises extends Table
         DriftSqlType.int,
         data['${effectivePrefix}offset_s'],
       ),
+      rpe: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}rpe'],
+      ),
+      strengthArea: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}strength_area'],
+      ),
+      legLevel: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}leg_level'],
+      ),
+      autoState: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}auto_state'],
+      ),
+      autoDay: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}auto_day'],
+      ),
     );
   }
 
@@ -16340,6 +16498,18 @@ class HealthExerciseRow extends DataClass
   final int startUs;
   final int endUs;
   final int? offsetS;
+
+  /// Schema 22 (FR-0023, FR-0199): RPE der Einheit (0 bis 10, NULL = nicht
+  /// geliefert); Bereich bei Krafttraining (`legs` Beine/Hüfte, `upper`
+  /// Oberkörper/Rumpf, NULL = andere Art oder nicht erkennbar); Stufe nur bei
+  /// `legs`; Stand der automatischen Übernahme (NULL = nicht automatisch
+  /// behandelt) und Ortstag der Übernahme. Spaltenprüfungen statt
+  /// Tabellenprüfungen, damit die Migration die Spalten anhängen kann.
+  final double? rpe;
+  final String? strengthArea;
+  final String? legLevel;
+  final String? autoState;
+  final String? autoDay;
   const HealthExerciseRow({
     required this.id,
     required this.hcId,
@@ -16348,6 +16518,11 @@ class HealthExerciseRow extends DataClass
     required this.startUs,
     required this.endUs,
     this.offsetS,
+    this.rpe,
+    this.strengthArea,
+    this.legLevel,
+    this.autoState,
+    this.autoDay,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -16360,6 +16535,21 @@ class HealthExerciseRow extends DataClass
     map['end_us'] = Variable<int>(endUs);
     if (!nullToAbsent || offsetS != null) {
       map['offset_s'] = Variable<int>(offsetS);
+    }
+    if (!nullToAbsent || rpe != null) {
+      map['rpe'] = Variable<double>(rpe);
+    }
+    if (!nullToAbsent || strengthArea != null) {
+      map['strength_area'] = Variable<String>(strengthArea);
+    }
+    if (!nullToAbsent || legLevel != null) {
+      map['leg_level'] = Variable<String>(legLevel);
+    }
+    if (!nullToAbsent || autoState != null) {
+      map['auto_state'] = Variable<String>(autoState);
+    }
+    if (!nullToAbsent || autoDay != null) {
+      map['auto_day'] = Variable<String>(autoDay);
     }
     return map;
   }
@@ -16375,6 +16565,19 @@ class HealthExerciseRow extends DataClass
       offsetS: offsetS == null && nullToAbsent
           ? const Value.absent()
           : Value(offsetS),
+      rpe: rpe == null && nullToAbsent ? const Value.absent() : Value(rpe),
+      strengthArea: strengthArea == null && nullToAbsent
+          ? const Value.absent()
+          : Value(strengthArea),
+      legLevel: legLevel == null && nullToAbsent
+          ? const Value.absent()
+          : Value(legLevel),
+      autoState: autoState == null && nullToAbsent
+          ? const Value.absent()
+          : Value(autoState),
+      autoDay: autoDay == null && nullToAbsent
+          ? const Value.absent()
+          : Value(autoDay),
     );
   }
 
@@ -16391,6 +16594,11 @@ class HealthExerciseRow extends DataClass
       startUs: serializer.fromJson<int>(json['start_us']),
       endUs: serializer.fromJson<int>(json['end_us']),
       offsetS: serializer.fromJson<int?>(json['offset_s']),
+      rpe: serializer.fromJson<double?>(json['rpe']),
+      strengthArea: serializer.fromJson<String?>(json['strength_area']),
+      legLevel: serializer.fromJson<String?>(json['leg_level']),
+      autoState: serializer.fromJson<String?>(json['auto_state']),
+      autoDay: serializer.fromJson<String?>(json['auto_day']),
     );
   }
   @override
@@ -16404,6 +16612,11 @@ class HealthExerciseRow extends DataClass
       'start_us': serializer.toJson<int>(startUs),
       'end_us': serializer.toJson<int>(endUs),
       'offset_s': serializer.toJson<int?>(offsetS),
+      'rpe': serializer.toJson<double?>(rpe),
+      'strength_area': serializer.toJson<String?>(strengthArea),
+      'leg_level': serializer.toJson<String?>(legLevel),
+      'auto_state': serializer.toJson<String?>(autoState),
+      'auto_day': serializer.toJson<String?>(autoDay),
     };
   }
 
@@ -16415,6 +16628,11 @@ class HealthExerciseRow extends DataClass
     int? startUs,
     int? endUs,
     Value<int?> offsetS = const Value.absent(),
+    Value<double?> rpe = const Value.absent(),
+    Value<String?> strengthArea = const Value.absent(),
+    Value<String?> legLevel = const Value.absent(),
+    Value<String?> autoState = const Value.absent(),
+    Value<String?> autoDay = const Value.absent(),
   }) => HealthExerciseRow(
     id: id ?? this.id,
     hcId: hcId ?? this.hcId,
@@ -16423,6 +16641,11 @@ class HealthExerciseRow extends DataClass
     startUs: startUs ?? this.startUs,
     endUs: endUs ?? this.endUs,
     offsetS: offsetS.present ? offsetS.value : this.offsetS,
+    rpe: rpe.present ? rpe.value : this.rpe,
+    strengthArea: strengthArea.present ? strengthArea.value : this.strengthArea,
+    legLevel: legLevel.present ? legLevel.value : this.legLevel,
+    autoState: autoState.present ? autoState.value : this.autoState,
+    autoDay: autoDay.present ? autoDay.value : this.autoDay,
   );
   HealthExerciseRow copyWithCompanion(HealthExercisesCompanion data) {
     return HealthExerciseRow(
@@ -16435,6 +16658,13 @@ class HealthExerciseRow extends DataClass
       startUs: data.startUs.present ? data.startUs.value : this.startUs,
       endUs: data.endUs.present ? data.endUs.value : this.endUs,
       offsetS: data.offsetS.present ? data.offsetS.value : this.offsetS,
+      rpe: data.rpe.present ? data.rpe.value : this.rpe,
+      strengthArea: data.strengthArea.present
+          ? data.strengthArea.value
+          : this.strengthArea,
+      legLevel: data.legLevel.present ? data.legLevel.value : this.legLevel,
+      autoState: data.autoState.present ? data.autoState.value : this.autoState,
+      autoDay: data.autoDay.present ? data.autoDay.value : this.autoDay,
     );
   }
 
@@ -16447,14 +16677,31 @@ class HealthExerciseRow extends DataClass
           ..write('exerciseType: $exerciseType, ')
           ..write('startUs: $startUs, ')
           ..write('endUs: $endUs, ')
-          ..write('offsetS: $offsetS')
+          ..write('offsetS: $offsetS, ')
+          ..write('rpe: $rpe, ')
+          ..write('strengthArea: $strengthArea, ')
+          ..write('legLevel: $legLevel, ')
+          ..write('autoState: $autoState, ')
+          ..write('autoDay: $autoDay')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, hcId, origin, exerciseType, startUs, endUs, offsetS);
+  int get hashCode => Object.hash(
+    id,
+    hcId,
+    origin,
+    exerciseType,
+    startUs,
+    endUs,
+    offsetS,
+    rpe,
+    strengthArea,
+    legLevel,
+    autoState,
+    autoDay,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -16465,7 +16712,12 @@ class HealthExerciseRow extends DataClass
           other.exerciseType == this.exerciseType &&
           other.startUs == this.startUs &&
           other.endUs == this.endUs &&
-          other.offsetS == this.offsetS);
+          other.offsetS == this.offsetS &&
+          other.rpe == this.rpe &&
+          other.strengthArea == this.strengthArea &&
+          other.legLevel == this.legLevel &&
+          other.autoState == this.autoState &&
+          other.autoDay == this.autoDay);
 }
 
 class HealthExercisesCompanion extends UpdateCompanion<HealthExerciseRow> {
@@ -16476,6 +16728,11 @@ class HealthExercisesCompanion extends UpdateCompanion<HealthExerciseRow> {
   final Value<int> startUs;
   final Value<int> endUs;
   final Value<int?> offsetS;
+  final Value<double?> rpe;
+  final Value<String?> strengthArea;
+  final Value<String?> legLevel;
+  final Value<String?> autoState;
+  final Value<String?> autoDay;
   const HealthExercisesCompanion({
     this.id = const Value.absent(),
     this.hcId = const Value.absent(),
@@ -16484,6 +16741,11 @@ class HealthExercisesCompanion extends UpdateCompanion<HealthExerciseRow> {
     this.startUs = const Value.absent(),
     this.endUs = const Value.absent(),
     this.offsetS = const Value.absent(),
+    this.rpe = const Value.absent(),
+    this.strengthArea = const Value.absent(),
+    this.legLevel = const Value.absent(),
+    this.autoState = const Value.absent(),
+    this.autoDay = const Value.absent(),
   });
   HealthExercisesCompanion.insert({
     this.id = const Value.absent(),
@@ -16493,6 +16755,11 @@ class HealthExercisesCompanion extends UpdateCompanion<HealthExerciseRow> {
     required int startUs,
     required int endUs,
     this.offsetS = const Value.absent(),
+    this.rpe = const Value.absent(),
+    this.strengthArea = const Value.absent(),
+    this.legLevel = const Value.absent(),
+    this.autoState = const Value.absent(),
+    this.autoDay = const Value.absent(),
   }) : hcId = Value(hcId),
        origin = Value(origin),
        exerciseType = Value(exerciseType),
@@ -16506,6 +16773,11 @@ class HealthExercisesCompanion extends UpdateCompanion<HealthExerciseRow> {
     Expression<int>? startUs,
     Expression<int>? endUs,
     Expression<int>? offsetS,
+    Expression<double>? rpe,
+    Expression<String>? strengthArea,
+    Expression<String>? legLevel,
+    Expression<String>? autoState,
+    Expression<String>? autoDay,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -16515,6 +16787,11 @@ class HealthExercisesCompanion extends UpdateCompanion<HealthExerciseRow> {
       if (startUs != null) 'start_us': startUs,
       if (endUs != null) 'end_us': endUs,
       if (offsetS != null) 'offset_s': offsetS,
+      if (rpe != null) 'rpe': rpe,
+      if (strengthArea != null) 'strength_area': strengthArea,
+      if (legLevel != null) 'leg_level': legLevel,
+      if (autoState != null) 'auto_state': autoState,
+      if (autoDay != null) 'auto_day': autoDay,
     });
   }
 
@@ -16526,6 +16803,11 @@ class HealthExercisesCompanion extends UpdateCompanion<HealthExerciseRow> {
     Value<int>? startUs,
     Value<int>? endUs,
     Value<int?>? offsetS,
+    Value<double?>? rpe,
+    Value<String?>? strengthArea,
+    Value<String?>? legLevel,
+    Value<String?>? autoState,
+    Value<String?>? autoDay,
   }) {
     return HealthExercisesCompanion(
       id: id ?? this.id,
@@ -16535,6 +16817,11 @@ class HealthExercisesCompanion extends UpdateCompanion<HealthExerciseRow> {
       startUs: startUs ?? this.startUs,
       endUs: endUs ?? this.endUs,
       offsetS: offsetS ?? this.offsetS,
+      rpe: rpe ?? this.rpe,
+      strengthArea: strengthArea ?? this.strengthArea,
+      legLevel: legLevel ?? this.legLevel,
+      autoState: autoState ?? this.autoState,
+      autoDay: autoDay ?? this.autoDay,
     );
   }
 
@@ -16562,6 +16849,21 @@ class HealthExercisesCompanion extends UpdateCompanion<HealthExerciseRow> {
     if (offsetS.present) {
       map['offset_s'] = Variable<int>(offsetS.value);
     }
+    if (rpe.present) {
+      map['rpe'] = Variable<double>(rpe.value);
+    }
+    if (strengthArea.present) {
+      map['strength_area'] = Variable<String>(strengthArea.value);
+    }
+    if (legLevel.present) {
+      map['leg_level'] = Variable<String>(legLevel.value);
+    }
+    if (autoState.present) {
+      map['auto_state'] = Variable<String>(autoState.value);
+    }
+    if (autoDay.present) {
+      map['auto_day'] = Variable<String>(autoDay.value);
+    }
     return map;
   }
 
@@ -16574,7 +16876,12 @@ class HealthExercisesCompanion extends UpdateCompanion<HealthExerciseRow> {
           ..write('exerciseType: $exerciseType, ')
           ..write('startUs: $startUs, ')
           ..write('endUs: $endUs, ')
-          ..write('offsetS: $offsetS')
+          ..write('offsetS: $offsetS, ')
+          ..write('rpe: $rpe, ')
+          ..write('strengthArea: $strengthArea, ')
+          ..write('legLevel: $legLevel, ')
+          ..write('autoState: $autoState, ')
+          ..write('autoDay: $autoDay')
           ..write(')'))
         .toString();
   }
@@ -16882,6 +17189,728 @@ class HealthExerciseHeartRatesCompanion
           ..write('exerciseId: $exerciseId, ')
           ..write('timeUs: $timeUs, ')
           ..write('bpm: $bpm')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class HealthPlannedExercises extends Table
+    with TableInfo<HealthPlannedExercises, HealthPlannedExerciseRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  HealthPlannedExercises(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    $customConstraints: 'NOT NULL PRIMARY KEY AUTOINCREMENT',
+  );
+  static const VerificationMeta _hcIdMeta = const VerificationMeta('hcId');
+  late final GeneratedColumn<String> hcId = GeneratedColumn<String>(
+    'hc_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL UNIQUE CHECK (length(hc_id) > 0)',
+  );
+  static const VerificationMeta _originMeta = const VerificationMeta('origin');
+  late final GeneratedColumn<String> origin = GeneratedColumn<String>(
+    'origin',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (length(origin) > 0)',
+  );
+  static const VerificationMeta _dayMeta = const VerificationMeta('day');
+  late final GeneratedColumn<String> day = GeneratedColumn<String>(
+    'day',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (day GLOB \'[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\' AND date(day) IS day)',
+  );
+  static const VerificationMeta _startUsMeta = const VerificationMeta(
+    'startUs',
+  );
+  late final GeneratedColumn<int> startUs = GeneratedColumn<int>(
+    'start_us',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (typeof(start_us) = \'integer\')',
+  );
+  static const VerificationMeta _endUsMeta = const VerificationMeta('endUs');
+  late final GeneratedColumn<int> endUs = GeneratedColumn<int>(
+    'end_us',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    $customConstraints:
+        'NOT NULL CHECK (typeof(end_us) = \'integer\' AND end_us >= start_us)',
+  );
+  static const VerificationMeta _offsetSMeta = const VerificationMeta(
+    'offsetS',
+  );
+  late final GeneratedColumn<int> offsetS = GeneratedColumn<int>(
+    'offset_s',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    $customConstraints:
+        'CHECK (offset_s IS NULL OR typeof(offset_s) = \'integer\')',
+  );
+  static const VerificationMeta _hasExplicitTimeMeta = const VerificationMeta(
+    'hasExplicitTime',
+  );
+  late final GeneratedColumn<int> hasExplicitTime = GeneratedColumn<int>(
+    'has_explicit_time',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (typeof(has_explicit_time) = \'integer\' AND has_explicit_time IN (0, 1))',
+  );
+  static const VerificationMeta _exerciseTypeMeta = const VerificationMeta(
+    'exerciseType',
+  );
+  late final GeneratedColumn<int> exerciseType = GeneratedColumn<int>(
+    'exercise_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (typeof(exercise_type) = \'integer\')',
+  );
+  static const VerificationMeta _strengthAreaMeta = const VerificationMeta(
+    'strengthArea',
+  );
+  late final GeneratedColumn<String> strengthArea = GeneratedColumn<String>(
+    'strength_area',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    $customConstraints: 'CHECK (strength_area IS NULL OR strength_area IN (\'legs\', \'upper\'))',
+  );
+  static const VerificationMeta _legLevelMeta = const VerificationMeta(
+    'legLevel',
+  );
+  late final GeneratedColumn<String> legLevel = GeneratedColumn<String>(
+    'leg_level',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    $customConstraints: 'CHECK (leg_level IS NULL OR(leg_level IN (\'light\', \'moderate\', \'hard\') AND strength_area IS \'legs\'))',
+  );
+  static const VerificationMeta _completedHcIdMeta = const VerificationMeta(
+    'completedHcId',
+  );
+  late final GeneratedColumn<String> completedHcId = GeneratedColumn<String>(
+    'completed_hc_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    $customConstraints:
+        'CHECK (completed_hc_id IS NULL OR length(completed_hc_id) > 0)',
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    hcId,
+    origin,
+    day,
+    startUs,
+    endUs,
+    offsetS,
+    hasExplicitTime,
+    exerciseType,
+    strengthArea,
+    legLevel,
+    completedHcId,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'health_planned_exercises';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<HealthPlannedExerciseRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('hc_id')) {
+      context.handle(
+        _hcIdMeta,
+        hcId.isAcceptableOrUnknown(data['hc_id']!, _hcIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_hcIdMeta);
+    }
+    if (data.containsKey('origin')) {
+      context.handle(
+        _originMeta,
+        origin.isAcceptableOrUnknown(data['origin']!, _originMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_originMeta);
+    }
+    if (data.containsKey('day')) {
+      context.handle(
+        _dayMeta,
+        day.isAcceptableOrUnknown(data['day']!, _dayMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dayMeta);
+    }
+    if (data.containsKey('start_us')) {
+      context.handle(
+        _startUsMeta,
+        startUs.isAcceptableOrUnknown(data['start_us']!, _startUsMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_startUsMeta);
+    }
+    if (data.containsKey('end_us')) {
+      context.handle(
+        _endUsMeta,
+        endUs.isAcceptableOrUnknown(data['end_us']!, _endUsMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_endUsMeta);
+    }
+    if (data.containsKey('offset_s')) {
+      context.handle(
+        _offsetSMeta,
+        offsetS.isAcceptableOrUnknown(data['offset_s']!, _offsetSMeta),
+      );
+    }
+    if (data.containsKey('has_explicit_time')) {
+      context.handle(
+        _hasExplicitTimeMeta,
+        hasExplicitTime.isAcceptableOrUnknown(
+          data['has_explicit_time']!,
+          _hasExplicitTimeMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_hasExplicitTimeMeta);
+    }
+    if (data.containsKey('exercise_type')) {
+      context.handle(
+        _exerciseTypeMeta,
+        exerciseType.isAcceptableOrUnknown(
+          data['exercise_type']!,
+          _exerciseTypeMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_exerciseTypeMeta);
+    }
+    if (data.containsKey('strength_area')) {
+      context.handle(
+        _strengthAreaMeta,
+        strengthArea.isAcceptableOrUnknown(
+          data['strength_area']!,
+          _strengthAreaMeta,
+        ),
+      );
+    }
+    if (data.containsKey('leg_level')) {
+      context.handle(
+        _legLevelMeta,
+        legLevel.isAcceptableOrUnknown(data['leg_level']!, _legLevelMeta),
+      );
+    }
+    if (data.containsKey('completed_hc_id')) {
+      context.handle(
+        _completedHcIdMeta,
+        completedHcId.isAcceptableOrUnknown(
+          data['completed_hc_id']!,
+          _completedHcIdMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  HealthPlannedExerciseRow map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return HealthPlannedExerciseRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      hcId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}hc_id'],
+      )!,
+      origin: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}origin'],
+      )!,
+      day: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}day'],
+      )!,
+      startUs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}start_us'],
+      )!,
+      endUs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}end_us'],
+      )!,
+      offsetS: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}offset_s'],
+      ),
+      hasExplicitTime: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}has_explicit_time'],
+      )!,
+      exerciseType: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}exercise_type'],
+      )!,
+      strengthArea: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}strength_area'],
+      ),
+      legLevel: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}leg_level'],
+      ),
+      completedHcId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}completed_hc_id'],
+      ),
+    );
+  }
+
+  @override
+  HealthPlannedExercises createAlias(String alias) {
+    return HealthPlannedExercises(attachedDatabase, alias);
+  }
+
+  @override
+  bool get dontWriteConstraints => true;
+}
+
+class HealthPlannedExerciseRow extends DataClass
+    implements Insertable<HealthPlannedExerciseRow> {
+  final int id;
+  final String hcId;
+  final String origin;
+  final String day;
+  final int startUs;
+  final int endUs;
+  final int? offsetS;
+  final int hasExplicitTime;
+  final int exerciseType;
+  final String? strengthArea;
+  final String? legLevel;
+  final String? completedHcId;
+  const HealthPlannedExerciseRow({
+    required this.id,
+    required this.hcId,
+    required this.origin,
+    required this.day,
+    required this.startUs,
+    required this.endUs,
+    this.offsetS,
+    required this.hasExplicitTime,
+    required this.exerciseType,
+    this.strengthArea,
+    this.legLevel,
+    this.completedHcId,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['hc_id'] = Variable<String>(hcId);
+    map['origin'] = Variable<String>(origin);
+    map['day'] = Variable<String>(day);
+    map['start_us'] = Variable<int>(startUs);
+    map['end_us'] = Variable<int>(endUs);
+    if (!nullToAbsent || offsetS != null) {
+      map['offset_s'] = Variable<int>(offsetS);
+    }
+    map['has_explicit_time'] = Variable<int>(hasExplicitTime);
+    map['exercise_type'] = Variable<int>(exerciseType);
+    if (!nullToAbsent || strengthArea != null) {
+      map['strength_area'] = Variable<String>(strengthArea);
+    }
+    if (!nullToAbsent || legLevel != null) {
+      map['leg_level'] = Variable<String>(legLevel);
+    }
+    if (!nullToAbsent || completedHcId != null) {
+      map['completed_hc_id'] = Variable<String>(completedHcId);
+    }
+    return map;
+  }
+
+  HealthPlannedExercisesCompanion toCompanion(bool nullToAbsent) {
+    return HealthPlannedExercisesCompanion(
+      id: Value(id),
+      hcId: Value(hcId),
+      origin: Value(origin),
+      day: Value(day),
+      startUs: Value(startUs),
+      endUs: Value(endUs),
+      offsetS: offsetS == null && nullToAbsent
+          ? const Value.absent()
+          : Value(offsetS),
+      hasExplicitTime: Value(hasExplicitTime),
+      exerciseType: Value(exerciseType),
+      strengthArea: strengthArea == null && nullToAbsent
+          ? const Value.absent()
+          : Value(strengthArea),
+      legLevel: legLevel == null && nullToAbsent
+          ? const Value.absent()
+          : Value(legLevel),
+      completedHcId: completedHcId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(completedHcId),
+    );
+  }
+
+  factory HealthPlannedExerciseRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return HealthPlannedExerciseRow(
+      id: serializer.fromJson<int>(json['id']),
+      hcId: serializer.fromJson<String>(json['hc_id']),
+      origin: serializer.fromJson<String>(json['origin']),
+      day: serializer.fromJson<String>(json['day']),
+      startUs: serializer.fromJson<int>(json['start_us']),
+      endUs: serializer.fromJson<int>(json['end_us']),
+      offsetS: serializer.fromJson<int?>(json['offset_s']),
+      hasExplicitTime: serializer.fromJson<int>(json['has_explicit_time']),
+      exerciseType: serializer.fromJson<int>(json['exercise_type']),
+      strengthArea: serializer.fromJson<String?>(json['strength_area']),
+      legLevel: serializer.fromJson<String?>(json['leg_level']),
+      completedHcId: serializer.fromJson<String?>(json['completed_hc_id']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'hc_id': serializer.toJson<String>(hcId),
+      'origin': serializer.toJson<String>(origin),
+      'day': serializer.toJson<String>(day),
+      'start_us': serializer.toJson<int>(startUs),
+      'end_us': serializer.toJson<int>(endUs),
+      'offset_s': serializer.toJson<int?>(offsetS),
+      'has_explicit_time': serializer.toJson<int>(hasExplicitTime),
+      'exercise_type': serializer.toJson<int>(exerciseType),
+      'strength_area': serializer.toJson<String?>(strengthArea),
+      'leg_level': serializer.toJson<String?>(legLevel),
+      'completed_hc_id': serializer.toJson<String?>(completedHcId),
+    };
+  }
+
+  HealthPlannedExerciseRow copyWith({
+    int? id,
+    String? hcId,
+    String? origin,
+    String? day,
+    int? startUs,
+    int? endUs,
+    Value<int?> offsetS = const Value.absent(),
+    int? hasExplicitTime,
+    int? exerciseType,
+    Value<String?> strengthArea = const Value.absent(),
+    Value<String?> legLevel = const Value.absent(),
+    Value<String?> completedHcId = const Value.absent(),
+  }) => HealthPlannedExerciseRow(
+    id: id ?? this.id,
+    hcId: hcId ?? this.hcId,
+    origin: origin ?? this.origin,
+    day: day ?? this.day,
+    startUs: startUs ?? this.startUs,
+    endUs: endUs ?? this.endUs,
+    offsetS: offsetS.present ? offsetS.value : this.offsetS,
+    hasExplicitTime: hasExplicitTime ?? this.hasExplicitTime,
+    exerciseType: exerciseType ?? this.exerciseType,
+    strengthArea: strengthArea.present ? strengthArea.value : this.strengthArea,
+    legLevel: legLevel.present ? legLevel.value : this.legLevel,
+    completedHcId: completedHcId.present
+        ? completedHcId.value
+        : this.completedHcId,
+  );
+  HealthPlannedExerciseRow copyWithCompanion(
+    HealthPlannedExercisesCompanion data,
+  ) {
+    return HealthPlannedExerciseRow(
+      id: data.id.present ? data.id.value : this.id,
+      hcId: data.hcId.present ? data.hcId.value : this.hcId,
+      origin: data.origin.present ? data.origin.value : this.origin,
+      day: data.day.present ? data.day.value : this.day,
+      startUs: data.startUs.present ? data.startUs.value : this.startUs,
+      endUs: data.endUs.present ? data.endUs.value : this.endUs,
+      offsetS: data.offsetS.present ? data.offsetS.value : this.offsetS,
+      hasExplicitTime: data.hasExplicitTime.present
+          ? data.hasExplicitTime.value
+          : this.hasExplicitTime,
+      exerciseType: data.exerciseType.present
+          ? data.exerciseType.value
+          : this.exerciseType,
+      strengthArea: data.strengthArea.present
+          ? data.strengthArea.value
+          : this.strengthArea,
+      legLevel: data.legLevel.present ? data.legLevel.value : this.legLevel,
+      completedHcId: data.completedHcId.present
+          ? data.completedHcId.value
+          : this.completedHcId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('HealthPlannedExerciseRow(')
+          ..write('id: $id, ')
+          ..write('hcId: $hcId, ')
+          ..write('origin: $origin, ')
+          ..write('day: $day, ')
+          ..write('startUs: $startUs, ')
+          ..write('endUs: $endUs, ')
+          ..write('offsetS: $offsetS, ')
+          ..write('hasExplicitTime: $hasExplicitTime, ')
+          ..write('exerciseType: $exerciseType, ')
+          ..write('strengthArea: $strengthArea, ')
+          ..write('legLevel: $legLevel, ')
+          ..write('completedHcId: $completedHcId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    hcId,
+    origin,
+    day,
+    startUs,
+    endUs,
+    offsetS,
+    hasExplicitTime,
+    exerciseType,
+    strengthArea,
+    legLevel,
+    completedHcId,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is HealthPlannedExerciseRow &&
+          other.id == this.id &&
+          other.hcId == this.hcId &&
+          other.origin == this.origin &&
+          other.day == this.day &&
+          other.startUs == this.startUs &&
+          other.endUs == this.endUs &&
+          other.offsetS == this.offsetS &&
+          other.hasExplicitTime == this.hasExplicitTime &&
+          other.exerciseType == this.exerciseType &&
+          other.strengthArea == this.strengthArea &&
+          other.legLevel == this.legLevel &&
+          other.completedHcId == this.completedHcId);
+}
+
+class HealthPlannedExercisesCompanion
+    extends UpdateCompanion<HealthPlannedExerciseRow> {
+  final Value<int> id;
+  final Value<String> hcId;
+  final Value<String> origin;
+  final Value<String> day;
+  final Value<int> startUs;
+  final Value<int> endUs;
+  final Value<int?> offsetS;
+  final Value<int> hasExplicitTime;
+  final Value<int> exerciseType;
+  final Value<String?> strengthArea;
+  final Value<String?> legLevel;
+  final Value<String?> completedHcId;
+  const HealthPlannedExercisesCompanion({
+    this.id = const Value.absent(),
+    this.hcId = const Value.absent(),
+    this.origin = const Value.absent(),
+    this.day = const Value.absent(),
+    this.startUs = const Value.absent(),
+    this.endUs = const Value.absent(),
+    this.offsetS = const Value.absent(),
+    this.hasExplicitTime = const Value.absent(),
+    this.exerciseType = const Value.absent(),
+    this.strengthArea = const Value.absent(),
+    this.legLevel = const Value.absent(),
+    this.completedHcId = const Value.absent(),
+  });
+  HealthPlannedExercisesCompanion.insert({
+    this.id = const Value.absent(),
+    required String hcId,
+    required String origin,
+    required String day,
+    required int startUs,
+    required int endUs,
+    this.offsetS = const Value.absent(),
+    required int hasExplicitTime,
+    required int exerciseType,
+    this.strengthArea = const Value.absent(),
+    this.legLevel = const Value.absent(),
+    this.completedHcId = const Value.absent(),
+  }) : hcId = Value(hcId),
+       origin = Value(origin),
+       day = Value(day),
+       startUs = Value(startUs),
+       endUs = Value(endUs),
+       hasExplicitTime = Value(hasExplicitTime),
+       exerciseType = Value(exerciseType);
+  static Insertable<HealthPlannedExerciseRow> custom({
+    Expression<int>? id,
+    Expression<String>? hcId,
+    Expression<String>? origin,
+    Expression<String>? day,
+    Expression<int>? startUs,
+    Expression<int>? endUs,
+    Expression<int>? offsetS,
+    Expression<int>? hasExplicitTime,
+    Expression<int>? exerciseType,
+    Expression<String>? strengthArea,
+    Expression<String>? legLevel,
+    Expression<String>? completedHcId,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (hcId != null) 'hc_id': hcId,
+      if (origin != null) 'origin': origin,
+      if (day != null) 'day': day,
+      if (startUs != null) 'start_us': startUs,
+      if (endUs != null) 'end_us': endUs,
+      if (offsetS != null) 'offset_s': offsetS,
+      if (hasExplicitTime != null) 'has_explicit_time': hasExplicitTime,
+      if (exerciseType != null) 'exercise_type': exerciseType,
+      if (strengthArea != null) 'strength_area': strengthArea,
+      if (legLevel != null) 'leg_level': legLevel,
+      if (completedHcId != null) 'completed_hc_id': completedHcId,
+    });
+  }
+
+  HealthPlannedExercisesCompanion copyWith({
+    Value<int>? id,
+    Value<String>? hcId,
+    Value<String>? origin,
+    Value<String>? day,
+    Value<int>? startUs,
+    Value<int>? endUs,
+    Value<int?>? offsetS,
+    Value<int>? hasExplicitTime,
+    Value<int>? exerciseType,
+    Value<String?>? strengthArea,
+    Value<String?>? legLevel,
+    Value<String?>? completedHcId,
+  }) {
+    return HealthPlannedExercisesCompanion(
+      id: id ?? this.id,
+      hcId: hcId ?? this.hcId,
+      origin: origin ?? this.origin,
+      day: day ?? this.day,
+      startUs: startUs ?? this.startUs,
+      endUs: endUs ?? this.endUs,
+      offsetS: offsetS ?? this.offsetS,
+      hasExplicitTime: hasExplicitTime ?? this.hasExplicitTime,
+      exerciseType: exerciseType ?? this.exerciseType,
+      strengthArea: strengthArea ?? this.strengthArea,
+      legLevel: legLevel ?? this.legLevel,
+      completedHcId: completedHcId ?? this.completedHcId,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (hcId.present) {
+      map['hc_id'] = Variable<String>(hcId.value);
+    }
+    if (origin.present) {
+      map['origin'] = Variable<String>(origin.value);
+    }
+    if (day.present) {
+      map['day'] = Variable<String>(day.value);
+    }
+    if (startUs.present) {
+      map['start_us'] = Variable<int>(startUs.value);
+    }
+    if (endUs.present) {
+      map['end_us'] = Variable<int>(endUs.value);
+    }
+    if (offsetS.present) {
+      map['offset_s'] = Variable<int>(offsetS.value);
+    }
+    if (hasExplicitTime.present) {
+      map['has_explicit_time'] = Variable<int>(hasExplicitTime.value);
+    }
+    if (exerciseType.present) {
+      map['exercise_type'] = Variable<int>(exerciseType.value);
+    }
+    if (strengthArea.present) {
+      map['strength_area'] = Variable<String>(strengthArea.value);
+    }
+    if (legLevel.present) {
+      map['leg_level'] = Variable<String>(legLevel.value);
+    }
+    if (completedHcId.present) {
+      map['completed_hc_id'] = Variable<String>(completedHcId.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('HealthPlannedExercisesCompanion(')
+          ..write('id: $id, ')
+          ..write('hcId: $hcId, ')
+          ..write('origin: $origin, ')
+          ..write('day: $day, ')
+          ..write('startUs: $startUs, ')
+          ..write('endUs: $endUs, ')
+          ..write('offsetS: $offsetS, ')
+          ..write('hasExplicitTime: $hasExplicitTime, ')
+          ..write('exerciseType: $exerciseType, ')
+          ..write('strengthArea: $strengthArea, ')
+          ..write('legLevel: $legLevel, ')
+          ..write('completedHcId: $completedHcId')
           ..write(')'))
         .toString();
   }
@@ -19926,6 +20955,12 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'health_exercise_heart_rates_exercise',
     'CREATE INDEX health_exercise_heart_rates_exercise ON health_exercise_heart_rates (exercise_id)',
   );
+  late final HealthPlannedExercises healthPlannedExercises =
+      HealthPlannedExercises(this);
+  late final Index healthPlannedExercisesDay = Index(
+    'health_planned_exercises_day',
+    'CREATE INDEX health_planned_exercises_day ON health_planned_exercises (day)',
+  );
   late final MorningMeasurements morningMeasurements = MorningMeasurements(
     this,
   );
@@ -20024,6 +21059,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     healthExercisesStart,
     healthExerciseHeartRates,
     healthExerciseHeartRatesExercise,
+    healthPlannedExercises,
+    healthPlannedExercisesDay,
     morningMeasurements,
     morningMeasurementsTime,
     morningRrPackets,
@@ -29260,6 +30297,7 @@ typedef $ManualTrainingsCreateCompanionBuilder =
       required int rpe,
       Value<String?> hcId,
       Value<String?> legLevel,
+      Value<int> hcAuto,
     });
 typedef $ManualTrainingsUpdateCompanionBuilder =
     ManualTrainingsCompanion Function({
@@ -29270,6 +30308,7 @@ typedef $ManualTrainingsUpdateCompanionBuilder =
       Value<int> rpe,
       Value<String?> hcId,
       Value<String?> legLevel,
+      Value<int> hcAuto,
     });
 
 class $ManualTrainingsFilterComposer
@@ -29313,6 +30352,11 @@ class $ManualTrainingsFilterComposer
 
   ColumnFilters<String> get legLevel => $composableBuilder(
     column: $table.legLevel,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get hcAuto => $composableBuilder(
+    column: $table.hcAuto,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -29360,6 +30404,11 @@ class $ManualTrainingsOrderingComposer
     column: $table.legLevel,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get hcAuto => $composableBuilder(
+    column: $table.hcAuto,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $ManualTrainingsAnnotationComposer
@@ -29391,6 +30440,9 @@ class $ManualTrainingsAnnotationComposer
 
   GeneratedColumn<String> get legLevel =>
       $composableBuilder(column: $table.legLevel, builder: (column) => column);
+
+  GeneratedColumn<int> get hcAuto =>
+      $composableBuilder(column: $table.hcAuto, builder: (column) => column);
 }
 
 class $ManualTrainingsTableManager
@@ -29431,6 +30483,7 @@ class $ManualTrainingsTableManager
                 Value<int> rpe = const Value.absent(),
                 Value<String?> hcId = const Value.absent(),
                 Value<String?> legLevel = const Value.absent(),
+                Value<int> hcAuto = const Value.absent(),
               }) => ManualTrainingsCompanion(
                 id: id,
                 day: day,
@@ -29439,6 +30492,7 @@ class $ManualTrainingsTableManager
                 rpe: rpe,
                 hcId: hcId,
                 legLevel: legLevel,
+                hcAuto: hcAuto,
               ),
           createCompanionCallback:
               ({
@@ -29449,6 +30503,7 @@ class $ManualTrainingsTableManager
                 required int rpe,
                 Value<String?> hcId = const Value.absent(),
                 Value<String?> legLevel = const Value.absent(),
+                Value<int> hcAuto = const Value.absent(),
               }) => ManualTrainingsCompanion.insert(
                 id: id,
                 day: day,
@@ -29457,6 +30512,7 @@ class $ManualTrainingsTableManager
                 rpe: rpe,
                 hcId: hcId,
                 legLevel: legLevel,
+                hcAuto: hcAuto,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -32768,6 +33824,11 @@ typedef $HealthExercisesCreateCompanionBuilder =
       required int startUs,
       required int endUs,
       Value<int?> offsetS,
+      Value<double?> rpe,
+      Value<String?> strengthArea,
+      Value<String?> legLevel,
+      Value<String?> autoState,
+      Value<String?> autoDay,
     });
 typedef $HealthExercisesUpdateCompanionBuilder =
     HealthExercisesCompanion Function({
@@ -32778,6 +33839,11 @@ typedef $HealthExercisesUpdateCompanionBuilder =
       Value<int> startUs,
       Value<int> endUs,
       Value<int?> offsetS,
+      Value<double?> rpe,
+      Value<String?> strengthArea,
+      Value<String?> legLevel,
+      Value<String?> autoState,
+      Value<String?> autoDay,
     });
 
 final class $HealthExercisesReferences
@@ -32855,6 +33921,31 @@ class $HealthExercisesFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<double> get rpe => $composableBuilder(
+    column: $table.rpe,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get strengthArea => $composableBuilder(
+    column: $table.strengthArea,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get legLevel => $composableBuilder(
+    column: $table.legLevel,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get autoState => $composableBuilder(
+    column: $table.autoState,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get autoDay => $composableBuilder(
+    column: $table.autoDay,
+    builder: (column) => ColumnFilters(column),
+  );
+
   Expression<bool> healthExerciseHeartRatesRefs(
     Expression<bool> Function($HealthExerciseHeartRatesFilterComposer f) f,
   ) {
@@ -32924,6 +34015,31 @@ class $HealthExercisesOrderingComposer
     column: $table.offsetS,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<double> get rpe => $composableBuilder(
+    column: $table.rpe,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get strengthArea => $composableBuilder(
+    column: $table.strengthArea,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get legLevel => $composableBuilder(
+    column: $table.legLevel,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get autoState => $composableBuilder(
+    column: $table.autoState,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get autoDay => $composableBuilder(
+    column: $table.autoDay,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $HealthExercisesAnnotationComposer
@@ -32957,6 +34073,23 @@ class $HealthExercisesAnnotationComposer
 
   GeneratedColumn<int> get offsetS =>
       $composableBuilder(column: $table.offsetS, builder: (column) => column);
+
+  GeneratedColumn<double> get rpe =>
+      $composableBuilder(column: $table.rpe, builder: (column) => column);
+
+  GeneratedColumn<String> get strengthArea => $composableBuilder(
+    column: $table.strengthArea,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get legLevel =>
+      $composableBuilder(column: $table.legLevel, builder: (column) => column);
+
+  GeneratedColumn<String> get autoState =>
+      $composableBuilder(column: $table.autoState, builder: (column) => column);
+
+  GeneratedColumn<String> get autoDay =>
+      $composableBuilder(column: $table.autoDay, builder: (column) => column);
 
   Expression<T> healthExerciseHeartRatesRefs<T extends Object>(
     Expression<T> Function($HealthExerciseHeartRatesAnnotationComposer a) f,
@@ -33020,6 +34153,11 @@ class $HealthExercisesTableManager
                 Value<int> startUs = const Value.absent(),
                 Value<int> endUs = const Value.absent(),
                 Value<int?> offsetS = const Value.absent(),
+                Value<double?> rpe = const Value.absent(),
+                Value<String?> strengthArea = const Value.absent(),
+                Value<String?> legLevel = const Value.absent(),
+                Value<String?> autoState = const Value.absent(),
+                Value<String?> autoDay = const Value.absent(),
               }) => HealthExercisesCompanion(
                 id: id,
                 hcId: hcId,
@@ -33028,6 +34166,11 @@ class $HealthExercisesTableManager
                 startUs: startUs,
                 endUs: endUs,
                 offsetS: offsetS,
+                rpe: rpe,
+                strengthArea: strengthArea,
+                legLevel: legLevel,
+                autoState: autoState,
+                autoDay: autoDay,
               ),
           createCompanionCallback:
               ({
@@ -33038,6 +34181,11 @@ class $HealthExercisesTableManager
                 required int startUs,
                 required int endUs,
                 Value<int?> offsetS = const Value.absent(),
+                Value<double?> rpe = const Value.absent(),
+                Value<String?> strengthArea = const Value.absent(),
+                Value<String?> legLevel = const Value.absent(),
+                Value<String?> autoState = const Value.absent(),
+                Value<String?> autoDay = const Value.absent(),
               }) => HealthExercisesCompanion.insert(
                 id: id,
                 hcId: hcId,
@@ -33046,6 +34194,11 @@ class $HealthExercisesTableManager
                 startUs: startUs,
                 endUs: endUs,
                 offsetS: offsetS,
+                rpe: rpe,
+                strengthArea: strengthArea,
+                legLevel: legLevel,
+                autoState: autoState,
+                autoDay: autoDay,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -33414,6 +34567,362 @@ typedef $HealthExerciseHeartRatesProcessedTableManager =
       (HealthExerciseHeartRateRow, $HealthExerciseHeartRatesReferences),
       HealthExerciseHeartRateRow,
       PrefetchHooks Function({bool exerciseId})
+    >;
+typedef $HealthPlannedExercisesCreateCompanionBuilder =
+    HealthPlannedExercisesCompanion Function({
+      Value<int> id,
+      required String hcId,
+      required String origin,
+      required String day,
+      required int startUs,
+      required int endUs,
+      Value<int?> offsetS,
+      required int hasExplicitTime,
+      required int exerciseType,
+      Value<String?> strengthArea,
+      Value<String?> legLevel,
+      Value<String?> completedHcId,
+    });
+typedef $HealthPlannedExercisesUpdateCompanionBuilder =
+    HealthPlannedExercisesCompanion Function({
+      Value<int> id,
+      Value<String> hcId,
+      Value<String> origin,
+      Value<String> day,
+      Value<int> startUs,
+      Value<int> endUs,
+      Value<int?> offsetS,
+      Value<int> hasExplicitTime,
+      Value<int> exerciseType,
+      Value<String?> strengthArea,
+      Value<String?> legLevel,
+      Value<String?> completedHcId,
+    });
+
+class $HealthPlannedExercisesFilterComposer
+    extends Composer<_$AppDatabase, HealthPlannedExercises> {
+  $HealthPlannedExercisesFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get hcId => $composableBuilder(
+    column: $table.hcId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get origin => $composableBuilder(
+    column: $table.origin,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get day => $composableBuilder(
+    column: $table.day,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get startUs => $composableBuilder(
+    column: $table.startUs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get endUs => $composableBuilder(
+    column: $table.endUs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get offsetS => $composableBuilder(
+    column: $table.offsetS,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get hasExplicitTime => $composableBuilder(
+    column: $table.hasExplicitTime,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get exerciseType => $composableBuilder(
+    column: $table.exerciseType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get strengthArea => $composableBuilder(
+    column: $table.strengthArea,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get legLevel => $composableBuilder(
+    column: $table.legLevel,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get completedHcId => $composableBuilder(
+    column: $table.completedHcId,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $HealthPlannedExercisesOrderingComposer
+    extends Composer<_$AppDatabase, HealthPlannedExercises> {
+  $HealthPlannedExercisesOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get hcId => $composableBuilder(
+    column: $table.hcId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get origin => $composableBuilder(
+    column: $table.origin,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get day => $composableBuilder(
+    column: $table.day,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get startUs => $composableBuilder(
+    column: $table.startUs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get endUs => $composableBuilder(
+    column: $table.endUs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get offsetS => $composableBuilder(
+    column: $table.offsetS,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get hasExplicitTime => $composableBuilder(
+    column: $table.hasExplicitTime,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get exerciseType => $composableBuilder(
+    column: $table.exerciseType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get strengthArea => $composableBuilder(
+    column: $table.strengthArea,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get legLevel => $composableBuilder(
+    column: $table.legLevel,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get completedHcId => $composableBuilder(
+    column: $table.completedHcId,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $HealthPlannedExercisesAnnotationComposer
+    extends Composer<_$AppDatabase, HealthPlannedExercises> {
+  $HealthPlannedExercisesAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get hcId =>
+      $composableBuilder(column: $table.hcId, builder: (column) => column);
+
+  GeneratedColumn<String> get origin =>
+      $composableBuilder(column: $table.origin, builder: (column) => column);
+
+  GeneratedColumn<String> get day =>
+      $composableBuilder(column: $table.day, builder: (column) => column);
+
+  GeneratedColumn<int> get startUs =>
+      $composableBuilder(column: $table.startUs, builder: (column) => column);
+
+  GeneratedColumn<int> get endUs =>
+      $composableBuilder(column: $table.endUs, builder: (column) => column);
+
+  GeneratedColumn<int> get offsetS =>
+      $composableBuilder(column: $table.offsetS, builder: (column) => column);
+
+  GeneratedColumn<int> get hasExplicitTime => $composableBuilder(
+    column: $table.hasExplicitTime,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get exerciseType => $composableBuilder(
+    column: $table.exerciseType,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get strengthArea => $composableBuilder(
+    column: $table.strengthArea,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get legLevel =>
+      $composableBuilder(column: $table.legLevel, builder: (column) => column);
+
+  GeneratedColumn<String> get completedHcId => $composableBuilder(
+    column: $table.completedHcId,
+    builder: (column) => column,
+  );
+}
+
+class $HealthPlannedExercisesTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          HealthPlannedExercises,
+          HealthPlannedExerciseRow,
+          $HealthPlannedExercisesFilterComposer,
+          $HealthPlannedExercisesOrderingComposer,
+          $HealthPlannedExercisesAnnotationComposer,
+          $HealthPlannedExercisesCreateCompanionBuilder,
+          $HealthPlannedExercisesUpdateCompanionBuilder,
+          (
+            HealthPlannedExerciseRow,
+            BaseReferences<
+              _$AppDatabase,
+              HealthPlannedExercises,
+              HealthPlannedExerciseRow
+            >,
+          ),
+          HealthPlannedExerciseRow,
+          PrefetchHooks Function()
+        > {
+  $HealthPlannedExercisesTableManager(
+    _$AppDatabase db,
+    HealthPlannedExercises table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $HealthPlannedExercisesFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $HealthPlannedExercisesOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $HealthPlannedExercisesAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> hcId = const Value.absent(),
+                Value<String> origin = const Value.absent(),
+                Value<String> day = const Value.absent(),
+                Value<int> startUs = const Value.absent(),
+                Value<int> endUs = const Value.absent(),
+                Value<int?> offsetS = const Value.absent(),
+                Value<int> hasExplicitTime = const Value.absent(),
+                Value<int> exerciseType = const Value.absent(),
+                Value<String?> strengthArea = const Value.absent(),
+                Value<String?> legLevel = const Value.absent(),
+                Value<String?> completedHcId = const Value.absent(),
+              }) => HealthPlannedExercisesCompanion(
+                id: id,
+                hcId: hcId,
+                origin: origin,
+                day: day,
+                startUs: startUs,
+                endUs: endUs,
+                offsetS: offsetS,
+                hasExplicitTime: hasExplicitTime,
+                exerciseType: exerciseType,
+                strengthArea: strengthArea,
+                legLevel: legLevel,
+                completedHcId: completedHcId,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String hcId,
+                required String origin,
+                required String day,
+                required int startUs,
+                required int endUs,
+                Value<int?> offsetS = const Value.absent(),
+                required int hasExplicitTime,
+                required int exerciseType,
+                Value<String?> strengthArea = const Value.absent(),
+                Value<String?> legLevel = const Value.absent(),
+                Value<String?> completedHcId = const Value.absent(),
+              }) => HealthPlannedExercisesCompanion.insert(
+                id: id,
+                hcId: hcId,
+                origin: origin,
+                day: day,
+                startUs: startUs,
+                endUs: endUs,
+                offsetS: offsetS,
+                hasExplicitTime: hasExplicitTime,
+                exerciseType: exerciseType,
+                strengthArea: strengthArea,
+                legLevel: legLevel,
+                completedHcId: completedHcId,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<HealthPlannedExercises, HealthPlannedExerciseRow>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    HealthPlannedExercises,
+                    HealthPlannedExerciseRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $HealthPlannedExercisesProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      HealthPlannedExercises,
+      HealthPlannedExerciseRow,
+      $HealthPlannedExercisesFilterComposer,
+      $HealthPlannedExercisesOrderingComposer,
+      $HealthPlannedExercisesAnnotationComposer,
+      $HealthPlannedExercisesCreateCompanionBuilder,
+      $HealthPlannedExercisesUpdateCompanionBuilder,
+      (
+        HealthPlannedExerciseRow,
+        BaseReferences<
+          _$AppDatabase,
+          HealthPlannedExercises,
+          HealthPlannedExerciseRow
+        >,
+      ),
+      HealthPlannedExerciseRow,
+      PrefetchHooks Function()
     >;
 typedef $MorningMeasurementsCreateCompanionBuilder =
     MorningMeasurementsCompanion Function({
@@ -35181,6 +36690,8 @@ class $AppDatabaseManager {
       $HealthExercisesTableManager(_db, _db.healthExercises);
   $HealthExerciseHeartRatesTableManager get healthExerciseHeartRates =>
       $HealthExerciseHeartRatesTableManager(_db, _db.healthExerciseHeartRates);
+  $HealthPlannedExercisesTableManager get healthPlannedExercises =>
+      $HealthPlannedExercisesTableManager(_db, _db.healthPlannedExercises);
   $MorningMeasurementsTableManager get morningMeasurements =>
       $MorningMeasurementsTableManager(_db, _db.morningMeasurements);
   $MorningRrPacketsTableManager get morningRrPackets =>

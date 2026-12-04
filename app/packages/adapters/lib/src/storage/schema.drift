@@ -501,6 +501,10 @@ CREATE TABLE manual_trainings (
   -- lässt diese Zeilen stehen.
   hc_id TEXT CHECK (hc_id IS NULL OR length(hc_id) > 0),
   leg_level TEXT CHECK (leg_level IN ('light', 'moderate', 'hard')),
+  -- Schema 22: 1 = automatisch aus Health Connect übernommen und seither nicht
+  -- von Hand geändert (FR-0199); nur mit `hc_id`. Spaltenprüfung statt
+  -- Tabellenprüfung, damit die Migration die Spalte anhängen kann.
+  hc_auto INTEGER NOT NULL DEFAULT 0 CHECK (typeof(hc_auto) = 'integer' AND hc_auto IN (0, 1) AND (hc_auto = 0 OR hc_id IS NOT NULL)),
   CHECK ((kind = 'strength_legs') = (leg_level IS NOT NULL))
 ) AS ManualTrainingRow;
 CREATE INDEX manual_trainings_day ON manual_trainings (day);
@@ -685,7 +689,18 @@ CREATE TABLE health_exercises (
   exercise_type INTEGER NOT NULL CHECK (typeof(exercise_type) = 'integer'),
   start_us INTEGER NOT NULL CHECK (typeof(start_us) = 'integer'),
   end_us INTEGER NOT NULL CHECK (typeof(end_us) = 'integer' AND end_us >= start_us),
-  offset_s INTEGER CHECK (offset_s IS NULL OR typeof(offset_s) = 'integer')
+  offset_s INTEGER CHECK (offset_s IS NULL OR typeof(offset_s) = 'integer'),
+  -- Schema 22 (FR-0023, FR-0199): RPE der Einheit (0 bis 10, NULL = nicht
+  -- geliefert); Bereich bei Krafttraining (`legs` Beine/Hüfte, `upper`
+  -- Oberkörper/Rumpf, NULL = andere Art oder nicht erkennbar); Stufe nur bei
+  -- `legs`; Stand der automatischen Übernahme (NULL = nicht automatisch
+  -- behandelt) und Ortstag der Übernahme. Spaltenprüfungen statt
+  -- Tabellenprüfungen, damit die Migration die Spalten anhängen kann.
+  rpe REAL CHECK (rpe IS NULL OR (typeof(rpe) IN ('real', 'integer') AND rpe BETWEEN 0 AND 10)),
+  strength_area TEXT CHECK (strength_area IS NULL OR strength_area IN ('legs', 'upper')),
+  leg_level TEXT CHECK (leg_level IS NULL OR (leg_level IN ('light', 'moderate', 'hard') AND strength_area IS 'legs')),
+  auto_state TEXT CHECK (auto_state IS NULL OR auto_state IN ('adopted_unseen', 'adopted_seen', 'declined')),
+  auto_day TEXT CHECK (auto_day IS NULL OR (auto_day GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(auto_day) IS auto_day))
 ) AS HealthExerciseRow;
 CREATE INDEX health_exercises_start ON health_exercises (start_us);
 
@@ -698,6 +713,27 @@ CREATE TABLE health_exercise_heart_rates (
   bpm INTEGER NOT NULL CHECK (typeof(bpm) = 'integer' AND bpm > 0)
 ) AS HealthExerciseHeartRateRow;
 CREATE INDEX health_exercise_heart_rates_exercise ON health_exercise_heart_rates (exercise_id);
+
+-- Schema 22 (FR-0023, FR-0199): geplante Einheiten aus Health Connect, eine
+-- Zeile je Plan-Eintrag. `day` ist der Ortstag der Einheit, `has_explicit_time`
+-- 0, wenn nur ein Datum geplant ist; Bereich und Stufe wie bei
+-- `health_exercises`; `completed_hc_id` ist die Health-Connect-ID der
+-- erledigten Einheit (NULL, solange offen). Abschnitt 36 des Archivs.
+CREATE TABLE health_planned_exercises (
+  id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+  hc_id TEXT NOT NULL UNIQUE CHECK (length(hc_id) > 0),
+  origin TEXT NOT NULL CHECK (length(origin) > 0),
+  day TEXT NOT NULL CHECK (day GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(day) IS day),
+  start_us INTEGER NOT NULL CHECK (typeof(start_us) = 'integer'),
+  end_us INTEGER NOT NULL CHECK (typeof(end_us) = 'integer' AND end_us >= start_us),
+  offset_s INTEGER CHECK (offset_s IS NULL OR typeof(offset_s) = 'integer'),
+  has_explicit_time INTEGER NOT NULL CHECK (typeof(has_explicit_time) = 'integer' AND has_explicit_time IN (0, 1)),
+  exercise_type INTEGER NOT NULL CHECK (typeof(exercise_type) = 'integer'),
+  strength_area TEXT CHECK (strength_area IS NULL OR strength_area IN ('legs', 'upper')),
+  leg_level TEXT CHECK (leg_level IS NULL OR (leg_level IN ('light', 'moderate', 'hard') AND strength_area IS 'legs')),
+  completed_hc_id TEXT CHECK (completed_hc_id IS NULL OR length(completed_hc_id) > 0)
+) AS HealthPlannedExerciseRow;
+CREATE INDEX health_planned_exercises_day ON health_planned_exercises (day);
 
 -- ------------------------------------------ Morgenmessung (Version 13, WP33)
 -- Kamera-Morgenmessung (FR-0215, `camera-ppg v1`), eine Zeile je gespeicherter

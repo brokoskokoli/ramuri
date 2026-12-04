@@ -42,11 +42,15 @@ class AppDatabase extends _$AppDatabase {
   /// (`computed_values.preprocessing_version`, ADR-0004). Version 20:
   /// Kraftarten und Stufe beim Beintraining an nachgetragenen Trainings
   /// (`manual_trainings.kind`, `leg_level`, DEC-0077, PAR-238). Version 21:
-  /// Morgenfrage „Beine“ (`morning_legs`, FR-0225). Jede spätere Änderung erhöht die
+  /// Morgenfrage „Beine“ (`morning_legs`, FR-0225). Version 22: Kraftangaben
+  /// und Stand der automatischen Übernahme an importierten Einheiten
+  /// (`health_exercises.rpe`, `strength_area`, `leg_level`, `auto_state`,
+  /// `auto_day`), Merker `manual_trainings.hc_auto` und geplante Einheiten
+  /// (`health_planned_exercises`, FR-0023, FR-0199). Jede spätere Änderung erhöht die
   /// Zahl (Literal, damit `drift_dev schema dump` sie lesen kann), ergänzt
   /// einen Eintrag in [migrationSteps] und einen neuen Dump in `drift_schemas/`.
   @override
-  int get schemaVersion => 21;
+  int get schemaVersion => 22;
 
   /// Schritt `n` überführt Version `n` in `n + 1`. Tests hängen für die
   /// nächste Version einen synthetischen Schritt an.
@@ -388,6 +392,42 @@ class AppDatabase extends _$AppDatabase {
     // 20 -> 21: Morgenfrage „Beine“ (FR-0225), neue Tabelle, leer.
     20: (Migrator m) async {
       await m.create(morningLegs);
+    },
+    // 21 -> 22 (FR-0023, FR-0199): Kraftangaben und Stand der automatischen
+    // Übernahme an importierten Einheiten, Merker am Nachtrag, geplante
+    // Einheiten (leer). Bestehende Zeilen behalten Id und Werte, die neuen
+    // Spalten sind NULL bzw. 0. Die Prüfungen über mehrere Spalten sind
+    // Spaltenprüfungen: Anhängen genügt, kein Umbau (die Pulswerte hängen
+    // per Fremdschlüssel an `health_exercises`).
+    21: (Migrator m) async {
+      Future<bool> has(String table, String column) async =>
+          (await m.database
+                  .customSelect("SELECT name FROM pragma_table_info('$table')")
+                  .get())
+              .any((r) => r.data['name'] == column);
+      // Kommt die Datei von Version 11 oder älter, hat Schritt 11 die Tabelle
+      // schon mit der aktuellen Definition angelegt; ebenso Schritt 4 bzw. 19
+      // `manual_trainings` (`m.create` nutzt immer den Stand der App).
+      if (!await has('health_exercises', 'rpe')) {
+        final t = healthExercises;
+        await m.addColumn(t, t.rpe);
+        await m.addColumn(t, t.strengthArea);
+        await m.addColumn(t, t.legLevel);
+        await m.addColumn(t, t.autoState);
+        await m.addColumn(t, t.autoDay);
+      }
+      if (!await has('manual_trainings', 'hc_auto')) {
+        await m.addColumn(manualTrainings, manualTrainings.hcAuto);
+      }
+      final planned = await m.database
+          .customSelect(
+            "SELECT name FROM sqlite_master WHERE type = 'table' "
+            "AND name = 'health_planned_exercises'",
+          )
+          .get();
+      if (planned.isNotEmpty) return;
+      await m.create(healthPlannedExercises);
+      await m.create(healthPlannedExercisesDay);
     },
   };
 
