@@ -405,7 +405,9 @@ void main() {
           final early = (await at(
             utcOf(DateTime.utc(2030, 3, 2, 0, 1), offset),
             offset,
-          ).today()).hint!;
+          ).today()).hint;
+          expect(early?.code, HintCode.legTraining);
+          if (early == null) return;
           expect(early.code, HintCode.legTraining);
           expect(early.action, HintAction.easyRun);
           expect(early.evidenceOf(EvidenceKey.legTrainingDaysAgo), 1);
