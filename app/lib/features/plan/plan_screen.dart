@@ -14,6 +14,7 @@ import 'plan_adaptation_card.dart';
 import 'plan_calendar.dart';
 import 'plan_change_card.dart';
 import 'plan_controller.dart';
+import 'plan_warning_report.dart';
 import 'plan_data_reader.dart';
 import 'plan_goal_form.dart';
 import 'plan_page_view_state.dart';
@@ -291,49 +292,13 @@ class _PlanScreenState extends State<PlanScreen> {
   /// „Beschwerden melden“ (FR-0203) nach Rückfrage; Abbrechen ändert nichts.
   Future<void> _reportWarning() async {
     if (_busy) return;
-    final l = AppLocalizations.of(context);
-    final messenger = ScaffoldMessenger.of(context);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        key: const Key('plan_warning_dialog'),
-        title: Text(l.planWarnReportTitle),
-        scrollable: true,
-        content: Text(l.planWarnReportText),
-        actions: [
-          TextButton(
-            key: const Key('plan_warning_cancel'),
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(l.planFormCancel),
-          ),
-          FilledButton(
-            key: const Key('plan_warning_confirm'),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(l.planWarnReportConfirm),
-          ),
-        ],
-      ),
-    );
-    if (!mounted || ok != true) return;
-    setState(() => _busy = true);
-    // Rückmeldung, sobald das Signal gespeichert ist; die Neuberechnung
-    // läuft danach (Fortschritt im Banner).
-    var saved = false;
-    final result = await _controller.reportWarning(
-      onSaved: () {
-        saved = true;
-        if (mounted) {
-          _snack(messenger, 'plan_warning_reported', l.planWarnReported);
-        }
+    await confirmAndReportWarning(
+      context,
+      controller: _controller,
+      busy: (b) {
+        if (mounted) setState(() => _busy = b);
       },
     );
-    if (!mounted) return;
-    setState(() => _busy = false);
-    if (result != PlanActionResult.done) {
-      _snack(messenger, 'plan_warning_failed', l.planWarnFailed);
-    } else if (!saved) {
-      _snack(messenger, 'plan_warning_reported', l.planWarnReported);
-    }
   }
 
   /// Schalter „Plan an Gesundheitsdaten anpassen“ (FR-0216).

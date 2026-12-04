@@ -1,0 +1,463 @@
+import 'dart:typed_data';
+
+import 'package:core/core.dart';
+import 'package:core/fakes.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:running_app/data_changes.dart';
+import 'package:running_app/features/home/home_screen.dart';
+import 'package:running_app/features/plan/plan_controller.dart';
+import 'package:running_app/features/plan/plan_data_reader.dart';
+import 'package:running_app/features/plan/plan_recovery_trigger.dart';
+import 'package:running_app/features/readiness/readiness_today.dart';
+import 'package:running_app/features/recalculation/recalculation_controller.dart';
+import 'package:running_app/features/run/run_ports.dart';
+import 'package:running_app/features/sensors/sensor_manager.dart';
+import 'package:running_app/features/settings/app_settings.dart';
+import 'package:running_app/l10n/app_localizations.dart';
+import 'package:running_app/offload_scope.dart';
+import 'package:running_app/ui/ui.dart';
+
+import 'app_harness.dart';
+
+// Morgenfrage „Beine“ auf „Heute“ (FR-0225, PAR-243): freiwillig, zu jeder
+// Uhrzeit des Ortstags, nur mit Plan und ohne Warnsignal; eine Angabe gilt für
+// den Ortstag der Uhr beim Tippen, ist bis zum Ende des Tages änderbar und
+// abwählbar und ist nie ein Warnsignal (FR-0203). Alle Werte sind erfunden.
+
+final Uint8List _appKey = Uint8List.fromList(List.filled(32, 7));
+
+final _created = DateTime.utc(2026, 11, 2, 12);
+final _day = DateTime.utc(2026, 11, 11);
+
+/// Ortszeit am 11.11.2026 (Versatz der Uhr wird abgezogen).
+DateTime _at(int hour, int minute, {Duration offset = Duration.zero}) =>
+    DateTime.utc(2026, 11, 11, hour, minute).subtract(offset);
+
+TrainingGoal _goal() => TrainingGoal(
+  type: GoalType.distance,
+  distance: GoalDistance.tenKilometers,
+  targetDate: DateTime.utc(2027, 3, 14),
+  runDays: const {1, 3, 5},
+  maxSessionSeconds: 7200,
+  weeklyCapSeconds: 240 * 60.0,
+  createdAt: DateTime.utc(2026, 11, 1),
+  hardSessionEnabled: true,
+  canRun30: ContinuousRun30.yes,
+);
+
+Finder _key(String k) => find.byKey(Key(k));
+
+/// Speicher vor dem Start: Einrichtung erledigt, mit [plan] Ziel und Plan,
+/// mit [warning] ein gemeldetes Warnsignal. Uhr danach auf [now].
+Future<StorageSession> _preopen(
+  Device d, {
+  required DateTime now,
+  bool plan = true,
+  bool warning = false,
+  Duration offset = Duration.zero,
+}) async {
+  d.clock.utcOffset = offset;
+  d.clock.set(_created);
+  final s = await d.storage.open(_appKey);
+  await s.settings.set(SettingKeys.setupDone, '1', at: DateTime.utc(2026));
+  if (plan) {
+    final c = PlanController(
+      session: s,
+      clock: d.clock,
+      reader: PlanDataReader(
+        session: s,
+        clock: d.clock,
+        loadRuns: () async => const [],
+      ),
+    );
+    expect(await c.saveGoal(_goal()), PlanActionResult.done);
+    c.dispose();
+  }
+  d.clock.set(now);
+  if (warning) {
+    await (s as WarningStorage).warning.set(
+      WarningSignal(reportedOn: _day, source: WarningSource.manual),
+    );
+  }
+  return s;
+}
+
+LegFeelingStore _legs(StorageSession s) => (s as LegFeelingStorage).legFeelings;
+
+/// Gewählte Stufe der Karte (1–5) oder `null`.
+int? _selected(WidgetTester tester) {
+  for (var n = 1; n <= 5; n++) {
+    final on = find.descendant(
+      of: _key('home_legs_level_$n'),
+      matching: find.byType(FilledButton),
+    );
+    if (on.evaluate().isNotEmpty) return n;
+  }
+  return null;
+}
+
+Future<void> _tapLevel(WidgetTester tester, int n) async {
+  await tester.ensureVisible(_key('home_legs_level_$n'));
+  await tester.tap(_key('home_legs_level_$n'));
+  await tester.pumpAndSettle();
+}
+
+/// Neuer Prozess auf demselben Speicher, Uhr auf [now].
+Future<void> _restart(Device d, WidgetTester tester, DateTime now) async {
+  await d.stop(tester);
+  d.clock.set(now);
+  await d.start(tester, const Locale('de'));
+}
+
+/// Zählt die Prüfungen des Plans statt sie zu rechnen.
+class _CountingTrigger extends PlanRecoveryTrigger {
+  _CountingTrigger(StorageSession s, Clock clock)
+    : super(session: s, clock: clock, readinessToday: (_) async => null);
+
+  int calls = 0;
+
+  @override
+  Future<bool> recheck() async {
+    calls++;
+    return false;
+  }
+}
+
+/// „Heute“ allein, mit einem zählenden Auslöser der Planprüfung.
+Future<_CountingTrigger> _pumpHome(
+  WidgetTester tester,
+  StorageSession s,
+  FakeClock clock,
+) async {
+  tester.view.physicalSize = const Size(800, 2400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final trigger = _CountingTrigger(s, clock);
+  final recalculation = RecalculationController(
+    RecalculationService(
+      session: s,
+      clock: clock,
+      calculation: ValueCalculationService(
+        session: s,
+        clock: clock,
+        algorithms: AlgorithmRegistry.standard(),
+      ),
+    ),
+  );
+  addTearDown(recalculation.dispose);
+  final sensors = SensorManager(sensor: FakeHeartRateSensor(), clock: clock);
+  addTearDown(sensors.dispose);
+  final settings = await AppSettings.load(s.settings, clock);
+  final holder = AppSettingsHolder()..attach(settings);
+  await tester.pumpWidget(
+    AppSettingsScope(
+      holder: holder,
+      child: MaterialApp(
+        theme: RamuriTheme.light,
+        locale: const Locale('de'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: OffloadScope(
+          offload: inlineOffload,
+          child: PlanRecoveryScope(
+            trigger: trigger,
+            child: Scaffold(
+              body: HomeScreen(
+                session: s,
+                clock: clock,
+                permissions: FakePermissionStatus(),
+                recalculation: recalculation,
+                runPorts: RunPorts(
+                  access: FakeLocationAccess(),
+                  location: FakeLocationSource(),
+                ),
+                sensors: sensors,
+                changes: DataChanges(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return trigger;
+}
+
+void main() {
+  group('Karte, ganzer Tag', () {
+    for (final (h, m) in [(0, 0), (3, 59), (11, 0), (23, 59)]) {
+      testWidgets('$h:$m ohne Angabe: Karte steht, ohne Auswahl', (
+        tester,
+      ) async {
+        final d = Device();
+        await _preopen(d, now: _at(h, m));
+        await d.start(tester, const Locale('de'));
+        expect(_key('home_legs_card'), findsOneWidget);
+        expect(
+          find.text(
+            'Wie fühlen sich deine Beine heute an (Muskelkater, Schwere)?',
+          ),
+          findsOneWidget,
+        );
+        expect(_selected(tester), isNull);
+      });
+    }
+
+    testWidgets('Angabe um 07:00 steht um 15:00 und ist änderbar', (
+      tester,
+    ) async {
+      final d = Device();
+      await _preopen(d, now: _at(7, 0));
+      await d.start(tester, const Locale('de'));
+      await _tapLevel(tester, 2);
+      await _restart(d, tester, _at(15, 0));
+      expect(_selected(tester), 2);
+      await _tapLevel(tester, 4);
+      expect(_selected(tester), 4);
+      expect(await _legs(d.session).legFeeling(_day), LegFeeling.worse);
+    });
+
+    testWidgets('Angabe um 23:58, Uhr auf 00:02: Karte ohne Auswahl, '
+        'Vortag bleibt gespeichert', (tester) async {
+      final d = Device();
+      await _preopen(d, now: _at(23, 58));
+      await d.start(tester, const Locale('de'));
+      await _tapLevel(tester, 5);
+      await _restart(d, tester, _at(24, 2));
+      expect(_key('home_legs_card'), findsOneWidget);
+      expect(_selected(tester), isNull);
+      final legs = _legs(d.session);
+      expect(await legs.legFeeling(_day), LegFeeling.muchWorse);
+      expect(await legs.legFeeling(DateTime.utc(2026, 11, 12)), isNull);
+    });
+
+    testWidgets('Prozess über Mitternacht: alte Auswahl zählt nicht, '
+        'Tippen gilt für den neuen Tag', (tester) async {
+      final d = Device();
+      await _preopen(d, now: _at(23, 59));
+      await d.start(tester, const Locale('de'));
+      await _tapLevel(tester, 3);
+      expect(_selected(tester), 3);
+      d.clock.set(_at(24, 1));
+      // Fortsetzen der App lädt „Heute“ für den neuen Tag.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(_selected(tester), isNull);
+      // Erneut „wie sonst“: neue Angabe für den 12., keine Löschung des 11.
+      await _tapLevel(tester, 3);
+      final legs = _legs(d.session);
+      expect(await legs.legFeeling(_day), LegFeeling.usual);
+      expect(
+        await legs.legFeeling(DateTime.utc(2026, 11, 12)),
+        LegFeeling.usual,
+      );
+    });
+
+    testWidgets('gespeicherter Eintrag morning.window 6-9 ändert nichts', (
+      tester,
+    ) async {
+      final d = Device();
+      final s = await _preopen(d, now: _at(11, 0));
+      await s.settings.set('morning.window', '6-9', at: _at(11, 0));
+      await d.start(tester, const Locale('de'));
+      expect(_key('home_legs_card'), findsOneWidget);
+      await _restart(d, tester, _at(23, 59));
+      expect(_key('home_legs_card'), findsOneWidget);
+    });
+  });
+
+  group('Karte, Bedingungen', () {
+    testWidgets('ohne Plan keine Karte', (tester) async {
+      final d = Device();
+      await _preopen(d, now: _at(11, 0), plan: false);
+      await d.start(tester, const Locale('de'));
+      expect(_key('home_create_goal'), findsOneWidget);
+      expect(_key('home_legs_card'), findsNothing);
+    });
+
+    testWidgets('mit aktivem Warnsignal keine Karte', (tester) async {
+      final d = Device();
+      await _preopen(d, now: _at(11, 0), warning: true);
+      await d.start(tester, const Locale('de'));
+      expect(_key('home_legs_card'), findsNothing);
+    });
+
+    testWidgets('ohne Morgenmessung, Kamera und Health Connect: Karte steht, '
+        'Stufen mit 48 dp und Screenreader-Label', (tester) async {
+      final d = Device();
+      expect(d.ppgCamera, isNull);
+      expect(d.healthConnect, isNull);
+      await _preopen(d, now: _at(11, 0));
+      await d.start(tester, const Locale('de'));
+      expect(_key('home_legs_card'), findsOneWidget);
+      const labels = [
+        'viel besser als sonst',
+        'besser als sonst',
+        'wie sonst',
+        'schlechter als sonst',
+        'viel schlechter als sonst',
+      ];
+      var lastY = double.negativeInfinity;
+      for (var n = 1; n <= 5; n++) {
+        final f = _key('home_legs_level_$n');
+        expect(tester.getSize(f).height, greaterThanOrEqualTo(48));
+        final y = tester.getTopLeft(f).dy;
+        expect(y, greaterThan(lastY), reason: 'Reihenfolge 1–5');
+        lastY = y;
+        expect(
+          tester.getSemantics(f).label,
+          'Stufe $n von 5: ${labels[n - 1]}',
+        );
+      }
+      expect(
+        tester.getSize(_key('home_legs_report')).height,
+        greaterThanOrEqualTo(48),
+      );
+    });
+  });
+
+  group('Antworten', () {
+    testWidgets('5 speichert, 3 ersetzt, 3 erneut löscht; jede Änderung '
+        'prüft den Plan', (tester) async {
+      final clock = FakeClock(_at(11, 0));
+      final d = Device();
+      final s = await _preopen(d, now: _at(11, 0));
+      clock.set(_at(11, 0));
+      final trigger = await _pumpHome(tester, s, clock);
+      final legs = _legs(s);
+      expect(_key('home_legs_card'), findsOneWidget);
+      expect(trigger.calls, 0, reason: 'ohne Antwort keine Prüfung');
+      await _tapLevel(tester, 5);
+      expect(await legs.legFeeling(_day), LegFeeling.muchWorse);
+      expect(_selected(tester), 5);
+      expect(trigger.calls, 1);
+      await _tapLevel(tester, 3);
+      expect(await legs.legFeeling(_day), LegFeeling.usual);
+      expect(_selected(tester), 3);
+      expect(trigger.calls, 2);
+      await _tapLevel(tester, 3);
+      expect(await legs.legFeeling(_day), isNull);
+      expect(_selected(tester), isNull);
+      expect(trigger.calls, 3);
+      expect(await legs.legFeelings(), isEmpty);
+    });
+  });
+
+  group('Mitternacht und Zeitzone', () {
+    for (final offset in const [Duration(hours: -8), Duration(hours: 14)]) {
+      testWidgets('Versatz ${offset.inHours} h: 23:59 gehört zu diesem Tag, '
+          'um 00:01 keine Angabe', (tester) async {
+        final d = Device();
+        await _preopen(
+          d,
+          now: _at(23, 59, offset: offset),
+          offset: offset,
+        );
+        await d.start(tester, const Locale('de'));
+        await _tapLevel(tester, 4);
+        final legs = _legs(d.session);
+        expect(await legs.legFeelings(), [(_day, LegFeeling.worse)]);
+        await _restart(d, tester, _at(24, 1, offset: offset));
+        expect(_selected(tester), isNull);
+        expect(await legs.legFeeling(DateTime.utc(2026, 11, 12)), isNull);
+        expect(await legs.legFeelings(), [(_day, LegFeeling.worse)]);
+      });
+    }
+
+    testWidgets('nach einem Zonenwechsel gilt der Ortstag der Uhr beim '
+        'Antworten', (tester) async {
+      final d = Device();
+      // 20:00 UTC am 11.: in UTC noch der 11., bei +14 h schon der 12.
+      await _preopen(d, now: DateTime.utc(2026, 11, 11, 20));
+      await d.start(tester, const Locale('de'));
+      expect(_key('home_legs_card'), findsOneWidget);
+      d.clock.utcOffset = const Duration(hours: 14);
+      await _tapLevel(tester, 1);
+      expect(await _legs(d.session).legFeelings(), [
+        (DateTime.utc(2026, 11, 12), LegFeeling.muchBetter),
+      ]);
+    });
+  });
+
+  group('Beschwerden', () {
+    testWidgets('„Beschwerden melden“ öffnet den Ablauf; Abbrechen meldet '
+        'nichts, Angabe 5 allein ist kein Warnsignal', (tester) async {
+      final clock = FakeClock(_at(11, 0));
+      final d = Device();
+      final s = await _preopen(d, now: _at(11, 0));
+      final trigger = await _pumpHome(tester, s, clock);
+      await _tapLevel(tester, 5);
+      expect(await (s as WarningStorage).warning.read(), isNull);
+      await tester.ensureVisible(_key('home_legs_report'));
+      await tester.tap(_key('home_legs_report'));
+      await tester.pumpAndSettle();
+      expect(_key('plan_warning_dialog'), findsOneWidget);
+      await tester.tap(_key('plan_warning_cancel'));
+      await tester.pumpAndSettle();
+      expect(_key('plan_warning_dialog'), findsNothing);
+      expect(await (s as WarningStorage).warning.read(), isNull);
+      expect(_key('home_legs_card'), findsOneWidget);
+      expect(trigger.calls, 1, reason: 'nur die Angabe 5');
+    });
+
+    testWidgets('Bestätigen meldet das Warnsignal; danach keine Karte', (
+      tester,
+    ) async {
+      final clock = FakeClock(_at(11, 0));
+      final d = Device();
+      final s = await _preopen(d, now: _at(11, 0));
+      await _pumpHome(tester, s, clock);
+      await tester.ensureVisible(_key('home_legs_report'));
+      await tester.tap(_key('home_legs_report'));
+      await tester.pumpAndSettle();
+      await tester.tap(_key('plan_warning_confirm'));
+      await tester.pumpAndSettle();
+      expect(await (s as WarningStorage).warning.read(), isNotNull);
+      expect(_key('home_legs_card'), findsNothing);
+    });
+  });
+
+  test('Keine Readiness: Snapshot mit und ohne Angabe 5 gleich', () async {
+    final clock = FakeClock(_at(11, 0));
+    final s = await FakeStorage().open(_appKey);
+    final recalculation = RecalculationService(
+      session: s,
+      clock: clock,
+      calculation: ValueCalculationService(
+        session: s,
+        clock: clock,
+        algorithms: AlgorithmRegistry.standard(),
+      ),
+    );
+    Future<String> snapshot() async {
+      final r = await loadReadinessToday(
+        session: s,
+        clock: clock,
+        recalculation: recalculation,
+      );
+      if (r == null) return 'null';
+      final x = r.result;
+      return [
+        x.state,
+        x.value,
+        x.band,
+        x.level,
+        x.levelReasons,
+        x.explanation.code,
+        x.explanation.drivers,
+        x.factors.map((f) => (f.id, f.source)).toList(),
+        x.missing,
+        x.blockers,
+        x.facts.map((f) => f.kind).toList(),
+        r.extended,
+      ].join('|');
+    }
+
+    final before = await snapshot();
+    await _legs(s).setLegFeeling(_day, LegFeeling.muchWorse);
+    expect(await snapshot(), before);
+  });
+}

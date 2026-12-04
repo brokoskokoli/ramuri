@@ -20,6 +20,7 @@ import '../plan/plan_recovery_trigger.dart';
 import '../plan/plan_started_unit.dart';
 import '../../ui/format/plan_texts.dart';
 import '../plan/plan_underload_card.dart';
+import '../plan/plan_warning_report.dart';
 import '../recalculation/recalculation_controller.dart';
 import '../run/run_ports.dart';
 import '../measure/morning_belt.dart';
@@ -34,6 +35,7 @@ import '../readiness/readiness_service.dart';
 import '../readiness/readiness_today.dart';
 import 'home_recovery.dart';
 import 'home_start_row.dart';
+import 'legs_question_card.dart';
 import 'overview_screen.dart';
 import 'run_starter.dart';
 import '../plan/plan_done_texts.dart';
@@ -361,6 +363,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _reloadHints();
   }
 
+  /// „Beschwerden melden“ unter der Morgenfrage „Beine“: derselbe Ablauf wie
+  /// auf der Plan-Seite (FR-0203); Abbrechen ändert nichts.
+  Future<void> _reportWarning() async {
+    if (_busy) return;
+    final reported = await confirmAndReportWarning(
+      context,
+      controller: _plan,
+      busy: (b) {
+        if (mounted) setState(() => _busy = b);
+      },
+    );
+    if (reported) _reloadHints();
+  }
+
   /// Hinweis bzw. Frage der Unterforderung (PAR-236) beantworten.
   Future<void> _underload(
     Future<void> Function(PlanUnderloadActions a) action,
@@ -460,6 +476,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         unit.runId == null;
     final card = hints.card;
     final pause = hints.pause;
+    final session = widget.session;
+    final legs = session is LegFeelingStorage
+        ? (session as LegFeelingStorage).legFeelings
+        : null;
     final notice = ready ? s.changeNotice : null;
     final reminder = ready && s.warning != null && s.warningReminderDue
         ? planDay(_date(_today))
@@ -518,6 +538,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           notice: notice,
           onSeen: _busy ? null : () => _seeChange(notice),
           onHistory: _openHistory,
+        ),
+      // Morgenfrage „Beine“ (FR-0225, PAR-243): zu jeder Uhrzeit, nur mit
+      // Plan und ohne Warnsignal; die Angabe selbst ändert hier nichts am
+      // Plan, danach läuft nur die Prüfung von heute.
+      if (legs != null && ready && s.hasPlan && s.warning == null)
+        LegsQuestionCard(
+          key: ValueKey('home_legs_$_shownDay'),
+          store: legs,
+          clock: widget.clock,
+          onChanged: () {
+            final recovery = PlanRecoveryScope.maybeOf(context);
+            if (recovery != null) unawaited(recovery.recheck());
+          },
+          onReport: _busy ? null : _reportWarning,
         ),
       if (ready ? s.underloadPrompt : null case final prompt?)
         PlanUnderloadCard(
