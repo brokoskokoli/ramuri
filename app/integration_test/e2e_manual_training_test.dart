@@ -27,9 +27,13 @@ Future<List<StoredManualTraining>> _new(
     if (!before.contains(m.id)) m,
 ];
 
-/// Zeile [id] im Verlauf sichtbar machen (die Liste baut lazy).
-Future<void> _showRow(WidgetTester t, int id) async {
-  await waitFor(t, () => has('history_title'), 'Verlauf (history_title)');
+/// Zeile [id] im Verlauf sichtbar machen (die Liste baut lazy). Der Titel
+/// `history_title` steht selbst in der Liste und faellt nach dem Scrollen aus
+/// dem Baum; darum nur beim ersten Mal ([opened]) auf ihn warten.
+Future<void> _showRow(WidgetTester t, int id, {bool opened = false}) async {
+  if (opened) {
+    await waitFor(t, () => has('history_title'), 'Verlauf (history_title)');
+  }
   final row = find.byKey(Key('manual_training_$id'));
   if (row.evaluate().isEmpty) {
     await t.scrollUntilVisible(
@@ -42,8 +46,8 @@ Future<void> _showRow(WidgetTester t, int id) async {
 }
 
 /// Texte in der Sprache der App (Geraetesprache des Emulators).
-AppLocalizations _l10n(WidgetTester t) =>
-    AppLocalizations.of(t.element(find.byKey(const Key('history_title'))));
+AppLocalizations _l10n(WidgetTester t, int id) =>
+    AppLocalizations.of(t.element(find.byKey(Key('manual_kind_$id'))));
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -90,8 +94,8 @@ void main() {
     expect(added.single.training.legLevel, LegTrainingLevel.hard);
     expect(added.single.training.duration, const Duration(minutes: 50));
     expect(added.single.training.rpe, 6);
-    await _showRow(t, id);
-    final l = _l10n(t);
+    await _showRow(t, id, opened: true);
+    final l = _l10n(t, id);
     String legs(String level) =>
         l.manualRowKindLevel(l.manualKindStrengthLegs, level);
     // Deutsch: „Kraft Beine/Hüfte · hart“.
