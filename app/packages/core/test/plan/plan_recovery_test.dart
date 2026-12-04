@@ -114,6 +114,72 @@ ManualTraining _legs(int n, LegTrainingLevel level) => ManualTraining(
 );
 
 void main() {
+  group('legEaseChanged (Prüfung nach einem Nachtrag, PAR-241)', () {
+    PlanUnit unit(int n, PlanUnitKind kind) => PlanUnit(
+      day: _day(n),
+      kind: kind,
+      phase: PlanPhase.values.first,
+      weekIndex: 0,
+      minutes: 45,
+      segments: const [],
+    );
+    RecoveryEased legEased(int n, int trainingDay) => RecoveryEased.legTraining(
+      unit: WarningHeld(
+        day: _day(n),
+        kind: PlanUnitKind.intervals,
+        fixed: PlanUnitFixed.none,
+        pinned: false,
+        minutes: 45,
+      ),
+      leg: LegRestCause(
+        trainingDay: _day(trainingDay),
+        level: LegTrainingLevel.moderate,
+      ),
+    );
+
+    // Synthetisch: harte Einheiten heute (Tag 1) und morgen (Tag 2); die
+    // von heute ist nach „mittel“ gestern (Tag 0) gelockert.
+    final units = [unit(1, PlanUnitKind.easy), unit(2, PlanUnitKind.intervals)];
+    final eased = [legEased(1, 0)];
+
+    test('unveränderter Nachtrag: keine Änderung', () {
+      expect(
+        legEaseChanged(
+          units: units,
+          eased: eased,
+          legRest: legRestDays([_legs(0, LegTrainingLevel.moderate)]),
+          today: _day(1),
+        ),
+        isFalse,
+      );
+    });
+
+    test('Tag des Nachtrags von gestern auf heute verschoben: gleich viele '
+        'gelockerte Tage, aber andere (morgen statt heute) – Änderung', () {
+      expect(
+        legEaseChanged(
+          units: units,
+          eased: eased,
+          legRest: legRestDays([_legs(1, LegTrainingLevel.moderate)]),
+          today: _day(1),
+        ),
+        isTrue,
+      );
+    });
+
+    test('Nachtrag gelöscht: Änderung', () {
+      expect(
+        legEaseChanged(
+          units: units,
+          eased: eased,
+          legRest: legRestDays(const []),
+          today: _day(1),
+        ),
+        isTrue,
+      );
+    });
+  });
+
   group('Lockerung nach Beintraining (PAR-241)', () {
     test('adaptiv, gestern „hart“, heute harte Einheit: heute lockerer Lauf '
         'gleicher Dauer, Fassung mit Grund und Ursache (Tag, Stufe)', () async {
