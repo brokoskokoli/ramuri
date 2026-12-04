@@ -18,6 +18,7 @@ import 'e2e_plan_test.dart' as plan;
 import 'e2e_recalc_test.dart' as recalc;
 import 'e2e_resting_test.dart' as resting;
 import 'e2e_run_test.dart' as run;
+import 'e2e_sensor_connect_test.dart' as sensor_connect;
 import 'e2e_treadmill_test.dart' as treadmill;
 
 void main() {
@@ -38,6 +39,9 @@ void main() {
   // Andere Sportart nach dem Laufband: trennt und verbindet den Test-Gurt
   // selbst; die gemerkte Laufart stellt startRun wieder auf GPS.
   group('Andere Sportart', other_sport.main);
+  // Bluetooth aus und Frist des Verbindens (FR-0226): eigener Test-Sensor,
+  // trennt am Ende beide Test-Gurte.
+  group('Sensor verbinden', sensor_connect.main);
   // Nachtrag mit Kraftarten: legt einen Nachtrag an und loescht ihn wieder.
   group('Nachtrag', manual_training.main);
   group('Ruhepuls Kamera', resting.main);
