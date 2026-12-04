@@ -112,8 +112,9 @@ class FakeLegFeelingStore implements LegFeelingStore {
 
   @override
   Future<LegFeeling?> legFeeling(DateTime day) async {
-    if (_d.legFeelingReadsFail)
+    if (_d.legFeelingReadsFail) {
       throw const StorageException(StorageFailure.failed);
+    }
     return _d.legFeelings[legFeelingDay(day)];
   }
 
