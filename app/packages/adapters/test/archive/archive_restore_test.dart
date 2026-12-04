@@ -906,6 +906,7 @@ void main() {
     ('archive_v2_s18', 18),
     ('archive_v2_s20', 20),
     ('archive_v2_s21', 21),
+    ('archive_v2_s22', 22),
   ]) {
     test('$name (Format 2, Schema $schema, unabhängige Umsetzung) lässt sich '
         'importieren', () async {
@@ -931,9 +932,22 @@ void main() {
       for (final l in lines) {
         if (l['type'] == 'section') cur = l['name'] as String;
         if (l['type'] == 'row') {
-          (expected[cur!] ??= []).add(
-            (l['data'] as Map).cast<String, Object?>(),
-          );
+          final row = {...(l['data'] as Map).cast<String, Object?>()};
+          // Archive bis Schema 21 haben die Spalten von Schema 22 nicht, der
+          // Leser setzt `hc_auto` 0 und die Kraftangaben null.
+          if (cur == 'manual_trainings') row.putIfAbsent('hc_auto', () => 0);
+          if (cur == 'health_exercises') {
+            for (final c in const [
+              'rpe',
+              'strength_area',
+              'leg_level',
+              'auto_state',
+              'auto_day',
+            ]) {
+              row.putIfAbsent(c, () => null);
+            }
+          }
+          (expected[cur!] ??= []).add(row);
         }
       }
       final got = await _dump(_dbOf(session));
@@ -1120,6 +1134,34 @@ void main() {
         ));
         expect(kinds[3], (ManualTrainingKind.strengthUpper, null));
       }
+      // Schema 22 (FR-0023, FR-0199): Merker, Kraftangaben und geplante
+      // Einheiten wertgleich; ältere Archive: 0, null, Tabelle leer.
+      expect(
+        [for (final r in got['manual_trainings']!) r['hc_auto']],
+        [
+          0,
+          if (schema >= 22) 1 else 0,
+          if (schema >= 20) ...[0, 0, 0, 0],
+        ],
+      );
+      expect(got['health_planned_exercises'], hasLength(schema >= 22 ? 1 : 0));
+      if (schema >= 22) {
+        expect(
+          got['health_planned_exercises'],
+          expected['health_planned_exercises'],
+        );
+        final ex = got['health_exercises']!.single;
+        expect(
+          [
+            ex['rpe'],
+            ex['strength_area'],
+            ex['leg_level'],
+            ex['auto_state'],
+            ex['auto_day'],
+          ],
+          [6.5, 'legs', 'moderate', 'adopted_unseen', '2026-11-19'],
+        );
+      }
       // Morgenmessungen (WP33): Abschnitte 32 und 33 ab Schema 13, Werte exakt,
       // BLOB als Bytes; ältere Archive lassen die Tabellen leer.
       final morning = await (session as MorningStorage).morning.list();
@@ -1254,6 +1296,36 @@ void main() {
       }
     });
   }
+
+  test('neg_s22_auto_state_unknown (Stand adopted) auf leerer App: '
+      'beschädigt, keine Zeile, App bleibt leer', () async {
+    final v =
+        ((jsonDecode(File('$_vectors/vectors.json').readAsStringSync())
+                    as Map)['vectors']
+                as List)
+            .cast<Map>()
+            .firstWhere((v) => v['name'] == 'neg_s22_auto_state_unknown');
+    expect(await ArchiveRestoreService.isEmpty(session), isTrue);
+    await expectLater(
+      service(cipherFactory: createArchiveCipherInWorker).restore(
+        path: '$_vectors/${v['file']}',
+        password: v['password'] as String,
+      ),
+      throwsA(
+        isA<ArchiveImportException>().having(
+          (e) => e.failure,
+          'failure',
+          ArchiveImportFailure.damaged,
+        ),
+      ),
+    );
+    expect(await ArchiveRestoreService.isEmpty(session), isTrue);
+    final got = await _dump(_dbOf(session));
+    expect(got['health_exercises'], isEmpty);
+    expect(got['health_planned_exercises'], isEmpty);
+    expect(got['manual_trainings'], isEmpty);
+    expect(await files.importExists(), isFalse);
+  });
 
   test('neg_s21_legs_level_6 (Stufe 6) auf leerer App: beschädigt, keine '
       'Angabe, App bleibt leer', () async {
