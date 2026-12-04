@@ -8,6 +8,7 @@ import 'build_plan_inputs.dart' show refreshMeasuredInputs;
 import 'plan_deviation.dart' show PlanRunFacts;
 import 'plan_inputs.dart';
 import 'plan_parameters.dart';
+import 'plan_recovery.dart' show LegFeelingRead, legFeelingForVersion;
 import 'plan_warning.dart';
 import 'recalculate_plan.dart';
 import 'weekly_time.dart' show planDay;
@@ -52,8 +53,9 @@ class WarningService {
   final Future<List<ManualTraining>> Function()? manualTrainings;
 
   /// Die Angabe der Morgenfrage „Beine“ für den Ortstag `today` (PAR-244);
-  /// ohne Funktion oder bei einem Fehler gibt es diese Lockerung in der
-  /// Fassung nicht.
+  /// ohne Funktion gibt es diese Lockerung in der Fassung nicht. Wirft die
+  /// Funktion (Lesefehler), rechnet der Dienst mit der Stufe der Lockerung
+  /// nach PAR-244 von heute in der neuesten Fassung ([legFeelingForVersion]).
   final Future<LegFeeling?> Function(DateTime today)? legFeeling;
 
   /// Das aktive Warnsignal oder `null`.
@@ -163,10 +165,10 @@ class WarningService {
   Future<LegFeeling?> _legFeeling(DateTime today) async {
     final read = legFeeling;
     if (read == null) return null;
-    try {
-      return await read(today);
-    } on Object {
-      return null;
-    }
+    return legFeelingForVersion(
+      await LegFeelingRead.of(() => read(today)),
+      plans,
+      today,
+    );
   }
 }

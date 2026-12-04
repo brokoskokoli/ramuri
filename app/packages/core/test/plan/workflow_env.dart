@@ -226,8 +226,13 @@ class WorkflowEnv {
   GoalStore get goals => (session as GoalStorage).goals;
   WarningStore get warning => (session as WarningStorage).warning;
 
-  static Future<WorkflowEnv> open() async =>
-      WorkflowEnv(await FakeStorage().open(workflowKey));
+  static Future<WorkflowEnv> open() async {
+    final storage = FakeStorage();
+    return WorkflowEnv(await storage.open(workflowKey))..storage = storage;
+  }
+
+  /// Der Speicher hinter [session] (nur bei [open]).
+  FakeStorage? storage;
 
   /// Prüfung wie beim Öffnen der Plan-Seite; die Fassungen landen in
   /// [results].

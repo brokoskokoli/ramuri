@@ -1,4 +1,4 @@
-import '../../ports/storage_plan.dart' show PlanVersionRecord;
+import '../../ports/storage_plan.dart' show PlanRepository, PlanVersionRecord;
 import '../../ports/storage_settings.dart';
 import '../readiness/readiness_explanation.dart' show ReadinessDirection;
 import '../readiness/readiness_model.dart' show readinessBandOf;
@@ -501,6 +501,59 @@ RecoveryEaseCause? selfReportEaseChange({
   return changed.any((c) => c.$2 == RecoveryEaseCause.legTraining)
       ? RecoveryEaseCause.legTraining
       : RecoveryEaseCause.legFeeling;
+}
+
+/// Ergebnis beim Lesen der Angabe der Morgenfrage „Beine“ (PAR-244): gelesen
+/// ([feeling], `null` = keine Angabe) oder Lesefehler ([failed]). Ein
+/// Lesefehler ist keine Änderung der Angabe (FR-0225). Enthält nie den
+/// Fehler selbst; Selbstangabe: nie loggen.
+final class LegFeelingRead {
+  /// Gelesen; `null` heißt: für den Tag ist nichts angegeben.
+  const LegFeelingRead(this.feeling) : failed = false;
+
+  /// Das Lesen ist gescheitert.
+  const LegFeelingRead.failed() : feeling = null, failed = true;
+
+  /// Liest mit [read]; jede Ausnahme ergibt [LegFeelingRead.failed].
+  static Future<LegFeelingRead> of(Future<LegFeeling?> Function() read) async {
+    try {
+      return LegFeelingRead(await read());
+    } on Object {
+      return const LegFeelingRead.failed();
+    }
+  }
+
+  final LegFeeling? feeling;
+  final bool failed;
+}
+
+/// Stufe der Lockerung nach PAR-244 für [today] in [eased] (Ursache
+/// [RecoveryEaseCause.legFeeling]); ohne sie `null`.
+LegFeeling? heldLegFeeling(Iterable<RecoveryEased> eased, DateTime today) {
+  final day = planDay(today);
+  for (final e in eased) {
+    if (e.cause == RecoveryEaseCause.legFeeling && planDay(e.day) == day) {
+      return e.feeling;
+    }
+  }
+  return null;
+}
+
+/// Angabe, mit der eine Fassung am Ortstag [today] rechnet (PAR-244): das
+/// Gelesene aus [read]. Bei einem Lesefehler gilt die Stufe der Lockerung
+/// nach PAR-244 für [today] in der neuesten Fassung von [plans]
+/// ([heldLegFeeling]); ohne sie `null` (wie ohne Angabe). So bleibt eine
+/// bestehende Lockerung, und es entsteht keine neue. Die Lockerung selbst
+/// bestimmt weiter [applyRecoveryEase].
+Future<LegFeeling?> legFeelingForVersion(
+  LegFeelingRead read,
+  PlanRepository plans,
+  DateTime today,
+) async {
+  if (!read.failed) return read.feeling;
+  final history = await plans.history();
+  if (history.isEmpty) return null;
+  return heldLegFeeling(recoveryEasedFromSummary(history.last.summary), today);
 }
 
 /// Ändern sich die nicht gehaltenen Lockerungen ab [today]
