@@ -5,6 +5,7 @@ import 'package:test/test.dart';
 /// Hinweis aus den Eingangsdaten belegt, ohne Auslöser nichts, Sperre PAR-175.
 void main() {
   pauseQuestionTests();
+  strengthTests();
   final today = DateTime.utc(2030, 3, 1);
   DateTime ago(int n) => today.subtract(Duration(days: n));
 
@@ -801,6 +802,199 @@ void pauseQuestionTests() {
       expect(PauseRestartMark.parse('2030-02-20'), isNull);
       expect(PauseRestartMark.parse('x none'), isNull);
       expect(PauseRestartMark.parse(null), isNull);
+    });
+  });
+}
+
+/// Krafttraining zählt nur für die Belastung (DEC-0077): kein erfasstes
+/// Training für Pausenende und Wiedereinstieg (PAR-202, PAR-180, PAR-181),
+/// keine Bewegungszeit nach PAR-178. „Sonstiges“ zählt wie bisher.
+void strengthTests() {
+  final today = DateTime.utc(2030, 3, 1);
+  DateTime ago(int n) => today.subtract(Duration(days: n));
+
+  HintTraining run(int daysAgo, {int minutes = 30}) =>
+      HintTraining(day: ago(daysAgo), minutes: minutes, isRun: true);
+  HintTraining strength(int daysAgo, {int minutes = 50, int rpe = 7}) =>
+      HintTraining(
+        day: ago(daysAgo),
+        minutes: minutes,
+        rpe: rpe,
+        isRun: false,
+        isStrength: true,
+      );
+  HintTraining other(int daysAgo, {int minutes = 50}) =>
+      HintTraining(day: ago(daysAgo), minutes: minutes, rpe: 7, isRun: false);
+
+  HintInputs inputs(
+    List<HintTraining> trainings, {
+    bool allRecorded = false,
+    PauseAnswer? answer,
+    PauseRestartMark? mark,
+  }) => HintInputs(
+    today: today,
+    trainings: trainings,
+    allRecorded: allRecorded,
+    pauseAnswer: answer,
+    pauseRestart: mark,
+  );
+
+  group('Krafttraining und Pause (DEC-0077)', () {
+    test('Lauf vor 10 Tagen, Kraft vor 2 Tagen: Pausenfrage mit 10 Tagen', () {
+      final q = selectPauseQuestion(inputs([run(10), strength(2)]))!;
+      expect(q.daysSinceTraining, 10);
+      expect(q.lastTrainingDay, ago(10));
+      final h = selectHint(inputs([run(10), strength(2)], allRecorded: true))
+          .hint!;
+      expect(h.code, HintCode.pause);
+      expect(h.evidenceOf(EvidenceKey.daysSinceTraining), 10);
+      expect(h.evidenceOf(EvidenceKey.strengthSinceTraining), true);
+    });
+
+    test('dasselbe mit „Sonstiges“: keine Pausenfrage, kein Hinweis', () {
+      expect(selectPauseQuestion(inputs([run(10), other(2)])), isNull);
+      expect(
+        selectHint(inputs([run(10), other(2)], allRecorded: true)).hint,
+        isNull,
+      );
+    });
+
+    test('nur Krafttraining: kein erfasstes Training, keine Pausenfrage', () {
+      expect(selectPauseQuestion(inputs([strength(20)])), isNull);
+      expect(
+        selectPauseRestart(inputs([strength(20)], allRecorded: true)),
+        isNull,
+      );
+    });
+
+    test('Neustart: Minuten der Bezugswoche ohne Krafttraining', () {
+      // Letzter Lauf Fr 2030-02-22; Bezugswoche 11.–17.2. mit 99 min Lauf
+      // und 300 min Kraft. Kraft in der Pause beendet sie nicht.
+      final q = selectPauseRestart(
+        inputs([
+          run(7),
+          run(15, minutes: 99),
+          strength(14, minutes: 300),
+          strength(1),
+        ], allRecorded: true),
+      )!;
+      expect(q.lastTrainingDay, ago(7));
+      expect(q.baseWeekMinutes, 99);
+      // Gegenprobe: „Sonstiges“ in der Bezugswoche zählt mit.
+      final o = selectPauseRestart(
+        inputs([
+          run(7),
+          run(15, minutes: 99),
+          other(14, minutes: 300),
+        ], allRecorded: true),
+      )!;
+      expect(o.baseWeekMinutes, 399);
+    });
+
+    test('Grenze ab 7 Tagen: Lauf vor 7 Tagen plus Kraft gestern fragt, '
+        'vor 6 Tagen nicht', () {
+      expect(selectPauseQuestion(inputs([run(7), strength(1)])), isNotNull);
+      expect(selectPauseQuestion(inputs([run(6), strength(1)])), isNull);
+      expect(
+        selectPauseRestart(inputs([run(7), strength(1)], allRecorded: true)),
+        isNotNull,
+      );
+      expect(
+        selectPauseRestart(inputs([run(6), strength(1)], allRecorded: true)),
+        isNull,
+      );
+    });
+
+    test('Grenze ab 8 Wochen: 56 Tage plus Kraft gestern neuer Start '
+        '(PAR-181), 55 Tage Neustart (PAR-180)', () {
+      expect(
+        selectNewStart(inputs([run(56), strength(1)], allRecorded: true)),
+        isNotNull,
+      );
+      expect(
+        selectHint(inputs([run(56), strength(1)], allRecorded: true))
+            .hint!
+            .code,
+        HintCode.longPause,
+      );
+      expect(
+        selectNewStart(inputs([run(55), strength(1)], allRecorded: true)),
+        isNull,
+      );
+      final h = selectHint(inputs([run(55), strength(1)], allRecorded: true))
+          .hint!;
+      expect(h.code, HintCode.pause);
+      expect(
+        selectPauseRestart(inputs([run(55), strength(1)], allRecorded: true))!
+            .daysSinceTraining,
+        55,
+      );
+    });
+
+    test('Beleg strengthSinceTraining nur bei Kraft nach dem letzten Lauf', () {
+      Object? ev(List<HintTraining> t) =>
+          selectHint(inputs(t, allRecorded: true)).hint!
+              .evidenceOf(EvidenceKey.strengthSinceTraining);
+      expect(ev([run(10)]), false);
+      // Kraft vor oder am Tag des letzten Laufs liegt nicht dazwischen.
+      expect(ev([run(10), strength(12)]), false);
+      expect(ev([run(10), strength(10)]), false);
+      expect(ev([run(10), strength(9)]), true);
+      expect(ev([run(10), strength(0)]), true);
+      // Kraft „morgen“ (nach heute) zählt nicht.
+      expect(ev([run(10), strength(-1)]), false);
+      expect(ev([run(60), strength(3)]), true);
+    });
+
+    test('Krafttraining ist nie ein Lauf', () {
+      expect(
+        () => HintTraining(
+          day: today,
+          minutes: 30,
+          isRun: true,
+          isStrength: true,
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('PAR-178 ohne Krafttraining (DEC-0077)', () {
+    // Erster Lauf vor 40 Tagen; 21 Tage davor: 3 Läufe à 60 min = 60 min je
+    // Woche; letzte 7 Tage: 30 min Lauf plus 60 min Zusatz.
+    List<HintTraining> base(HintTraining extra) => [
+      run(40, minutes: 10),
+      run(15, minutes: 60),
+      run(18, minutes: 60),
+      run(21, minutes: 60),
+      run(2),
+      extra,
+    ];
+
+    test('mit „Sonstiges“ ausgelöst, mit Kraft nicht', () {
+      final h = selectHint(
+        inputs(base(other(3, minutes: 60)), allRecorded: true),
+      ).hint;
+      expect(h?.code, HintCode.steepIncrease);
+      expect(h!.evidenceOf(EvidenceKey.activeMinutes7d), 90);
+      expect(
+        selectHint(inputs(base(strength(3, minutes: 60)), allRecorded: true))
+            .hint,
+        isNull,
+      );
+    });
+
+    test('Kraft in den 21 Tagen davor hebt den Wochenschnitt nicht', () {
+      // Ohne Kraft: Schnitt 60, 90 in 7 Tagen löst aus; 300 min Kraft vor
+      // 10 Tagen würden den Schnitt sonst auf 160 heben.
+      final h = selectHint(
+        inputs([
+          ...base(run(3, minutes: 60)),
+          strength(10, minutes: 300),
+        ], allRecorded: true),
+      ).hint!;
+      expect(h.code, HintCode.steepIncrease);
+      expect(h.evidenceOf(EvidenceKey.weeklyAverageMinutes21d), 60.0);
     });
   });
 }

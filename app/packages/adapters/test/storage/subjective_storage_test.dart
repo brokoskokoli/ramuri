@@ -210,6 +210,37 @@ void main() {
       await expectRejected(db, insert(rpe: 'NULL'), 'RPE fehlt');
     });
 
+    // Kraftarten (DEC-0077) und Stufe nur bei 'strength_legs' (PAR-238).
+    String withLevel(String kind, String level) =>
+        'INSERT INTO manual_trainings (day, kind, duration_s, rpe, leg_level) '
+        "VALUES ('2030-01-01', $kind, 3000, 7, $level)";
+
+    test('Art und Stufe: unzulässige Kombinationen abgelehnt', () async {
+      for (final (kind, level, why) in [
+        ("'strength_legs'", 'NULL', 'Beine ohne Stufe'),
+        ("'strength_upper'", "'moderate'", 'Oberkörper mit Stufe'),
+        ("'other'", "'light'", 'Sonstiges mit Stufe'),
+        ("'run'", "'hard'", 'Lauf mit Stufe'),
+        ("'strength_legs'", "'heavy'", 'unbekannte Stufe'),
+        ("'strength_legs'", "''", 'leere Stufe'),
+        ("'walk'", 'NULL', 'unbekannte Art'),
+        ("'strength'", 'NULL', 'unbekannte Art'),
+      ]) {
+        await expectRejected(db, withLevel(kind, level), why);
+      }
+      expect(await count(db, 'manual_trainings'), 0);
+    });
+
+    test('Art und Stufe: zulässige Kombinationen angenommen', () async {
+      for (final level in ["'light'", "'moderate'", "'hard'"]) {
+        await exec(db, withLevel("'strength_legs'", level));
+      }
+      await exec(db, withLevel("'strength_upper'", 'NULL'));
+      await exec(db, withLevel("'run'", 'NULL'));
+      await exec(db, withLevel("'other'", 'NULL'));
+      expect(await count(db, 'manual_trainings'), 6);
+    });
+
     test('nachgetragenes Training steht nie in runs', () async {
       final s = await EncryptedStorage(path).open(testKey());
       addTearDown(s.close);
@@ -226,8 +257,173 @@ void main() {
     });
   });
 
+  group('Migration 19 -> 20: Kraftarten und Stufe (alte Daten, neue Version)', () {
+    const columns = 'id, day, kind, duration_s, rpe, hc_id, leg_level';
+
+    Future<List<String>> rows(AppDatabase db) async => [
+      for (final r
+          in await db
+              .customSelect('SELECT $columns FROM manual_trainings ORDER BY id')
+              .get())
+        [for (final c in columns.split(', ')) r.data[c] ?? ''].join('|'),
+    ];
+
+    Future<Map<String, int>> indexes(AppDatabase db) async => {
+      for (final r
+          in await db
+              .customSelect(
+                "SELECT name, \"unique\" AS u FROM pragma_index_list('manual_trainings')",
+              )
+              .get())
+        r.data['name'] as String: r.data['u'] as int,
+    };
+
+    test('Felder gleich, leg_level NULL, Indizes und Zähler bleiben, '
+        'Schema = Dump v20', () async {
+      final verifier = SchemaVerifier(GeneratedHelper());
+      final v19 = await verifier.schemaAt(19);
+      v19.rawDatabase
+        ..execute(
+          'INSERT INTO manual_trainings (id, day, kind, duration_s, rpe, hc_id) '
+          "VALUES (3, '2030-01-04', 'run', 2700, 4, NULL), "
+          "(5, '2030-01-02', 'other', 3000, 6, 'hc-a'), "
+          "(9, '2030-01-03', 'other', 600, 2, NULL)",
+        )
+        ..execute('DELETE FROM manual_trainings WHERE id = 9');
+      final db = AppDatabase(v19.newConnection());
+      addTearDown(db.close);
+      await verifier.migrateAndValidate(db, 20);
+
+      expect(await rows(db), [
+        '3|2030-01-04|run|2700|4||',
+        '5|2030-01-02|other|3000|6|hc-a|',
+      ]);
+      expect(
+        (await db
+                .customSelect(
+                  'SELECT count(*) AS n FROM manual_trainings '
+                  'WHERE leg_level IS NULL',
+                )
+                .getSingle())
+            .data['n'],
+        2,
+      );
+      expect(await indexes(db), {
+        'manual_trainings_day': 0,
+        'manual_trainings_hc_id': 1,
+      });
+      expect(
+        (await db
+                .customSelect(
+                  "SELECT seq FROM sqlite_sequence WHERE name = 'manual_trainings'",
+                )
+                .getSingle())
+            .data['seq'],
+        9,
+      );
+      expect(
+        await db
+            .customSelect(
+              "SELECT name FROM sqlite_master WHERE name LIKE 'manual_trainings_old%'",
+            )
+            .get(),
+        isEmpty,
+      );
+      // Neuer Nachtrag: nächste Id nach dem alten Zähler, neue Arten gelten.
+      await exec(
+        db,
+        'INSERT INTO manual_trainings (day, kind, duration_s, rpe, leg_level) '
+        "VALUES ('2030-01-05', 'strength_legs', 3000, 7, 'hard')",
+      );
+      expect((await rows(db)).last, '10|2030-01-05|strength_legs|3000|7||hard');
+      await expectRejected(
+        db,
+        'INSERT INTO manual_trainings (day, kind, duration_s, rpe, hc_id) '
+            "VALUES ('2030-01-05', 'other', 60, 3, 'hc-a')",
+        'doppelte hc_id',
+      );
+      await expectRejected(
+        db,
+        'INSERT INTO manual_trainings (day, kind, duration_s, rpe) '
+            "VALUES ('2030-01-05', 'strength_legs', 60, 3)",
+        'Beine ohne Stufe',
+      );
+    });
+
+    test('über die App-Strategie auf verschlüsselter Datei', () async {
+      // Version 19 nachbauen: Tabelle mit dem alten CHECK, ohne leg_level.
+      final s0 = await EncryptedStorage(path).open(testKey());
+      final db0 = (s0 as EncryptedStorageSession).database;
+      await exec(db0, 'DROP TABLE manual_trainings');
+      await exec(
+        db0,
+        'CREATE TABLE manual_trainings ('
+        'id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, '
+        "day TEXT NOT NULL CHECK (day GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(day) IS day), "
+        "kind TEXT NOT NULL CHECK (kind IN ('run', 'other')), "
+        "duration_s INTEGER NOT NULL CHECK (typeof(duration_s) = 'integer' AND duration_s > 0), "
+        "rpe INTEGER NOT NULL CHECK (typeof(rpe) = 'integer' AND rpe BETWEEN 0 AND 10), "
+        'hc_id TEXT CHECK (hc_id IS NULL OR length(hc_id) > 0))',
+      );
+      await exec(
+        db0,
+        'CREATE INDEX manual_trainings_day ON manual_trainings (day)',
+      );
+      await exec(
+        db0,
+        'CREATE UNIQUE INDEX manual_trainings_hc_id ON manual_trainings (hc_id)',
+      );
+      await exec(
+        db0,
+        'INSERT INTO manual_trainings (id, day, kind, duration_s, rpe, hc_id) '
+        "VALUES (4, '2030-01-04', 'run', 2700, 4, NULL), "
+        "(6, '2030-01-02', 'other', 3000, 6, 'hc-b'), "
+        "(8, '2030-01-03', 'other', 600, 2, NULL)",
+      );
+      await exec(db0, 'DELETE FROM manual_trainings WHERE id = 8');
+      await exec(db0, 'PRAGMA user_version = 19');
+      await s0.close();
+
+      final s1 = await EncryptedStorage(path).open(testKey());
+      addTearDown(s1.close);
+      final db1 = (s1 as EncryptedStorageSession).database;
+      expect(
+        (await db1.customSelect('PRAGMA user_version').getSingle())
+            .data
+            .values
+            .single,
+        20,
+      );
+      await db1.validateDatabaseSchema();
+      expect(await rows(db1), [
+        '4|2030-01-04|run|2700|4||',
+        '6|2030-01-02|other|3000|6|hc-b|',
+      ]);
+      expect(await indexes(db1), {
+        'manual_trainings_day': 0,
+        'manual_trainings_hc_id': 1,
+      });
+      final added = await s1.manualTrainings.add(
+        ManualTraining(
+          day: DateTime.utc(2030, 1, 5),
+          kind: ManualTrainingKind.strengthUpper,
+          duration: const Duration(minutes: 40),
+          rpe: 5,
+        ),
+      );
+      expect(added.id, 9);
+      expect(
+        [
+          for (final t in await s1.manualTrainings.list())
+            '${t.id}|${t.training.kind.wire}|${t.training.hcId}',
+        ],
+        ['9|strength_upper|null', '4|run|null', '6|other|hc-b'],
+      );
+    });
+  });
+
   group('Migration von Schema 4 mit Bestandsdaten', () {
-    test('Daten bleiben, neue Tabellen leer und benutzbar, Schema = Dump v19', () async {
+    test('Daten bleiben, neue Tabellen leer und benutzbar, Schema = Dump v20', () async {
       final verifier = SchemaVerifier(GeneratedHelper());
       final v4 = await verifier.schemaAt(4);
       v4.rawDatabase
@@ -253,7 +449,7 @@ void main() {
       // Bis zum aktuellen Stand: Schritt 9 legt `runs.mode` mit der Definition
       // der App an (samt 'sport'), die Zwischenstände 10–17 gleichen dem Dump
       // daher nicht; erst Schritt 17 baut `runs` passend um.
-      await verifier.migrateAndValidate(db, 19);
+      await verifier.migrateAndValidate(db, 20);
 
       expect(await count(db, 'runs'), 1);
       final pre = await db
@@ -286,7 +482,7 @@ void main() {
       expect(await count(db, 'manual_trainings'), 1);
     });
 
-    test('Migration läuft über die App-Strategie (Version 4 -> 19) auf verschlüsselter Datei', () async {
+    test('Migration läuft über die App-Strategie (Version 4 -> 20) auf verschlüsselter Datei', () async {
       // Schema 4 aus dem Dump aufbauen: zwei Tabellen der App weglassen.
       final s0 = await EncryptedStorage(path).open(testKey());
       final db0 = (s0 as EncryptedStorageSession).database;
@@ -336,7 +532,7 @@ void main() {
             .data
             .values
             .single,
-        19,
+        20,
       );
       await db1.validateDatabaseSchema();
     });
@@ -364,6 +560,26 @@ void main() {
         ),
       );
       return s;
+    }
+
+    Future<void> addStrength(EncryptedStorageSession s) async {
+      await s.manualTrainings.add(
+        ManualTraining(
+          day: DateTime.utc(2030, 1, 2),
+          kind: ManualTrainingKind.strengthLegs,
+          duration: const Duration(minutes: 50),
+          rpe: 7,
+          legLevel: LegTrainingLevel.hard,
+        ),
+      );
+      await s.manualTrainings.add(
+        ManualTraining(
+          day: DateTime.utc(2030, 1, 3),
+          kind: ManualTrainingKind.strengthUpper,
+          duration: const Duration(minutes: 40),
+          rpe: 5,
+        ),
+      );
     }
 
     test(
@@ -399,6 +615,8 @@ void main() {
     test('Alles löschen leert beide Tabellen, auch ohne Kaskade', () async {
       final s = await setup();
       addTearDown(s.close);
+      await addStrength(s);
+      expect(await count(s.database, 'manual_trainings'), 3);
       final f = Files(path);
       await s.database.customStatement('PRAGMA foreign_keys = OFF');
       await s.deleteAll();
@@ -406,6 +624,20 @@ void main() {
       expect(await count(s.database, 'manual_trainings'), 0);
       expect(f.has(_noteMarker), isFalse);
       expect(f.has(_complaintMarker), isFalse);
+    });
+
+    test('Neubeginn (FileDatabaseFiles.deleteAll): in der neuen Datenbank '
+        'gibt es keine Kraft-Nachträge mehr', () async {
+      final s = await setup();
+      await addStrength(s);
+      expect(await count(s.database, 'manual_trainings'), 3);
+      await s.close();
+      await FileDatabaseFiles(path).deleteAll();
+      expect(File(path).existsSync(), isFalse);
+      final fresh = openPlain(path);
+      addTearDown(fresh.close);
+      expect(await fresh.manualTrainings.list(), isEmpty);
+      expect(await count(fresh.database, 'manual_trainings'), 0);
     });
 
     test('ein nachgetragenes Training einzeln löschen', () async {

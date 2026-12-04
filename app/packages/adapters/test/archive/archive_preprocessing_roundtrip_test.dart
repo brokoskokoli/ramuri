@@ -83,7 +83,7 @@ Future<String> _asSchema18(String path, String out) async {
   )) {
     final m = jsonDecode(l) as Map<String, dynamic>;
     if (m['type'] == 'manifest') {
-      expect(m['schema_version'], 19);
+      expect(m['schema_version'], 20);
       m['schema_version'] = 18;
     } else if (m['type'] == 'section') {
       section = m['name'] as String;

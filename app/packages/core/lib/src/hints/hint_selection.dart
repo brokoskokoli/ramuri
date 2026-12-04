@@ -53,6 +53,10 @@ enum EvidenceKey {
   allRecorded,
   pauseConfirmed,
   planRestarted,
+
+  /// Zwischen dem letzten gezählten Training und heute liegt mindestens ein
+  /// Krafttraining (DEC-0077); der Text nennt, dass es nicht zählt.
+  strengthSinceTraining,
   easyRunsConsidered,
   easyRunsAboveRpe,
   wellbeing,
@@ -136,8 +140,13 @@ class HintTraining {
     this.rpe,
     this.wellbeing,
     required this.isRun,
+    this.isStrength = false,
     this.countsForIncrease = true,
-  }) : day = warningDay(day);
+  }) : day = warningDay(day) {
+    if (isRun && isStrength) {
+      throw ArgumentError.value(isStrength, 'isStrength', 'nie bei einem Lauf');
+    }
+  }
 
   /// Ortstag.
   final DateTime day;
@@ -149,6 +158,12 @@ class HintTraining {
   /// Befinden 1 bis 5, nur bei Läufen (PAR-169).
   final int? wellbeing;
   final bool isRun;
+
+  /// Nachtrag einer Kraftart (`ManualTrainingKind.isStrength`, DEC-0077):
+  /// zählt nur für die Belastung, nicht als erfasstes Training für Pausenende
+  /// und Wiedereinstieg (PAR-202, PAR-180, PAR-181) und nicht für die
+  /// Bewegungszeit nach PAR-178. PAR-179 zählt ihn weiter mit.
+  final bool isStrength;
 
   /// Zählt für den Anstieg der Bewegungszeit (PAR-178). Eine andere Sportart
   /// (FR-0221) zählt nur, wenn sie eine lockere Einheit ersetzt (PAR-233);
@@ -311,6 +326,7 @@ PauseQuestion? _pauseSpan(HintInputs input, HintParameters parameters) {
   final end = monday.add(const Duration(days: 7));
   var minutes = 0.0;
   for (final t in input.trainings) {
+    if (t.isStrength) continue;
     if (!t.day.isBefore(monday) && t.day.isBefore(end)) minutes += t.minutes;
   }
   return PauseQuestion(
@@ -405,10 +421,11 @@ Hint? _shortInterval(HintInputs i, HintParameters p) {
   );
 }
 
+/// Letzter Tag mit einem gezählten Training (ohne Krafttraining, DEC-0077).
 DateTime? _lastTrainingDay(HintInputs i) {
   DateTime? last;
   for (final t in i.trainings) {
-    if (t.day.isAfter(i.today)) continue;
+    if (t.isStrength || t.day.isAfter(i.today)) continue;
     if (last == null || t.day.isAfter(last)) last = t.day;
   }
   return last;
@@ -444,7 +461,7 @@ Hint? _steepIncrease(HintInputs i, HintParameters p) {
   var last7 = 0;
   var before21 = 0;
   for (final t in i.trainings) {
-    if (!t.countsForIncrease) continue;
+    if (!t.countsForIncrease || t.isStrength) continue;
     final ago = _daysBetween(t.day, i.today);
     if (ago < 0) continue;
     if (ago <= lastRecent) {
@@ -496,6 +513,12 @@ Hint? _pause(HintInputs i, HintParameters p) {
       Evidence(EvidenceKey.allRecorded, i.allRecorded),
       Evidence(EvidenceKey.pauseConfirmed, pauseConfirmed),
       Evidence(EvidenceKey.planRestarted, restarted),
+      Evidence(
+        EvidenceKey.strengthSinceTraining,
+        i.trainings.any(
+          (t) => t.isStrength && t.day.isAfter(last) && !t.day.isAfter(i.today),
+        ),
+      ),
     ],
   );
 }

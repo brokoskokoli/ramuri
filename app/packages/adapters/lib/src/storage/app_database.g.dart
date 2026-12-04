@@ -11303,7 +11303,7 @@ class ManualTrainings extends Table
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
-    $customConstraints: 'NOT NULL CHECK (kind IN (\'run\', \'other\'))',
+    $customConstraints: 'NOT NULL CHECK (kind IN (\'run\', \'other\', \'strength_legs\', \'strength_upper\'))',
   );
   static const VerificationMeta _durationSMeta = const VerificationMeta(
     'durationS',
@@ -11336,8 +11336,28 @@ class ManualTrainings extends Table
     requiredDuringInsert: false,
     $customConstraints: 'CHECK (hc_id IS NULL OR length(hc_id) > 0)',
   );
+  static const VerificationMeta _legLevelMeta = const VerificationMeta(
+    'legLevel',
+  );
+  late final GeneratedColumn<String> legLevel = GeneratedColumn<String>(
+    'leg_level',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    $customConstraints:
+        'CHECK (leg_level IN (\'light\', \'moderate\', \'hard\'))',
+  );
   @override
-  List<GeneratedColumn> get $columns => [id, day, kind, durationS, rpe, hcId];
+  List<GeneratedColumn> get $columns => [
+    id,
+    day,
+    kind,
+    durationS,
+    rpe,
+    hcId,
+    legLevel,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -11391,6 +11411,12 @@ class ManualTrainings extends Table
         hcId.isAcceptableOrUnknown(data['hc_id']!, _hcIdMeta),
       );
     }
+    if (data.containsKey('leg_level')) {
+      context.handle(
+        _legLevelMeta,
+        legLevel.isAcceptableOrUnknown(data['leg_level']!, _legLevelMeta),
+      );
+    }
     return context;
   }
 
@@ -11424,6 +11450,10 @@ class ManualTrainings extends Table
         DriftSqlType.string,
         data['${effectivePrefix}hc_id'],
       ),
+      legLevel: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}leg_level'],
+      ),
     );
   }
 
@@ -11433,6 +11463,10 @@ class ManualTrainings extends Table
   }
 
   @override
+  List<String> get customConstraints => const [
+    'CHECK((kind = \'strength_legs\')=(leg_level IS NOT NULL))',
+  ];
+  @override
   bool get dontWriteConstraints => true;
 }
 
@@ -11440,6 +11474,8 @@ class ManualTrainingRow extends DataClass
     implements Insertable<ManualTrainingRow> {
   final int id;
   final String day;
+
+  /// Schema 20: Kraftarten (DEC-0077); Stufe nur bei 'strength_legs' (PAR-238).
   final String kind;
   final int durationS;
   final int rpe;
@@ -11449,6 +11485,7 @@ class ManualTrainingRow extends DataClass
   /// Einheit wird nicht zweimal übernommen. Das Löschen der Importdaten
   /// lässt diese Zeilen stehen.
   final String? hcId;
+  final String? legLevel;
   const ManualTrainingRow({
     required this.id,
     required this.day,
@@ -11456,6 +11493,7 @@ class ManualTrainingRow extends DataClass
     required this.durationS,
     required this.rpe,
     this.hcId,
+    this.legLevel,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -11468,6 +11506,9 @@ class ManualTrainingRow extends DataClass
     if (!nullToAbsent || hcId != null) {
       map['hc_id'] = Variable<String>(hcId);
     }
+    if (!nullToAbsent || legLevel != null) {
+      map['leg_level'] = Variable<String>(legLevel);
+    }
     return map;
   }
 
@@ -11479,6 +11520,9 @@ class ManualTrainingRow extends DataClass
       durationS: Value(durationS),
       rpe: Value(rpe),
       hcId: hcId == null && nullToAbsent ? const Value.absent() : Value(hcId),
+      legLevel: legLevel == null && nullToAbsent
+          ? const Value.absent()
+          : Value(legLevel),
     );
   }
 
@@ -11494,6 +11538,7 @@ class ManualTrainingRow extends DataClass
       durationS: serializer.fromJson<int>(json['duration_s']),
       rpe: serializer.fromJson<int>(json['rpe']),
       hcId: serializer.fromJson<String?>(json['hc_id']),
+      legLevel: serializer.fromJson<String?>(json['leg_level']),
     );
   }
   @override
@@ -11506,6 +11551,7 @@ class ManualTrainingRow extends DataClass
       'duration_s': serializer.toJson<int>(durationS),
       'rpe': serializer.toJson<int>(rpe),
       'hc_id': serializer.toJson<String?>(hcId),
+      'leg_level': serializer.toJson<String?>(legLevel),
     };
   }
 
@@ -11516,6 +11562,7 @@ class ManualTrainingRow extends DataClass
     int? durationS,
     int? rpe,
     Value<String?> hcId = const Value.absent(),
+    Value<String?> legLevel = const Value.absent(),
   }) => ManualTrainingRow(
     id: id ?? this.id,
     day: day ?? this.day,
@@ -11523,6 +11570,7 @@ class ManualTrainingRow extends DataClass
     durationS: durationS ?? this.durationS,
     rpe: rpe ?? this.rpe,
     hcId: hcId.present ? hcId.value : this.hcId,
+    legLevel: legLevel.present ? legLevel.value : this.legLevel,
   );
   ManualTrainingRow copyWithCompanion(ManualTrainingsCompanion data) {
     return ManualTrainingRow(
@@ -11532,6 +11580,7 @@ class ManualTrainingRow extends DataClass
       durationS: data.durationS.present ? data.durationS.value : this.durationS,
       rpe: data.rpe.present ? data.rpe.value : this.rpe,
       hcId: data.hcId.present ? data.hcId.value : this.hcId,
+      legLevel: data.legLevel.present ? data.legLevel.value : this.legLevel,
     );
   }
 
@@ -11543,13 +11592,15 @@ class ManualTrainingRow extends DataClass
           ..write('kind: $kind, ')
           ..write('durationS: $durationS, ')
           ..write('rpe: $rpe, ')
-          ..write('hcId: $hcId')
+          ..write('hcId: $hcId, ')
+          ..write('legLevel: $legLevel')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, day, kind, durationS, rpe, hcId);
+  int get hashCode =>
+      Object.hash(id, day, kind, durationS, rpe, hcId, legLevel);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -11559,7 +11610,8 @@ class ManualTrainingRow extends DataClass
           other.kind == this.kind &&
           other.durationS == this.durationS &&
           other.rpe == this.rpe &&
-          other.hcId == this.hcId);
+          other.hcId == this.hcId &&
+          other.legLevel == this.legLevel);
 }
 
 class ManualTrainingsCompanion extends UpdateCompanion<ManualTrainingRow> {
@@ -11569,6 +11621,7 @@ class ManualTrainingsCompanion extends UpdateCompanion<ManualTrainingRow> {
   final Value<int> durationS;
   final Value<int> rpe;
   final Value<String?> hcId;
+  final Value<String?> legLevel;
   const ManualTrainingsCompanion({
     this.id = const Value.absent(),
     this.day = const Value.absent(),
@@ -11576,6 +11629,7 @@ class ManualTrainingsCompanion extends UpdateCompanion<ManualTrainingRow> {
     this.durationS = const Value.absent(),
     this.rpe = const Value.absent(),
     this.hcId = const Value.absent(),
+    this.legLevel = const Value.absent(),
   });
   ManualTrainingsCompanion.insert({
     this.id = const Value.absent(),
@@ -11584,6 +11638,7 @@ class ManualTrainingsCompanion extends UpdateCompanion<ManualTrainingRow> {
     required int durationS,
     required int rpe,
     this.hcId = const Value.absent(),
+    this.legLevel = const Value.absent(),
   }) : day = Value(day),
        kind = Value(kind),
        durationS = Value(durationS),
@@ -11595,6 +11650,7 @@ class ManualTrainingsCompanion extends UpdateCompanion<ManualTrainingRow> {
     Expression<int>? durationS,
     Expression<int>? rpe,
     Expression<String>? hcId,
+    Expression<String>? legLevel,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -11603,6 +11659,7 @@ class ManualTrainingsCompanion extends UpdateCompanion<ManualTrainingRow> {
       if (durationS != null) 'duration_s': durationS,
       if (rpe != null) 'rpe': rpe,
       if (hcId != null) 'hc_id': hcId,
+      if (legLevel != null) 'leg_level': legLevel,
     });
   }
 
@@ -11613,6 +11670,7 @@ class ManualTrainingsCompanion extends UpdateCompanion<ManualTrainingRow> {
     Value<int>? durationS,
     Value<int>? rpe,
     Value<String?>? hcId,
+    Value<String?>? legLevel,
   }) {
     return ManualTrainingsCompanion(
       id: id ?? this.id,
@@ -11621,6 +11679,7 @@ class ManualTrainingsCompanion extends UpdateCompanion<ManualTrainingRow> {
       durationS: durationS ?? this.durationS,
       rpe: rpe ?? this.rpe,
       hcId: hcId ?? this.hcId,
+      legLevel: legLevel ?? this.legLevel,
     );
   }
 
@@ -11645,6 +11704,9 @@ class ManualTrainingsCompanion extends UpdateCompanion<ManualTrainingRow> {
     if (hcId.present) {
       map['hc_id'] = Variable<String>(hcId.value);
     }
+    if (legLevel.present) {
+      map['leg_level'] = Variable<String>(legLevel.value);
+    }
     return map;
   }
 
@@ -11656,7 +11718,8 @@ class ManualTrainingsCompanion extends UpdateCompanion<ManualTrainingRow> {
           ..write('kind: $kind, ')
           ..write('durationS: $durationS, ')
           ..write('rpe: $rpe, ')
-          ..write('hcId: $hcId')
+          ..write('hcId: $hcId, ')
+          ..write('legLevel: $legLevel')
           ..write(')'))
         .toString();
   }
@@ -28984,6 +29047,7 @@ typedef $ManualTrainingsCreateCompanionBuilder =
       required int durationS,
       required int rpe,
       Value<String?> hcId,
+      Value<String?> legLevel,
     });
 typedef $ManualTrainingsUpdateCompanionBuilder =
     ManualTrainingsCompanion Function({
@@ -28993,6 +29057,7 @@ typedef $ManualTrainingsUpdateCompanionBuilder =
       Value<int> durationS,
       Value<int> rpe,
       Value<String?> hcId,
+      Value<String?> legLevel,
     });
 
 class $ManualTrainingsFilterComposer
@@ -29031,6 +29096,11 @@ class $ManualTrainingsFilterComposer
 
   ColumnFilters<String> get hcId => $composableBuilder(
     column: $table.hcId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get legLevel => $composableBuilder(
+    column: $table.legLevel,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -29073,6 +29143,11 @@ class $ManualTrainingsOrderingComposer
     column: $table.hcId,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get legLevel => $composableBuilder(
+    column: $table.legLevel,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $ManualTrainingsAnnotationComposer
@@ -29101,6 +29176,9 @@ class $ManualTrainingsAnnotationComposer
 
   GeneratedColumn<String> get hcId =>
       $composableBuilder(column: $table.hcId, builder: (column) => column);
+
+  GeneratedColumn<String> get legLevel =>
+      $composableBuilder(column: $table.legLevel, builder: (column) => column);
 }
 
 class $ManualTrainingsTableManager
@@ -29140,6 +29218,7 @@ class $ManualTrainingsTableManager
                 Value<int> durationS = const Value.absent(),
                 Value<int> rpe = const Value.absent(),
                 Value<String?> hcId = const Value.absent(),
+                Value<String?> legLevel = const Value.absent(),
               }) => ManualTrainingsCompanion(
                 id: id,
                 day: day,
@@ -29147,6 +29226,7 @@ class $ManualTrainingsTableManager
                 durationS: durationS,
                 rpe: rpe,
                 hcId: hcId,
+                legLevel: legLevel,
               ),
           createCompanionCallback:
               ({
@@ -29156,6 +29236,7 @@ class $ManualTrainingsTableManager
                 required int durationS,
                 required int rpe,
                 Value<String?> hcId = const Value.absent(),
+                Value<String?> legLevel = const Value.absent(),
               }) => ManualTrainingsCompanion.insert(
                 id: id,
                 day: day,
@@ -29163,6 +29244,7 @@ class $ManualTrainingsTableManager
                 durationS: durationS,
                 rpe: rpe,
                 hcId: hcId,
+                legLevel: legLevel,
               ),
           withReferenceMapper: (p0) => p0
               .map(

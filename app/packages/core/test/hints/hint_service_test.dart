@@ -252,6 +252,95 @@ void main() {
     expect((await service.today()).hint, isNull);
   });
 
+  test('Kraft-Nachtrag zählt nicht als Training für den Abstand, der Beleg '
+      'nennt ihn (DEC-0077)', () async {
+    await addRun(30);
+    await LoadSettings.saveAllRecorded(w.session.settings, true, at: recalcNow);
+    for (final kind in [
+      ManualTrainingKind.strengthUpper,
+      ManualTrainingKind.strengthLegs,
+    ]) {
+      await w.session.manualTrainings.add(
+        ManualTraining(
+          day: ago(2),
+          kind: kind,
+          duration: const Duration(minutes: 50),
+          rpe: 7,
+          legLevel: kind == ManualTrainingKind.strengthLegs
+              ? LegTrainingLevel.hard
+              : null,
+        ),
+      );
+    }
+    final h = (await service.today()).hint!;
+    expect(h.code, HintCode.pause);
+    expect(h.evidenceOf(EvidenceKey.daysSinceTraining), 30);
+    expect(h.evidenceOf(EvidenceKey.strengthSinceTraining), true);
+  });
+
+  group('Kraft-Nachtrag über Mitternacht: Kalendertag der Ortszeit, nicht UTC '
+      '(OQ-0058, DEC-0077)', () {
+    // Lauf am 2030-02-23 (Versatz 0). Ab 7 Tagen fragt PAR-202.
+    Future<void> setUpDays(DateTime strengthDay) async {
+      await addRun(6);
+      await LoadSettings.saveAllRecorded(
+        w.session.settings,
+        true,
+        at: recalcNow,
+      );
+      await w.session.manualTrainings.add(
+        ManualTraining(
+          day: strengthDay,
+          kind: ManualTrainingKind.strengthLegs,
+          duration: const Duration(minutes: 50),
+          rpe: 7,
+          legLevel: LegTrainingLevel.moderate,
+        ),
+      );
+    }
+
+    HintService at(DateTime utc, Duration offset) => HintService(
+      session: w.session,
+      clock: FakeClock(utc, utcOffset: offset),
+    );
+
+    test('UTC+2: 23:59 am 1. März noch 6 Tage, 00:01 am 2. März 7 Tage mit '
+        'Kraft am selben Kalendertag', () async {
+      await setUpDays(DateTime.utc(2030, 3, 2));
+      const plus2 = Duration(hours: 2);
+      // 23:59 Ortszeit = 21:59 UTC am 1. März.
+      final late = at(DateTime.utc(2030, 3, 1, 21, 59), plus2);
+      expect(await late.pauseRestartDue(), isNull);
+      // 00:01 Ortszeit am 2. März = 22:01 UTC, nach UTC noch der 1. März.
+      final early = at(DateTime.utc(2030, 3, 1, 22, 1), plus2);
+      final q = (await early.pauseRestartDue())!;
+      expect(q.daysSinceTraining, 7);
+      expect(q.lastTrainingDay, ago(6));
+      final h = (await early.today()).hint!;
+      expect(h.code, HintCode.pause);
+      expect(h.evidenceOf(EvidenceKey.strengthSinceTraining), true);
+    });
+
+    test('UTC−5: 23:59 am 1. März zählt der 1. März, obwohl UTC schon der '
+        '2. ist', () async {
+      await setUpDays(DateTime.utc(2030, 3, 1));
+      // 23:59 Ortszeit = 04:59 UTC am 2. März.
+      final late = at(
+        DateTime.utc(2030, 3, 2, 4, 59),
+        const Duration(hours: -5),
+      );
+      expect(await late.pauseRestartDue(), isNull);
+      // 00:01 Ortszeit am 2. März: 7 Tage, Kraft vom Vortag zählt nicht.
+      final early = at(
+        DateTime.utc(2030, 3, 2, 5, 1),
+        const Duration(hours: -5),
+      );
+      final q = (await early.pauseRestartDue())!;
+      expect(q.daysSinceTraining, 7);
+      expect(q.lastTrainingDay, ago(6));
+    });
+  });
+
   group('PAR-178 mit anderer Sportart (PAR-233)', () {
     Future<int> setUpWeeks() async {
       await LoadSettings.saveAllRecorded(

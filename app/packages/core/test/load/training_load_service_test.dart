@@ -234,6 +234,76 @@ void main() {
     });
   });
 
+  group('Krafttraining zählt wie „Sonstiges“ (DEC-0077, PAR-086, PAR-087)', () {
+    ManualTraining entry(int daysAgo, ManualTrainingKind kind) =>
+        ManualTraining(
+          day: ago(daysAgo),
+          kind: kind,
+          duration: const Duration(minutes: 50),
+          rpe: 7,
+          legLevel: kind == ManualTrainingKind.strengthLegs
+              ? LegTrainingLevel.hard
+              : null,
+        );
+
+    test('mit Faktor: 50 min RPE 7 gleiche Last und Kennzeichnung', () async {
+      await seedFactorRuns(2.0);
+      await w.session.manualTrainings.add(
+        entry(2, ManualTrainingKind.strengthLegs),
+      );
+      await w.session.manualTrainings.add(
+        entry(3, ManualTrainingKind.strengthUpper),
+      );
+      await w.session.manualTrainings.add(entry(4, ManualTrainingKind.other));
+      final r = await service.load();
+      final other = dayOf(r, ago(4));
+      expect(other.load, closeTo(50 * 7 * 2.0, 1e-9));
+      expect(other.flags, contains(LoadDayFlag.converted));
+      for (final d in [dayOf(r, ago(2)), dayOf(r, ago(3))]) {
+        expect(d.load, other.load);
+        expect(d.flags, other.flags);
+        expect(d.unitCount, 1);
+      }
+    });
+
+    test('ohne Faktor: nicht bewertet wie „Sonstiges“', () async {
+      await w.session.manualTrainings.add(
+        entry(2, ManualTrainingKind.strengthLegs),
+      );
+      await w.session.manualTrainings.add(
+        entry(3, ManualTrainingKind.strengthUpper),
+      );
+      await w.session.manualTrainings.add(entry(4, ManualTrainingKind.other));
+      final r = await service.load();
+      expect(r.factor.value, isNull);
+      for (final n in [2, 3, 4]) {
+        final d = dayOf(r, ago(n));
+        expect(d.load, isNull);
+        expect(d.flags, contains(LoadDayFlag.unrated));
+      }
+      expect(r.series.summary.unratedNoFactorUnits, 3);
+    });
+
+    test('Faktor nach PAR-087 mit und ohne Kraft-Nachträge gleich', () async {
+      await seedFactorRuns(2.0, n: 20);
+      final without = await service.load();
+      for (var i = 1; i <= 20; i++) {
+        await w.session.manualTrainings.add(
+          entry(
+            i,
+            i.isEven
+                ? ManualTrainingKind.strengthLegs
+                : ManualTrainingKind.strengthUpper,
+          ),
+        );
+      }
+      final withStrength = await service.load();
+      expect(without.factor.value, closeTo(2.0, 1e-9));
+      expect(withStrength.factor.value, without.factor.value);
+      expect(withStrength.factor.runCount, without.factor.runCount);
+    });
+  });
+
   group('Andere Sportart (FR-0221, FR-0095, PAR-087)', () {
     test(
       'Tag mit einer Sporteinheit: ihr TRIMP im Tageswert und in ATL/CTL',

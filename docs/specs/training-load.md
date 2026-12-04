@@ -177,15 +177,18 @@ Ein zunächst fehlender Datenbestand darf nicht automatisch als niedriges Fitnes
 
 ### FR-0199 — Training manuell nachtragen
 - **Status:** Approved | **Phase:** 2
-- **Quelle:** SRC-001 §17.1, Z. 1063; SRC-003 (OQ-0022)
-- **Verwandt:** FR-0157, FR-0095, FR-0023, OQ-0022, OQ-0058
+- **Quelle:** SRC-001 §17.1, Z. 1063; SRC-003 (OQ-0022); SRC-003 (Maintainer 2026-11-21 und 2026-11-22, DEC-0077)
+- **Verwandt:** FR-0157, FR-0095, FR-0023, OQ-0022, OQ-0058, DEC-0077, PAR-238
 
-Der Nutzer kann ein Training mit Datum, Art, Dauer und RPE nachtragen. Es geht in Belastung und Plan ein, erzeugt aber keine GPS- oder VO₂max-Werte. Andere Sportarten lassen sich als „Sonstiges“ erfassen.
+Der Nutzer kann ein Training mit Datum, Art, Dauer und RPE nachtragen. Arten sind „Lauf“, „Kraft Beine/Hüfte“, „Kraft Oberkörper/Rumpf“ und „Sonstiges“; bei „Kraft Beine/Hüfte“ wählt er zusätzlich die Stufe (PAR-238). Es geht in Belastung und Plan ein, erzeugt aber keine GPS- oder VO₂max-Werte. Andere Sportarten lassen sich als „Sonstiges“ erfassen.
 
 **Akzeptanzkriterien:**
 - [ ] Ein nachgetragenes Training erscheint in der Belastung als gekennzeichneter umgerechneter sRPE-Wert, solange der Faktor nach PAR-086 fehlt als „nicht bewertet“.
 - [ ] Es erzeugt keine VO₂max-Schätzung.
 - [ ] „Sonstiges“ zählt für Belastung und Pausenende, aber nicht für Trainingsstand und längste Einheit (OQ-0058).
+- [ ] Krafttraining („Kraft Beine/Hüfte“, „Kraft Oberkörper/Rumpf“) zählt in der Belastung wie „Sonstiges“ als gekennzeichneter umgerechneter sRPE-Wert. Der Faktor (PAR-087) stammt nur aus Läufen und ist für Krafttraining nicht kalibriert (DEC-0077).
+- [ ] Krafttraining zählt nur für die Belastung: nicht für Pausenende und Wiedereinstieg (PAR-202, PAR-180, PAR-181), nicht für Trainingsstand, längste Einheit, Wochenzeit und PAR-178 (DEC-0077).
+- [ ] Bei „Kraft Beine/Hüfte“ ist die Stufe Pflicht, Vorgabe „mittel“ (PAR-238).
 - [ ] Eine Sporteinheit mit Puls (FR-0221) zählt für die Belastung; für den Plan zählt sie nur, wenn sie nach PAR-233 eine lockere Einheit ersetzt (FR-0222), und als intensive Einheit für den Abstand zu harten Einheiten.
 - [ ] Ein aus Health Connect importiertes Training lässt sich „als Training übernehmen“: Das legt einen Nachtrag mit vorausgefüllter Dauer an, die RPE fragt die App. Erst dann zählt es in Belastung und Pausenregel; vorher wird es nur angezeigt (FR-0023, K62 Punkt 2).
 

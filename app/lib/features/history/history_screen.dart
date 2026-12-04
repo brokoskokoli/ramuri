@@ -880,9 +880,7 @@ class _TrainingTile extends StatelessWidget {
     final t = stored.training;
     final srpe = t.srpe;
     final minutes = (t.duration.inSeconds / 60).round().toString();
-    final kind = t.kind == ManualTrainingKind.run
-        ? l10n.manualKindRun
-        : l10n.manualKindOther;
+    final kind = manualKindText(l10n, t);
     return RamuriCard(
       key: Key('manual_training_$id'),
       radius: 20,

@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import '../../ports/archive_cipher.dart';
 import '../plan/plan_inputs.dart';
 import '../plan/plan_unit.dart';
+import '../subjective/manual_training.dart';
 import '../subjective/srpe.dart';
 import '../subjective/subjective_limits.dart';
 import 'archive_errors.dart';
@@ -199,7 +200,8 @@ class ArchiveLineValidator {
 
   /// Grenzen der Angaben zum Lauf und der nachgetragenen Trainings (WP18) und
   /// Form der Plan-Texte (WP21):
-  /// kein Klemmen, kein Runden. Alles Weitere (Art, Datum, Warnsignal-Regel,
+  /// kein Klemmen, kein Runden; Art und Stufe der nachgetragenen Trainings.
+  /// Alles Weitere (Datum, Warnsignal-Regel,
   /// sRPE-Spalten gleichzeitig, Fremdschlüssel) prüft die Datenbank. Nichts
   /// davon nennt einen Wert.
   void _checkSubjective(ArchiveSectionSpec spec, Map<String, Object?> row) {
@@ -266,6 +268,16 @@ class ArchiveLineValidator {
       case 'manual_trainings':
         final d = row['duration_s'];
         if (d is! int || d <= 0 || !inRange(row['rpe'], rpeMin, rpeMax)) {
+          throw _damaged;
+        }
+        // Art bekannt; Stufe genau bei „Kraft Beine/Hüfte“ und dann bekannt
+        // (DEC-0077, PAR-238). Ältere Archive lesen `leg_level` als `null`.
+        final kind = ManualTrainingKind.fromWire(row['kind'] as String?);
+        final level = row['leg_level'];
+        if (kind == null ||
+            (kind == ManualTrainingKind.strengthLegs) != (level != null) ||
+            (level != null &&
+                LegTrainingLevel.fromWire(level as String) == null)) {
           throw _damaged;
         }
         // Gleiche Form, dann ist der Textvergleich der Tagesvergleich. Andere

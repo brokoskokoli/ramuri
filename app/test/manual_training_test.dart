@@ -6,6 +6,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:running_app/features/health/imported_exercise_screen.dart';
 import 'package:running_app/features/history/manual_training_screen.dart';
+import 'package:running_app/features/summary/subjective_section.dart'
+    show SubjectiveChoice;
+import 'package:running_app/l10n/app_localizations.dart';
+import 'package:running_app/l10n/app_localizations_de.dart';
+import 'package:running_app/l10n/app_localizations_en.dart';
 import 'package:running_app/ui/ui.dart';
 
 import 'app_harness.dart';
@@ -82,6 +87,21 @@ Future<void> _fill(
 
 Future<List<StoredManualTraining>> _stored(Device d) =>
     d.session.manualTrainings.list();
+
+/// Ob der Auswahl-Chip [k] gewählt ist.
+bool _selected(WidgetTester tester, String k) =>
+    tester.widget<SubjectiveChoice>(key(k)).selected;
+
+/// Beschriftung des Auswahl-Chips [k].
+String _chipLabel(WidgetTester tester, String k) =>
+    tester.widget<SubjectiveChoice>(key(k)).label;
+
+/// Öffnet im Verlauf einen neuen Nachtrag.
+Future<void> _openAdd(WidgetTester tester) async {
+  await _openHistory(tester);
+  await tester.tap(key('manual_add'));
+  await tester.pumpAndSettle();
+}
 
 void main() {
   group('Anlegen, Ändern, Löschen', () {
@@ -390,6 +410,28 @@ void main() {
       );
     }
 
+    testWidgets('Kraft Beine/Hüfte, Kalenderwahl 14.11. um 23:30: Tag bleibt', (
+      tester,
+    ) async {
+      final d = await _start(tester, now: DateTime(2026, 11, 20, 23, 30));
+      await _openHistory(tester);
+      await tester.tap(key('manual_add'));
+      await tester.pumpAndSettle();
+      await _fill(tester, kind: 'strength_legs');
+      await tapKey(tester, 'manual_leg_level_hard');
+      await _pickDay(tester, 14);
+      await _fill(tester, minutes: '50', rpe: 6);
+      await tapKey(tester, 'manual_save');
+      final stored = (await _stored(d)).single;
+      expect(stored.training.isoDay, '2026-11-14');
+      expect(stored.training.legLevel, LegTrainingLevel.hard);
+      await _all(tester);
+      expect(
+        text('manual_date_${stored.id}'),
+        _medium(tester, DateTime.utc(2026, 11, 14)),
+      );
+    });
+
     testWidgets('Ändern ohne Datumswahl verschiebt den Tag nicht', (
       tester,
     ) async {
@@ -497,6 +539,421 @@ void main() {
       expect(find.text('Load: not rated'), findsOneWidget);
       expect(find.text('225 points (estimate)'), findsOneWidget);
     });
+  });
+
+  // Arten und Stufe beim Beintraining (FR-0199, PAR-238, DEC-0077).
+  group('Kraftarten und Stufe', () {
+    const kinds = [
+      'manual_kind_run',
+      'manual_kind_strength_legs',
+      'manual_kind_strength_upper',
+      'manual_kind_other',
+    ];
+    const levels = [
+      'manual_leg_level_light',
+      'manual_leg_level_moderate',
+      'manual_leg_level_hard',
+    ];
+
+    testWidgets('vier Arten in fester Reihenfolge, jede wählbar', (
+      tester,
+    ) async {
+      await _start(tester);
+      await _openAdd(tester);
+      expect(
+        [for (final k in kinds) _chipLabel(tester, k)],
+        ['Lauf', 'Kraft Beine/Hüfte', 'Kraft Oberkörper/Rumpf', 'Sonstiges'],
+      );
+      double left(String k) => tester.getTopLeft(key(k)).dx;
+      double top(String k) => tester.getTopLeft(key(k)).dy;
+      for (var i = 1; i < kinds.length; i++) {
+        final before = kinds[i - 1], now = kinds[i];
+        expect(
+          top(before) < top(now) ||
+              (top(before) == top(now) && left(before) < left(now)),
+          isTrue,
+          reason: '$before vor $now',
+        );
+      }
+      expect(_selected(tester, 'manual_kind_run'), isTrue, reason: 'Vorgabe');
+      for (final k in kinds) {
+        await tapKey(tester, k);
+        for (final other in kinds) {
+          expect(_selected(tester, other), other == k, reason: '$k: $other');
+        }
+      }
+    });
+
+    testWidgets('Stufe nur bei Kraft Beine/Hüfte, Vorgabe mittel', (
+      tester,
+    ) async {
+      await _start(tester);
+      await _openAdd(tester);
+      for (final k in [
+        'manual_kind_run',
+        'manual_kind_strength_upper',
+        'manual_kind_other',
+      ]) {
+        await tapKey(tester, k);
+        expect(key('manual_leg_level'), findsNothing, reason: k);
+        expect(key('manual_leg_level_help'), findsNothing, reason: k);
+      }
+      await tapKey(tester, 'manual_kind_strength_legs');
+      expect(key('manual_leg_level'), findsOneWidget);
+      expect(
+        [for (final k in levels) _chipLabel(tester, k)],
+        ['leicht', 'mittel', 'hart'],
+      );
+      expect(
+        [for (final k in levels) _selected(tester, k)],
+        [false, true, false],
+      );
+      expect(find.text('Stufe, Pflichtangabe'), findsOneWidget);
+      expect(
+        text('manual_leg_level_help'),
+        '„hart“: bis nahe an die Erschöpfung, neue Übungen, nach einer Pause '
+        'oder deutlich mehr Gewicht.',
+      );
+    });
+
+    for (final (chip, level) in [
+      (null, LegTrainingLevel.moderate),
+      ('hard', LegTrainingLevel.hard),
+      ('light', LegTrainingLevel.light),
+      ('moderate', LegTrainingLevel.moderate),
+    ]) {
+      testWidgets('Kraft Beine/Hüfte ${chip ?? 'ohne Wahl'} gespeichert: '
+          'strengthLegs/${level.name}', (tester) async {
+        final d = await _start(tester);
+        await _openAdd(tester);
+        await _fill(tester, kind: 'strength_legs', minutes: '50', rpe: 6);
+        if (chip != null) await tapKey(tester, 'manual_leg_level_$chip');
+        await tapKey(tester, 'manual_save');
+        final t = (await _stored(d)).single.training;
+        expect(t.kind, ManualTrainingKind.strengthLegs);
+        expect(t.legLevel, level);
+        expect(t.duration, const Duration(minutes: 50));
+        expect(t.rpe, 6);
+        expect(t.isoDay, '2026-06-17');
+      });
+    }
+
+    for (final (kind, expected) in [
+      ('other', ManualTrainingKind.other),
+      ('strength_upper', ManualTrainingKind.strengthUpper),
+      ('run', ManualTrainingKind.run),
+    ]) {
+      testWidgets(
+        'Wechsel von hart auf $kind: Stufe weg, ohne Stufe gespeichert',
+        (tester) async {
+          final d = await _start(tester);
+          await _openAdd(tester);
+          await _fill(tester, kind: 'strength_legs', minutes: '40', rpe: 5);
+          await tapKey(tester, 'manual_leg_level_hard');
+          await _fill(tester, kind: kind);
+          expect(key('manual_leg_level'), findsNothing);
+          await tapKey(tester, 'manual_save');
+          final t = (await _stored(d)).single.training;
+          expect(t.kind, expected);
+          expect(t.legLevel, isNull);
+        },
+      );
+    }
+
+    testWidgets('Ändern: Art und Stufe vorbelegt, Wechsel und zurück', (
+      tester,
+    ) async {
+      final d = await _start(tester);
+      final s = await d.session.manualTrainings.add(
+        ManualTraining(
+          day: DateTime.utc(2026, 6, 16),
+          kind: ManualTrainingKind.strengthLegs,
+          legLevel: LegTrainingLevel.hard,
+          duration: const Duration(minutes: 50),
+          rpe: 6,
+          hcId: 'hc-test-2',
+        ),
+      );
+      await _openHistory(tester);
+      expect(text('manual_kind_${s.id}'), 'Kraft Beine/Hüfte · hart');
+      await tapKey(tester, 'manual_training_${s.id}');
+      expect(_selected(tester, 'manual_kind_strength_legs'), isTrue);
+      expect(
+        [for (final k in levels) _selected(tester, k)],
+        [false, false, true],
+      );
+      await tapKey(tester, 'manual_leg_level_light');
+      await tapKey(tester, 'manual_save');
+      var now = (await _stored(d)).single;
+      expect(now.id, s.id);
+      expect(now.training.legLevel, LegTrainingLevel.light);
+      expect(now.training.hcId, 'hc-test-2', reason: 'Herkunft bleibt');
+      expect(text('manual_kind_${s.id}'), 'Kraft Beine/Hüfte · leicht');
+
+      await tapKey(tester, 'manual_training_${s.id}');
+      expect(
+        [for (final k in levels) _selected(tester, k)],
+        [true, false, false],
+      );
+      await _fill(tester, kind: 'strength_upper');
+      await tapKey(tester, 'manual_save');
+      now = (await _stored(d)).single;
+      expect(now.training.kind, ManualTrainingKind.strengthUpper);
+      expect(now.training.legLevel, isNull);
+      expect(now.training.hcId, 'hc-test-2');
+      expect(text('manual_kind_${s.id}'), 'Kraft Oberkörper/Rumpf');
+
+      await tapKey(tester, 'manual_training_${s.id}');
+      expect(_selected(tester, 'manual_kind_strength_upper'), isTrue);
+      expect(key('manual_leg_level'), findsNothing);
+      await _fill(tester, kind: 'strength_legs');
+      expect(
+        [for (final k in levels) _selected(tester, k)],
+        [false, true, false],
+        reason: 'ohne gespeicherte Stufe gilt die Vorgabe',
+      );
+      await tapKey(tester, 'manual_save');
+      now = (await _stored(d)).single;
+      expect(now.training.kind, ManualTrainingKind.strengthLegs);
+      expect(now.training.legLevel, LegTrainingLevel.moderate);
+    });
+
+    testWidgets('Screenreader: Label je Chip, Stufe mit Art', (tester) async {
+      final handle = tester.ensureSemantics();
+      await _start(tester);
+      await _openAdd(tester);
+      await tapKey(tester, 'manual_kind_strength_legs');
+      for (final label in [
+        'Lauf',
+        'Kraft Beine/Hüfte',
+        'Kraft Oberkörper/Rumpf',
+        'Sonstiges',
+        'Kraft Beine/Hüfte, leicht',
+        'Kraft Beine/Hüfte, mittel',
+        'Kraft Beine/Hüfte, hart',
+      ]) {
+        expect(find.bySemanticsLabel(label), findsOneWidget, reason: label);
+      }
+      expect(
+        tester.getSemantics(key('manual_leg_level_moderate')),
+        matchesSemantics(
+          label: 'Kraft Beine/Hüfte, mittel',
+          isButton: true,
+          isSelected: true,
+          hasSelectedState: true,
+          hasTapAction: true,
+        ),
+      );
+      handle.dispose();
+    });
+
+    testWidgets('Übernahme aus Health Connect: Sonstiges vorbelegt, als Kraft '
+        'Oberkörper/Rumpf gespeichert, kein zweites Übernehmen', (
+      tester,
+    ) async {
+      final clock = FakeClock(_now);
+      _setLocal(clock, _now);
+      final session = await FakeStorage().open(Uint8List(32));
+      addTearDown(session.close);
+      final start = DateTime(2026, 6, 16, 18);
+      final exercise = HealthRecord(
+        kind: HealthDataKind.exercise,
+        id: 'hc-test-3',
+        origin: 'com.example.fitness',
+        start: start.toUtc(),
+        end: start.toUtc().add(const Duration(minutes: 40)),
+        // Keine Laufart.
+        exerciseType: 70,
+      );
+      await tester.pumpWidget(
+        localizedApp(
+          home: ImportedExerciseScreen(
+            exercise: exercise,
+            session: session,
+            clock: clock,
+            today: '2026-06-17',
+            onAdopt: (context, e) => adoptImportedExercise(
+              context,
+              e,
+              service: SubjectiveService(session: session, clock: clock),
+              clock: clock,
+              today: '2026-06-17',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tapKey(tester, 'health_take');
+      expect(_selected(tester, 'manual_kind_other'), isTrue);
+      expect(key('manual_leg_level'), findsNothing);
+      await _fill(tester, kind: 'strength_upper', rpe: 5);
+      await tapKey(tester, 'manual_save');
+      final stored = (await session.manualTrainings.list()).single;
+      expect(stored.training.kind, ManualTrainingKind.strengthUpper);
+      expect(stored.training.legLevel, isNull);
+      expect(stored.training.hcId, 'hc-test-3');
+      expect(stored.training.isoDay, '2026-06-16');
+      expect(key('health_taken'), findsOneWidget);
+      expect(key('health_take'), findsNothing);
+      expect(
+        await SubjectiveService(
+          session: session,
+          clock: clock,
+        ).isAdopted('hc-test-3'),
+        isTrue,
+      );
+    });
+
+    testWidgets('Übernahme als Kraft Beine/Hüfte mit Stufe hart', (
+      tester,
+    ) async {
+      final clock = FakeClock(_now);
+      _setLocal(clock, _now);
+      final session = await FakeStorage().open(Uint8List(32));
+      addTearDown(session.close);
+      final start = DateTime(2026, 6, 15, 7);
+      final exercise = HealthRecord(
+        kind: HealthDataKind.exercise,
+        id: 'hc-test-4',
+        origin: 'com.example.fitness',
+        start: start.toUtc(),
+        end: start.toUtc().add(const Duration(minutes: 30)),
+        exerciseType: 70,
+      );
+      await tester.pumpWidget(
+        localizedApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              key: const Key('go'),
+              onPressed: () => adoptImportedExercise(
+                context,
+                exercise,
+                service: SubjectiveService(session: session, clock: clock),
+                clock: clock,
+                today: '2026-06-17',
+              ),
+              child: const Text('go'),
+            ),
+          ),
+        ),
+      );
+      await tapKey(tester, 'go');
+      await _fill(tester, kind: 'strength_legs', rpe: 7);
+      await tapKey(tester, 'manual_leg_level_hard');
+      await tapKey(tester, 'manual_save');
+      final t = (await session.manualTrainings.list()).single.training;
+      expect(t.kind, ManualTrainingKind.strengthLegs);
+      expect(t.legLevel, LegTrainingLevel.hard);
+      expect(t.hcId, 'hc-test-4');
+    });
+
+    testWidgets('Verlauf Englisch: Kraftarten mit Stufe', (tester) async {
+      final d = Device();
+      await d.start(tester, const Locale('en'));
+      await d.skipSetup(tester);
+      _setLocal(d.clock, _now);
+      final legs = await d.session.manualTrainings.add(
+        ManualTraining(
+          day: DateTime.utc(2026, 6, 16),
+          kind: ManualTrainingKind.strengthLegs,
+          legLevel: LegTrainingLevel.light,
+          duration: const Duration(minutes: 45),
+          rpe: 5,
+        ),
+      );
+      final upper = await d.session.manualTrainings.add(
+        ManualTraining(
+          day: DateTime.utc(2026, 6, 15),
+          kind: ManualTrainingKind.strengthUpper,
+          duration: const Duration(minutes: 30),
+          rpe: 4,
+        ),
+      );
+      await _openHistory(tester);
+      expect(text('manual_kind_${legs.id}'), 'Strength legs/hips · light');
+      expect(text('manual_kind_${upper.id}'), 'Strength upper body/core');
+    });
+
+    testWidgets('Verlauf Deutsch: Kraftarten mit Stufe', (tester) async {
+      final d = await _start(tester);
+      final ids = <LegTrainingLevel, int>{};
+      for (final (i, level) in LegTrainingLevel.values.indexed) {
+        ids[level] = (await d.session.manualTrainings.add(
+          ManualTraining(
+            day: DateTime.utc(2026, 6, 16 - i),
+            kind: ManualTrainingKind.strengthLegs,
+            legLevel: level,
+            duration: const Duration(minutes: 45),
+            rpe: 5,
+          ),
+        )).id;
+      }
+      final upper = await d.session.manualTrainings.add(
+        ManualTraining(
+          day: DateTime.utc(2026, 6, 12),
+          kind: ManualTrainingKind.strengthUpper,
+          duration: const Duration(minutes: 30),
+          rpe: 4,
+        ),
+      );
+      await _openHistory(tester);
+      await _all(tester);
+      expect(
+        text('manual_kind_${ids[LegTrainingLevel.light]}'),
+        'Kraft Beine/Hüfte · leicht',
+      );
+      expect(
+        text('manual_kind_${ids[LegTrainingLevel.moderate]}'),
+        'Kraft Beine/Hüfte · mittel',
+      );
+      expect(
+        text('manual_kind_${ids[LegTrainingLevel.hard]}'),
+        'Kraft Beine/Hüfte · hart',
+      );
+      expect(text('manual_kind_${upper.id}'), 'Kraft Oberkörper/Rumpf');
+    });
+  });
+
+  // PAR-174: keine Zustands-, Risiko- oder Sicherheitswörter in den neuen
+  // Texten zu Kraftarten, Stufe und Pausenhinweis (DEC-0077, PAR-238).
+  group('Texte ohne Wörter aus PAR-174', () {
+    final forbidden = RegExp(
+      r'erholt|ermüdet|erholungszustand|sicher|verletzungsrisiko|überlastung|'
+      r'recovered|rested|fatigued|\bsafe|injury|overload|\bfit\b',
+      caseSensitive: false,
+    );
+    for (final l in <AppLocalizations>[
+      AppLocalizationsDe(),
+      AppLocalizationsEn(),
+    ]) {
+      test(l.localeName, () {
+        final texts = [
+          for (final k in ManualTrainingKind.values) manualKindLabel(l, k),
+          for (final v in LegTrainingLevel.values) legLevelLabel(l, v),
+          for (final v in LegTrainingLevel.values)
+            manualKindText(
+              l,
+              ManualTraining(
+                day: DateTime.utc(2026, 6, 16),
+                kind: ManualTrainingKind.strengthLegs,
+                legLevel: v,
+                duration: const Duration(minutes: 30),
+                rpe: 5,
+              ),
+            ),
+          l.manualLegLevel,
+          l.manualLegLevelHardHelp,
+          l.recoveryStrengthNotCounted,
+        ];
+        expect(texts, hasLength(13));
+        for (final t in texts) {
+          expect(forbidden.hasMatch(t), isFalse, reason: t);
+        }
+        // Die Prüfung greift.
+        expect(forbidden.hasMatch('Du bist erholt.'), isTrue);
+        expect(forbidden.hasMatch('Overload ahead.'), isTrue);
+      });
+    }
   });
 
   group('Statistik, VO₂max, Bestwerte unverändert', () {
@@ -611,10 +1068,18 @@ void main() {
           await tester.tap(key('manual_add'));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
+          await tester.ensureVisible(key('manual_kind_strength_legs'));
+          await tapKey(tester, 'manual_kind_strength_legs');
+          expect(tester.takeException(), isNull);
           for (final k in [
             'manual_date',
             'manual_kind_run',
+            'manual_kind_strength_legs',
+            'manual_kind_strength_upper',
             'manual_kind_other',
+            'manual_leg_level_light',
+            'manual_leg_level_moderate',
+            'manual_leg_level_hard',
             'manual_rpe_0',
             'manual_rpe_10',
             'manual_save',

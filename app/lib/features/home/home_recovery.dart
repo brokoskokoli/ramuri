@@ -33,6 +33,12 @@ class HomeHints {
 /// Daten und eine Empfehlung, nie eine Zahl oder ein Zustand.
 String recoveryHintText(AppLocalizations l, Hint hint) {
   int n(EvidenceKey k) => (hint.evidenceOf(k) as num?)?.round() ?? 0;
+  // Krafttraining seit dem letzten gezählten Training beendet die Pause nicht
+  // (DEC-0077, PAR-180, PAR-181); der Text sagt es dazu.
+  String strength(String text) =>
+      hint.evidenceOf(EvidenceKey.strengthSinceTraining) == true
+      ? '$text ${l.recoveryStrengthNotCounted}'
+      : text;
   return switch (hint.code) {
     HintCode.warning => l.planWarnBannerText,
     HintCode.shortInterval => l.recoveryShortInterval(
@@ -41,15 +47,17 @@ String recoveryHintText(AppLocalizations l, Hint hint) {
     HintCode.steepIncrease => l.recoverySteepIncrease,
     // Ab 8 Wochen bietet der Hinweis die Wahl des Einstiegs an (PAR-181),
     // bis sie getroffen ist; danach keine Aussage über den Plan.
-    HintCode.longPause =>
+    HintCode.longPause => strength(
       hint.action == HintAction.newStart
           ? l.recoveryLongPause(n(EvidenceKey.daysSinceTraining))
           : l.recoveryPauseKept(n(EvidenceKey.daysSinceTraining)),
-    HintCode.pause =>
+    ),
+    HintCode.pause => strength(
       hint.evidenceOf(EvidenceKey.planRestarted) != true
           // Der Plan blieb (z. B. Geh-Lauf-Abfolge): keine Aussage über ihn.
           ? l.recoveryPauseKept(n(EvidenceKey.daysSinceTraining))
           : l.recoveryPause(n(EvidenceKey.daysSinceTraining)),
+    ),
     HintCode.effortAbovePlan => l.recoveryEffort,
     HintCode.lowWellbeing => l.recoveryLowWellbeing,
   };

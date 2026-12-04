@@ -50,10 +50,16 @@ Object _valueFor(ArchiveColumn c, int i) => switch (c.type) {
 
 /// Eine Zeile für ein Archiv mit [schema]: Spalten, die erst ein späteres
 /// Schema hat (`runs.mode` ab 10), fehlen davor.
+/// Art und Stufe nachgetragener Trainings prüft der Leser (DEC-0077): dort
+/// stehen gültige Werte.
 Map<String, Object?> _row(ArchiveSectionSpec s, int i, {int schema = 4}) => {
   for (final c in s.columns)
     if ((c.sinceSchema ?? 0) <= schema)
-      c.name: c.name == s.key && s.keyIsText ? 'key$i' : _valueFor(c, i),
+      c.name: switch ((s.name, c.name)) {
+        ('manual_trainings', 'kind') => 'other',
+        ('manual_trainings', 'leg_level') => null,
+        _ => c.name == s.key && s.keyIsText ? 'key$i' : _valueFor(c, i),
+      },
 };
 
 const _fromSchema7 = {'goals', 'plans', 'plan_units', 'active_warning'};
@@ -518,12 +524,12 @@ void main() {
 
   group('Manifest und Schema', () {
     test(
-      'Schema größer als 19: neueres Archiv, auch mit fremden Schlüsseln',
+      'Schema größer als 20: neueres Archiv, auch mit fremden Schlüsseln',
       () async {
-        final lines = valid()..[0] = _manifest(schema: 20);
+        final lines = valid()..[0] = _manifest(schema: 21);
         await c.rejectsLines(lines, ArchiveImportFailure.newerSchema);
         c = _Case(dir);
-        lines[0] = '{"type":"manifest","format":1,"schema_version":20,"created_at_us":1,"neu":true}';
+        lines[0] = '{"type":"manifest","format":1,"schema_version":21,"created_at_us":1,"neu":true}';
         await c.rejectsLines(lines, ArchiveImportFailure.newerSchema);
       },
     );
@@ -1235,6 +1241,49 @@ void main() {
     Future<List<int>> file(List<String> lines, {int header = 2}) =>
         _encrypt(_gzip(_jsonl(lines)), format: header);
 
+    Map<String, Object?> mt20(String kind, String? level, {int id = 1}) =>
+        mt(id: id, kind: kind)
+          ..['hc_id'] = null
+          ..['leg_level'] = level;
+
+    List<String> v20(List<Map<String, Object?>> trainings) =>
+        v2(schema: 20, trainings: trainings, feedback: const []);
+
+    test('Schema 20: jede Art, bei Beinen jede Stufe, kommt an', () async {
+      final rows = [
+        mt20('run', null),
+        mt20('other', null, id: 2),
+        mt20('strength_upper', null, id: 3),
+        mt20('strength_legs', 'light', id: 4),
+        mt20('strength_legs', 'moderate', id: 5),
+        mt20('strength_legs', 'hard', id: 6),
+      ];
+      await c.run(await file(v20(rows)));
+      expect(c.sink.rows['manual_trainings'], rows);
+    });
+
+    test('Schema 19: Nachträge lesen sich mit leg_level null', () async {
+      await c.run(
+        await file(
+          v2(
+            schema: 19,
+            feedback: const [],
+            trainings: [
+              mt()..['hc_id'] = 'hc-1',
+              mt(id: 2, kind: 'run')..['hc_id'] = null,
+            ],
+          ),
+        ),
+      );
+      expect(
+        [
+          for (final r in c.sink.rows['manual_trainings']!)
+            '${r['id']}|${r['kind']}|${r['hc_id']}|${r['leg_level']}',
+        ],
+        ['1|other|hc-1|null', '2|run|null|null'],
+      );
+    });
+
     Future<void> rejectsV2(
       List<String> lines, [
       ArchiveImportFailure f = ArchiveImportFailure.damaged,
@@ -1390,8 +1439,8 @@ void main() {
       },
     );
 
-    test('archiveSectionsFor: Schema außerhalb von 4 bis 19 wirft', () {
-      for (final bad in [-1, 0, 1, 2, 3, 20, 100]) {
+    test('archiveSectionsFor: Schema außerhalb von 4 bis 20 wirft', () {
+      for (final bad in [-1, 0, 1, 2, 3, 21, 100]) {
         expect(() => archiveSectionsFor(bad), throwsRangeError, reason: '$bad');
       }
       expect(archiveSectionsFor(4), hasLength(19));
@@ -2916,9 +2965,9 @@ void main() {
       await c.rejectsLines(l, ArchiveImportFailure.damaged);
     });
 
-    test('Schema 20: neueres Archiv', () async {
+    test('Schema 21: neueres Archiv', () async {
       await rejectsV2(
-        v2(schema: 8)..[0] = '{"type":"manifest","format":2,"schema_version":20,"created_at_us":1}',
+        v2(schema: 8)..[0] = '{"type":"manifest","format":2,"schema_version":21,"created_at_us":1}',
         ArchiveImportFailure.newerSchema,
       );
     });
@@ -2969,6 +3018,14 @@ void main() {
       'Training Dauer -1': v2(trainings: [mt(duration: -1)]),
       'Training Dauer 1.5': v2(trainings: [mt(duration: 1.5)]),
       'doppelte Training-id': v2(trainings: [mt(), mt()]),
+      // Schema 20: Art und Stufe (DEC-0077, PAR-238).
+      'Beine ohne Stufe': v20([mt20('strength_legs', null)]),
+      'Sonstiges mit Stufe': v20([mt20('other', 'light')]),
+      'Lauf mit Stufe': v20([mt20('run', 'moderate')]),
+      'Oberkörper mit Stufe': v20([mt20('strength_upper', 'hard')]),
+      'unbekannte Stufe': v20([mt20('strength_legs', 'heavy')]),
+      'unbekannte Art': v20([mt20('walk', null)]),
+      'Art im Namen des Enums': v20([mt20('strengthUpper', null)]),
     };
     for (final e in bad.entries) {
       test('Leser lehnt ab: ${e.key}', () async {
@@ -2996,9 +3053,24 @@ void main() {
       final db = _fullDb(rowsPer: 2, schema: archiveSchemaVersion);
       db['run_feedback'] = [fb(), fb(run: 2)];
       // Seit Schema 12 mit hc_id (leer und gesetzt).
+      // Seit Schema 20 mit leg_level: jede Art, bei Beinen jede Stufe.
       db['manual_trainings'] = [
-        mt()..['hc_id'] = null,
-        mt(id: 2)..['hc_id'] = 'hc-1',
+        mt()
+          ..['hc_id'] = null
+          ..['leg_level'] = null,
+        mt(id: 2)
+          ..['hc_id'] = 'hc-1'
+          ..['leg_level'] = null,
+        mt(id: 3, kind: 'run')
+          ..['hc_id'] = null
+          ..['leg_level'] = null,
+        mt(id: 4, kind: 'strength_upper')
+          ..['hc_id'] = 'hc-2'
+          ..['leg_level'] = null,
+        for (final (id, level) in [(5, 'light'), (6, 'moderate'), (7, 'hard')])
+          mt(id: id, kind: 'strength_legs')
+            ..['hc_id'] = null
+            ..['leg_level'] = level,
       ];
       final handoff = FakeFileHandoff()..directory = dir.path;
       final out = await ArchiveExporter(

@@ -131,4 +131,83 @@ void main() {
       );
     });
   });
+
+  group('ManualTraining: Kraftarten und Stufe (DEC-0077, PAR-238)', () {
+    ManualTraining make(ManualTrainingKind kind, LegTrainingLevel? level) =>
+        ManualTraining(
+          day: DateTime.utc(2030, 1, 1),
+          kind: kind,
+          duration: const Duration(minutes: 50),
+          rpe: 7,
+          legLevel: level,
+        );
+
+    test('Beine ohne Stufe wirft ArgumentError', () {
+      expect(
+        () => make(ManualTrainingKind.strengthLegs, null),
+        throwsArgumentError,
+      );
+    });
+
+    for (final kind in [
+      ManualTrainingKind.run,
+      ManualTrainingKind.other,
+      ManualTrainingKind.strengthUpper,
+    ]) {
+      test('${kind.name} mit Stufe wirft ArgumentError', () {
+        for (final level in LegTrainingLevel.values) {
+          expect(() => make(kind, level), throwsArgumentError);
+        }
+      });
+      test('${kind.name} ohne Stufe gültig', () {
+        expect(make(kind, null).legLevel, isNull);
+      });
+    }
+
+    test('Beine mit jeder Stufe gültig, Stufe zählt für Gleichheit', () {
+      for (final level in LegTrainingLevel.values) {
+        expect(make(ManualTrainingKind.strengthLegs, level).legLevel, level);
+      }
+      expect(
+        make(ManualTrainingKind.strengthLegs, LegTrainingLevel.hard),
+        isNot(make(ManualTrainingKind.strengthLegs, LegTrainingLevel.light)),
+      );
+      expect(
+        make(ManualTrainingKind.strengthLegs, LegTrainingLevel.hard),
+        make(ManualTrainingKind.strengthLegs, LegTrainingLevel.hard),
+      );
+    });
+
+    test('isStrength genau bei den beiden Kraftarten', () {
+      expect(
+        {for (final k in ManualTrainingKind.values) k: k.isStrength},
+        {
+          ManualTrainingKind.run: false,
+          ManualTrainingKind.other: false,
+          ManualTrainingKind.strengthLegs: true,
+          ManualTrainingKind.strengthUpper: true,
+        },
+      );
+    });
+
+    test('Speicherwerte und Rückweg', () {
+      expect(
+        [for (final k in ManualTrainingKind.values) k.wire],
+        ['run', 'other', 'strength_legs', 'strength_upper'],
+      );
+      expect(
+        [for (final l in LegTrainingLevel.values) l.wire],
+        ['light', 'moderate', 'hard'],
+      );
+      for (final k in ManualTrainingKind.values) {
+        expect(ManualTrainingKind.fromWire(k.wire), k);
+      }
+      for (final l in LegTrainingLevel.values) {
+        expect(LegTrainingLevel.fromWire(l.wire), l);
+      }
+      expect(ManualTrainingKind.fromWire('strengthLegs'), isNull);
+      expect(ManualTrainingKind.fromWire(null), isNull);
+      expect(LegTrainingLevel.fromWire('heavy'), isNull);
+    });
+  });
 }

@@ -12,6 +12,10 @@ final subjectiveContractCases = <StorageContractCase>[
     _manualTrainings,
   ),
   const StorageContractCase(
+    'Nachgetragene Trainings: Kraftarten und Stufe anlegen, ändern, löschen',
+    _strengthTrainings,
+  ),
+  const StorageContractCase(
     'Angaben: Lauf löschen entfernt Angaben und sRPE, Training bleibt',
     _deleteRun,
   ),
@@ -208,6 +212,109 @@ Future<void> _manualTrainings(StorageContractHarness h) async {
   await s.close();
 }
 
+String _k(ManualTraining t) =>
+    '${t.isoDay}|${t.kind.wire}|${t.legLevel?.wire}|${t.duration.inSeconds}|'
+    '${t.rpe}|${t.hcId}';
+
+ManualTraining _strength(
+  int day,
+  ManualTrainingKind kind, {
+  LegTrainingLevel? level,
+  String? hcId,
+}) => ManualTraining(
+  day: DateTime.utc(2030, 1, day),
+  kind: kind,
+  duration: const Duration(minutes: 50),
+  rpe: 7,
+  legLevel: level,
+  hcId: hcId,
+);
+
+Future<void> _strengthTrainings(StorageContractHarness h) async {
+  final s = await h.open();
+  final legs = await s.manualTrainings.add(
+    _strength(4, ManualTrainingKind.strengthLegs, level: LegTrainingLevel.hard),
+  );
+  final upper = await s.manualTrainings.add(
+    _strength(4, ManualTrainingKind.strengthUpper, hcId: 'hc-7'),
+  );
+  final other = await s.manualTrainings.add(_training(6));
+  final light = await s.manualTrainings.add(
+    _strength(
+      2,
+      ManualTrainingKind.strengthLegs,
+      level: LegTrainingLevel.light,
+    ),
+  );
+  final moderate = await s.manualTrainings.add(
+    _strength(
+      3,
+      ManualTrainingKind.strengthLegs,
+      level: LegTrainingLevel.moderate,
+    ),
+  );
+  expectEq(
+    [for (final t in await s.manualTrainings.list()) t.id],
+    [other.id, upper.id, legs.id, moderate.id, light.id],
+    'neuester Tag zuerst, dann höhere Id',
+  );
+  expectEq(
+    [for (final t in await s.manualTrainings.list()) _k(t.training)],
+    [
+      '2030-01-06|other|null|2700|5|null',
+      '2030-01-04|strength_upper|null|3000|7|hc-7',
+      '2030-01-04|strength_legs|hard|3000|7|null',
+      '2030-01-03|strength_legs|moderate|3000|7|null',
+      '2030-01-02|strength_legs|light|3000|7|null',
+    ],
+    'Art und Stufe zurückgelesen',
+  );
+
+  // Ändern: Beine/hart -> Oberkörper (Stufe weg) -> Beine/leicht.
+  await s.manualTrainings.update(
+    legs.id,
+    _strength(4, ManualTrainingKind.strengthUpper),
+  );
+  expectEq(
+    _k((await s.manualTrainings.get(legs.id))!.training),
+    '2030-01-04|strength_upper|null|3000|7|null',
+    'auf Oberkörper geändert, Stufe weg',
+  );
+  await s.manualTrainings.update(
+    legs.id,
+    _strength(4, ManualTrainingKind.strengthLegs, level: LegTrainingLevel.hard),
+  );
+  expectEq(
+    _k((await s.manualTrainings.get(legs.id))!.training),
+    '2030-01-04|strength_legs|hard|3000|7|null',
+    'zurück auf Beine/hart',
+  );
+  // Übernommene Einheit behält ihre Health-Connect-ID beim Ändern der Art.
+  await s.manualTrainings.update(
+    upper.id,
+    _strength(
+      4,
+      ManualTrainingKind.strengthLegs,
+      level: LegTrainingLevel.light,
+      hcId: 'hc-7',
+    ),
+  );
+  expectEq(
+    _k((await s.manualTrainings.get(upper.id))!.training),
+    '2030-01-04|strength_legs|light|3000|7|hc-7',
+    'Art geändert, hcId bleibt',
+  );
+
+  await s.manualTrainings.delete(legs.id);
+  await s.manualTrainings.delete(light.id);
+  expectEq(
+    [for (final t in await s.manualTrainings.list()) t.id],
+    [other.id, upper.id, moderate.id],
+    'Kraft-Nachträge einzeln gelöscht',
+  );
+  await s.close();
+}
+
 Future<void> _deleteRun(StorageContractHarness h) async {
   final s = await h.open();
   final a = (await s.runs.create(startedAt: at(0))).id;
@@ -229,6 +336,10 @@ Future<void> _deleteAll(StorageContractHarness h) async {
   final r = (await s.runs.create(startedAt: at(0))).id;
   await s.subjective.save(r, RunSubjective(rpe: 4));
   await s.manualTrainings.add(_training(2));
+  await s.manualTrainings.add(
+    _strength(3, ManualTrainingKind.strengthLegs, level: LegTrainingLevel.hard),
+  );
+  await s.manualTrainings.add(_strength(3, ManualTrainingKind.strengthUpper));
   await s.deleteAll();
   expectEq((await s.subjective.readAll()).length, 0, 'Angaben');
   expectEq((await s.manualTrainings.list()).length, 0, 'Trainings');
