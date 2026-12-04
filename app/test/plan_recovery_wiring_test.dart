@@ -814,6 +814,38 @@ void main() {
       await d.stop(tester);
     });
 
+    testWidgets('Nachtrag aus dem Lauf-Ablauf („Andere Sportart“ ohne '
+        'Pulssensor) als Beintraining von gestern: die harte Einheit von '
+        'heute wird locker', (tester) async {
+      final d = Device()..runViaSensors = true;
+      final (s, today) = (await tester.runAsync(() => _preopen(d)))!;
+      d.healthConnect = _Port(const []);
+      await d.start(tester, const Locale('de'));
+      await _settle(tester);
+      expect((await _unit(tester, s, today)).isHard, isTrue);
+      await _tapKey(tester, 'home_start_run');
+      await _tapKey(tester, 'treadmill_mode_sport');
+      await tester.ensureVisible(
+        find.byKey(const Key('other_sport_manual_entry')),
+      );
+      await _tapKey(tester, 'other_sport_manual_entry');
+      await _tapKey(tester, 'manual_date');
+      await tester.tap(find.text('${today.day - 1}'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await _settle(tester);
+      await fill(
+        tester,
+        kind: 'strength_legs',
+        level: 'moderate',
+        minutes: true,
+      );
+      await _settle(tester);
+      expect((await _history(tester, s)).last.reason, planReasonLegTraining);
+      expect((await _unit(tester, s, today)).kind, PlanUnitKind.easy);
+      await d.stop(tester);
+    });
+
     testWidgets('„Als Training übernehmen“ aus Health Connect als Beintraining '
         'von gestern: die harte Einheit von heute wird locker', (tester) async {
       final d = Device();

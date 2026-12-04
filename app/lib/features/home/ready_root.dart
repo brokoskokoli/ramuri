@@ -271,15 +271,19 @@ class _ReadyRootState extends State<ReadyRoot> {
       if (resume) {
         await Navigator.of(context).push<void>(
           MaterialPageRoute(
-            builder: (_) => RunFlowScreen(
-              session: widget.session,
-              clock: widget.clock,
-              ports: widget.runPorts,
-              permissions: widget.permissions,
-              serialize: _recalculation.exclusive,
-              resumeRunId: run!.id,
-              recalculation: _recalculation,
-              algorithms: widget.algorithms,
+            // Wie beim Start: der Scope der Hülle gilt auch über ihr.
+            builder: (_) => PlanRecoveryScope(
+              trigger: _planRecovery,
+              child: RunFlowScreen(
+                session: widget.session,
+                clock: widget.clock,
+                ports: widget.runPorts,
+                permissions: widget.permissions,
+                serialize: _recalculation.exclusive,
+                resumeRunId: run!.id,
+                recalculation: _recalculation,
+                algorithms: widget.algorithms,
+              ),
             ),
           ),
         );
