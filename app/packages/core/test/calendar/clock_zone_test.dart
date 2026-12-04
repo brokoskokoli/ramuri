@@ -368,7 +368,10 @@ void main() {
     // FR-0174: Erinnerungen bis zum Zieldatum. Das Zieldatum ist ein
     // Datumswert (UTC-Mitternacht, wie aus dem Speicher) und zählt als Tag,
     // nicht über eine Zone; „jetzt“ liegt so, dass Ortstag der Uhr und
-    // UTC-Tag verschieden sind.
+    // UTC-Tag verschieden sind. Läse der Code das Zieldatum in der Zone des
+    // Prozesses, fiele es nur westlich von UTC auf den Vortag; deshalb läuft
+    // diese Datei in der Zeitzonen-Stufe des Gates auch unter einer Zone
+    // westlich von UTC.
     for (final (name, offset, now) in [
       // 00:30 des 12.11. bei +14 h = 11.11. 10:30 UTC.
       ('+14 h', _east, DateTime.utc(2026, 11, 11, 10, 30)),

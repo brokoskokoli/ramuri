@@ -1,4 +1,5 @@
-// Referenzwahl und Vorschlag (FR-0129, PAR-185) zählen ihr Fenster in
+// Referenzwahl und Vorschlag (FR-0129, PAR-185), Alter der Referenz in der
+// Prognose und Fenster des 5-km-Test-Hinweises (PAR-117) zählen in
 // Kalendertagen der Zone der Uhr, nicht der des Prozesses. Die Uhren haben
 // einen festen Versatz von +14 h bzw. −11 h, der von jeder Zone der
 // Zeitzonen-Matrix des Gates abweicht; „jetzt“ liegt kurz nach bzw. kurz vor
@@ -24,6 +25,19 @@ PredictionRun _run(String id, DateTime day) => PredictionRun(
 );
 
 List<String> _ids(Iterable<PredictionRun> runs) => [for (final r in runs) r.id];
+
+/// Ruhiger Lauf mit Datumswert [day] und [seconds] Bewegungszeit.
+PredictionRun _easy(String id, DateTime day, {double seconds = 600}) =>
+    PredictionRun(id: id, date: day, movingSeconds: seconds);
+
+/// Wettkampf über 10 km mit Datumswert [day].
+ReferencePerformance _race(DateTime day) => ReferencePerformance(
+  kind: ReferenceKind.race,
+  distanceMeters: 10000,
+  seconds: 3000,
+  date: day,
+  createdAt: DateTime.utc(2026),
+);
 
 void main() {
   // Ortstag der Uhr ist jeweils der 11.11.2026; der UTC-Tag von „jetzt“
@@ -74,6 +88,59 @@ void main() {
         ]),
         ['grenze'],
       );
+    });
+
+    // Läufe alle 3 Tage von heute bis zur Referenz, damit keine Pause die
+    // Prognose sperrt; nur das Alter der Referenz entscheidet.
+    List<PredictionRun> since(int days) => [
+      for (var o = 0; o <= days; o += 3) _easy('l$o', ago(o)),
+      _easy('ref', ago(days)),
+    ];
+    PerformancePrediction predictWith(int age) => predictPerformance(
+      now: now,
+      clock: clock,
+      references: [_race(ago(age))],
+      runs: since(age),
+    );
+
+    test('$name: Prognose mit Referenz genau ${_p.maxReferenceAgeDays} '
+        'Kalendertage alt bestimmbar, einen Tag älter zu alt', () {
+      final ok = predictWith(_p.maxReferenceAgeDays);
+      expect(ok.metadata.dataTo, today);
+      final okTen = ok.of(PredictionDistance.tenKilometers);
+      expect(okTen.reason, isNot(PredictionReason.referenceTooOld));
+      expect(okTen.seconds, isNotNull);
+
+      final old = predictWith(_p.maxReferenceAgeDays + 1);
+      expect(old.metadata.dataTo, today);
+      final oldTen = old.of(PredictionDistance.tenKilometers);
+      expect(oldTen.reason, PredictionReason.referenceTooOld);
+      expect(oldTen.seconds, isNull);
+    });
+
+    test('$name: 5-km-Test-Hinweis zählt Lauf vor '
+        '${_p.testHintWindowDays - 1} Kalendertagen, vor '
+        '${_p.testHintWindowDays} nicht', () {
+      // 11 Läufe innerhalb des Fensters (auch nach UTC-Tag), der zwölfte und
+      // längste liegt am Rand.
+      final base = [for (var i = 1; i <= 11; i++) _easy('b$i', ago(i))];
+      bool hint(int edge) {
+        final runs = [...base, _easy('rand', ago(edge), seconds: 1800)];
+        return showFiveKilometerTestHint(
+          prediction: predictPerformance(
+            now: now,
+            clock: clock,
+            references: const [],
+            runs: runs,
+          ),
+          now: now,
+          clock: clock,
+          runs: runs,
+        );
+      }
+
+      expect(hint(_p.testHintWindowDays - 1), isTrue);
+      expect(hint(_p.testHintWindowDays), isFalse);
     });
   }
 }
