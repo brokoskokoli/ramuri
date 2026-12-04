@@ -10,11 +10,11 @@ void main() {
     q: s,
   };
 
-  test('heutiger Stand: alles nicht geprüft, Verfahren camera-ppg v6', () {
-    // Version 6 (Neusperre der Belichtung, ADR-0011, Nachtrag 2026-11-23): die Validierung
-    // beginnt neu, beide Größen bleiben „nicht geprüft“.
+  test('heutiger Stand: alles nicht geprüft, Verfahren camera-ppg v7', () {
+    // Version 7 (reduzierte Bildverarbeitung als Standard, ADR-0011, Nachtrag
+    // 2026-12-04) ändert den Validierungsstand nicht.
     expect(ppgMethod, 'camera-ppg');
-    expect(ppgMethodVersion, 6);
+    expect(ppgMethodVersion, 7);
     expect(ppgValidationState.keys, ValidationQuantity.values);
     expect(
       ppgValidationState.values.every((s) => s == ValidationState.notChecked),

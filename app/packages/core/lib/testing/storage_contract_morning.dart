@@ -314,9 +314,12 @@ Future<void> _extended(StorageContractHarness h) async {
   );
   final idB = await _m(s).add(b, rawSignal: rawB);
   final idC = await _m(s).add(_measurement(200));
+  // Gesetzt genau der Standard (FR-0217): kein Merkmal.
+  final rawD = _raw(diagnostics: ppgCameraDiagnosticsDefault);
+  final idD = await _m(s).add(_measurement(300), rawSignal: rawD);
   for (var round = 0; round < 2; round++) {
     final list = await _m(s).list();
-    expectEq(list.map((e) => e.id), [idA, idB, idC], 'Ids (Runde $round)');
+    expectEq(list.map((e) => e.id), [idA, idB, idC, idD], 'Ids (Runde $round)');
     expectEq(
       _fields(list[0].value),
       _fields(
@@ -348,12 +351,22 @@ Future<void> _extended(StorageContractHarness h) async {
     );
     final gotA = (await _m(s).rawSignal(idA))!;
     expectTrue(gotA.ispFrames![1][0].isNaN, 'nicht gemeldet bleibt NaN');
-    expectTrue(gotA.withCameraDiagnostics, 'Merkmal Diagnose-Einstellung');
+    expectTrue(gotA.withCameraDiagnostics, 'abweichend vom Standard: Merkmal');
     final gotB = (await _m(s).rawSignal(idB))!;
     expectEq(_rawFields(gotB), _rawFields(rawB), 'leeres Rohsignal');
     expectTrue(gotB.ispFrames == null, 'ohne ISP-Werte null');
     expectTrue(gotB.diagnostics.isEmpty, 'ohne Schalter keine');
-    expectTrue(!gotB.withCameraDiagnostics, 'ohne Schalter kein Merkmal');
+    expectTrue(
+      gotB.withCameraDiagnostics,
+      'keine Schalter weicht vom Standard ab: Merkmal',
+    );
+    final gotD = (await _m(s).rawSignal(idD))!;
+    expectEq(
+      _rawFields(gotD),
+      _rawFields(rawD),
+      'Rohsignal mit Standard (Runde $round)',
+    );
+    expectTrue(!gotD.withCameraDiagnostics, 'gleich Standard: kein Merkmal');
     expectTrue(gotB.awbVariant == null, 'ohne Variante');
     expectTrue(gotB.timestampSource == null, 'Zeitstempelquelle unbekannt');
     expectTrue(
