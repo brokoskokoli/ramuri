@@ -151,7 +151,7 @@ class _Rig {
   _Rig({
     FakeHeartRateSensor? sensor,
     FakeStorage? storage,
-    Future<bool> Function()? bluetoothAvailable,
+    this.bluetooth,
     Future<void> Function()? requestPermissions,
     this.bluetoothGranted,
   }) : sensor = sensor ?? FakeHeartRateSensor(),
@@ -160,7 +160,7 @@ class _Rig {
       sensor: this.sensor,
       clock: clock,
       reconnectDelay: const Duration(seconds: 5),
-      bluetoothAvailable: bluetoothAvailable,
+      bluetooth: bluetooth,
       bluetoothGranted: bluetoothGranted,
       requestPermissions:
           requestPermissions ?? () async => permissionRequests++,
@@ -168,6 +168,7 @@ class _Rig {
   }
 
   final Future<bool> Function()? bluetoothGranted;
+  final FakeBluetoothSwitch? bluetooth;
   final FakeHeartRateSensor sensor;
   final FakeStorage storage;
   final clock = FakeClock(DateTime.utc(2026, 6, 1));
@@ -446,24 +447,48 @@ void main() {
     expect(sensor.connects, connects);
   });
 
-  testWidgets('Verbinden scheitert bei Bluetooth aus: Bluetooth-Hinweis', (
-    t,
-  ) async {
-    var on = false;
+  testWidgets('Verbinden scheitert, danach Bluetooth aus: Versuch wartet '
+      'auf das Einschalten statt „fehlgeschlagen“ (FR-0226)', (t) async {
+    final bt = FakeBluetoothSwitch();
     final sensor = _ScriptedSensor();
-    sensor.plans['g1'] = [_failing, _failing];
-    final r = _Rig(sensor: sensor, bluetoothAvailable: () async => on);
+    final fail = StreamController<HeartRateEvent>();
+    sensor.plans['g1'] = [() => fail.stream];
+    final r = _Rig(sensor: sensor, bluetooth: bt);
+    await r.open();
+    await r.connect(t, 'g1');
+    expect(r.manager.knownEntries.single.state, SensorLinkState.connecting);
+    // Der Adapter meldet den Fehler, bevor der Wechsel ankommt.
+    bt.setQuietly(false);
+    fail.addError(StateError('bluetooth off'));
+    await t.pump();
+    expect(r.manager.problem, isNull);
+    expect(r.manager.connectionStatus, SensorConnectionStatus.bluetoothOff);
+    expect(r.manager.knownEntries.single.state, SensorLinkState.idle);
+    expect(r.manager.knownEntries.single.heldForBluetooth, isTrue);
+    // Einschalten: derselbe Versuch läuft von selbst.
+    bt.on = true;
+    await t.pump();
+    expect(sensor.connects, 2);
+    expect(r.manager.connectedIds, {'g1'});
+    expect(r.manager.connectionStatus, SensorConnectionStatus.connected);
+    r.manager.dispose();
+  });
+
+  testWidgets('Scheitern am Adapter bei eingeschaltetem Bluetooth bleibt '
+      '„fehlgeschlagen“, nicht „nicht gefunden“ (FR-0226)', (t) async {
+    final bt = FakeBluetoothSwitch();
+    final sensor = _ScriptedSensor();
+    sensor.plans['g1'] = [_failing];
+    final r = _Rig(sensor: sensor, bluetooth: bt);
     await r.open();
     await r.connect(t, 'g1');
     await t.pump();
-    expect(r.manager.problem, SensorProblem.bluetoothUnavailable);
-    expect(r.manager.knownEntries.single.state, SensorLinkState.idle);
-
-    // Bluetooth an, Gerät nicht erreichbar: bleibt „Verbinden fehlgeschlagen“.
-    on = true;
-    await r.connect(t, 'g1');
-    await t.pump();
     expect(r.manager.problem, SensorProblem.connectFailed);
+    expect(r.manager.knownEntries.single.state, SensorLinkState.idle);
+    expect(r.manager.connectionStatus, SensorConnectionStatus.none);
+    await t.pump(const Duration(minutes: 1));
+    expect(r.manager.connectionStatus, SensorConnectionStatus.none);
+    expect(sensor.connects, 1);
   });
 
   testWidgets('bewusstes Trennen: Selector bekommt lost:false', (t) async {
@@ -535,25 +560,27 @@ void main() {
     expect(r.manager.knownEntries.map((e) => e.id), ['g1', 'g2']);
   });
 
-  testWidgets('späte Bluetooth-Antwort überschreibt keinen neuen Stand', (
-    t,
-  ) async {
-    final answer = Completer<bool>();
+  testWidgets('späte Bluetooth-Antwort nach einem Scheitern überschreibt '
+      'keinen neuen Versuch', (t) async {
+    final bt = FakeBluetoothSwitch();
     final sensor = _ScriptedSensor();
     sensor.plans['g1'] = [_failing];
-    final r = _Rig(sensor: sensor, bluetoothAvailable: () => answer.future);
+    final r = _Rig(sensor: sensor, bluetooth: bt);
     await r.open();
     await r.connect(t, 'g1');
+    // Das Nachlesen nach dem Scheitern antwortet nicht sofort.
+    bt.readHangs = true;
     await t.pump();
     expect(r.manager.problem, SensorProblem.connectFailed);
-
-    // Neuer Versuch gelingt und löscht den Hinweis; dann kommt die Antwort.
+    // Neuer Versuch: Bluetooth wird wieder normal gelesen.
+    bt.readHangs = false;
     await r.connect(t, 'g1');
     expect(r.manager.problem, isNull);
-    answer.complete(false);
-    await t.pump();
+    await t.pump(const Duration(seconds: 3));
     expect(r.manager.problem, isNull);
     expect(r.sensor.connectedIds, {'g1'});
+    expect(r.manager.connectionStatus, SensorConnectionStatus.connected);
+    r.manager.dispose();
   });
 
   testWidgets('Bluetooth aus: Fehler der Suche wird Hinweis', (t) async {

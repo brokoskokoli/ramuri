@@ -11,9 +11,10 @@ const String testSensorMarker = 'RUNAPP-DEBUG-TEST-SENSOR-7c1e9b';
 
 /// Test-Sensor ohne Funk (WP07, nur Debug-Einstiegspunkt `main_debug.dart`).
 ///
-/// Zwei Fake-Geräte, Pulswerte, Abbruch und Neuverbinden simulierbar. Kein
-/// Code der Release-Einstiegsdatei importiert diese Datei.
-class DebugTestSensor implements HeartRateSensor {
+/// Zwei Fake-Geräte, Pulswerte, Abbruch und Neuverbinden simulierbar, dazu
+/// „Bluetooth aus/an“ und „Gerät nicht erreichbar“ (FR-0226). Kein Code der
+/// Release-Einstiegsdatei importiert diese Datei.
+class DebugTestSensor implements HeartRateSensor, BluetoothSwitch {
   DebugTestSensor(
     this._clock, {
     this.interval = const Duration(seconds: 1),
@@ -48,6 +49,42 @@ class DebugTestSensor implements HeartRateSensor {
   };
 
   final _sessions = <String, _FakeSession>{};
+  final _power = StreamController<bool>.broadcast();
+  bool _bluetoothOn = true;
+
+  /// Geräte, die gerade nicht erreichbar sind: ein Verbinden bleibt ohne
+  /// Antwort, wie ein abgelegter Gurt. Zur Laufzeit umschaltbar.
+  final unreachable = <String>{};
+
+  /// Antwort auf die Abfrage zum Einschalten ([enable]).
+  bool acceptEnable = true;
+
+  /// Simulierter Bluetooth-Schalter, zur Laufzeit umschaltbar. Ausschalten
+  /// bricht offene Verbindungen ab wie beim echten Gerät.
+  bool get bluetoothOn => _bluetoothOn;
+  set bluetoothOn(bool on) {
+    if (on == _bluetoothOn) return;
+    _bluetoothOn = on;
+    if (!on) {
+      for (final s in List.of(_sessions.values)) {
+        s.drop();
+      }
+    }
+    _power.add(on);
+  }
+
+  @override
+  Future<bool?> isOn() async => _bluetoothOn;
+
+  @override
+  Stream<bool> changes() => _power.stream;
+
+  @override
+  Future<bool> enable() async {
+    if (!acceptEnable) return false;
+    bluetoothOn = true;
+    return true;
+  }
 
   /// Pulsverlauf je Gerät; einfacher Anstieg und Abfall um [base].
   final _base = <String, int>{'fake-gurt-1': 120, 'fake-gurt-2': 135};
@@ -70,6 +107,7 @@ class DebugTestSensor implements HeartRateSensor {
       () => _base[deviceId] ?? 120,
       () => sendRr,
       () => rrFollowsPpgCamera,
+      reachable: _bluetoothOn && !unreachable.contains(deviceId),
       onClose: () {
         if (identical(_sessions[deviceId], s)) _sessions.remove(deviceId);
       },
@@ -97,10 +135,13 @@ class _FakeSession {
     this._base,
     this._sendRr,
     this._follow, {
+    required this.reachable,
     required this.onClose,
   }) : _interval = interval {
     _ctl = StreamController<HeartRateEvent>(
       onListen: () {
+        // Nicht erreichbar: keine Antwort, bis der Aufrufer aufgibt.
+        if (!reachable) return;
         _ctl.add(HeartRateConnected(id));
         _ctl.add(HeartRateBattery(id, 77));
         _timer = Timer.periodic(interval, (_) => _tick());
@@ -118,6 +159,7 @@ class _FakeSession {
   final bool Function() _sendRr;
   final DebugTestPpgCamera? Function() _follow;
   final Duration _interval;
+  final bool reachable;
   final void Function() onClose;
   late final StreamController<HeartRateEvent> _ctl;
   Timer? _timer;
@@ -206,7 +248,7 @@ class _FakeSession {
   }
 
   void drop() {
-    if (_ctl.isClosed) return;
+    if (_ctl.isClosed || !reachable) return;
     _timer?.cancel();
     _ctl.add(HeartRateDisconnected(id, lost: true));
     _ctl.close();
