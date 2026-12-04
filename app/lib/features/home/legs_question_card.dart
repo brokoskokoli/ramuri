@@ -11,9 +11,10 @@ import '../../ui/ui.dart';
 /// Eine Stufe gilt für den Ortstag der Uhr beim Tippen. Tippen auf die
 /// gewählte Stufe löscht die Angabe, eine andere ersetzt sie. Nach jeder
 /// gespeicherten Änderung ruft die Karte [onChanged] (Prüfung des Plans von
-/// heute); scheitert das Speichern, bleibt die Anzeige und [onChanged] läuft
-/// nicht. Die Angabe deutet nichts und ist nie ein Warnsignal; der Knopf
-/// darunter öffnet den Ablauf „Beschwerden melden“ ([onReport], FR-0203).
+/// heute); scheitert das Speichern, bleibt die Anzeige, [onChanged] läuft
+/// nicht und ein Hinweis (SnackBar) meldet den Fehler. Die Angabe deutet
+/// nichts und ist nie ein Warnsignal; der Knopf darunter öffnet den Ablauf
+/// „Beschwerden melden“ ([onReport], FR-0203).
 class LegsQuestionCard extends StatefulWidget {
   const LegsQuestionCard({
     super.key,
@@ -86,7 +87,11 @@ class _LegsQuestionCardState extends State<LegsQuestionCard> {
     try {
       await widget.store.setLegFeeling(day, next);
     } on Object {
-      if (mounted) setState(() => _saving = false);
+      // Ohne Inhalt und ohne Ausnahme im Hinweis; ist die Karte schon
+      // ausgehängt, bleibt es still.
+      if (!mounted) return;
+      setState(() => _saving = false);
+      _saveFailed();
       return;
     }
     if (!mounted) return;
@@ -96,6 +101,19 @@ class _LegsQuestionCardState extends State<LegsQuestionCard> {
       _value = next;
     });
     widget.onChanged();
+  }
+
+  void _saveFailed() {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          key: const Key('home_legs_save_failed'),
+          content: Text(AppLocalizations.of(context).homeLegsSaveFailed),
+        ),
+      );
   }
 
   @override
