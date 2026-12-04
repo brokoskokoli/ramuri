@@ -1096,6 +1096,29 @@ void main() {
       );
     });
 
+    test('Angabe 5, harte Einheit nur morgen: keine Änderung (nur heute)', () {
+      expect(
+        selfReportEaseChange(
+          units: [
+            ...units,
+            PlanUnit(
+              day: _day(2),
+              kind: PlanUnitKind.intervals,
+              phase: PlanPhase.values.first,
+              weekIndex: 0,
+              minutes: 45,
+              segments: const [],
+            ),
+          ],
+          eased: [feelingEase()],
+          legRest: const {},
+          legFeeling: LegFeeling.muchWorse,
+          today: _day(1),
+        ),
+        isNull,
+      );
+    });
+
     test('Beintraining kommt am selben Tag dazu: Ursache wechselt, '
         '`legTraining`', () {
       expect(
