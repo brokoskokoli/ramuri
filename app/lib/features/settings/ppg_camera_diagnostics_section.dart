@@ -53,6 +53,20 @@ class _PpgCameraDiagnosticsSectionState
     setState(() => _on = on);
   }
 
+  /// Liest die Schalter neu, z. B. nach einem gescheiterten Zurücksetzen.
+  /// Anders als [_load] bleibt bei einem Lesefehler die bisherige Anzeige
+  /// (kein Rückfall auf den Standard, keine weitere Meldung).
+  Future<void> _reload() async {
+    final Set<PpgCameraDiagnostic> on;
+    try {
+      on = await widget.store.read();
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _on = on);
+  }
+
   /// Speichert den Schalter. Scheitert das Speichern, erscheint
   /// `settingsSaveFailed` (ohne Werte, SEC-0009) und der Schalter zeigt
   /// weiter den gespeicherten Stand.
@@ -74,8 +88,9 @@ class _PpgCameraDiagnosticsSectionState
   }
 
   /// Setzt alle Schalter auf den Standard zurück. Scheitert das Speichern,
-  /// erscheint `settingsSaveFailed` (ohne Werte, SEC-0009) und die Anzeige
-  /// bleibt unverändert.
+  /// erscheint `settingsSaveFailed` (ohne Werte, SEC-0009) und die Seite
+  /// zeigt den danach gespeicherten Stand ([_reload]): Das Zurücksetzen
+  /// schreibt die Schalter einzeln und kann mittendrin scheitern.
   Future<void> _reset() async {
     final messenger = ScaffoldMessenger.of(context);
     final failed = AppLocalizations.of(context).settingsSaveFailed;
@@ -83,6 +98,7 @@ class _PpgCameraDiagnosticsSectionState
       await widget.store.reset();
     } on StorageException {
       messenger.showSnackBar(SnackBar(content: Text(failed)));
+      await _reload();
       return;
     }
     if (!mounted) return;

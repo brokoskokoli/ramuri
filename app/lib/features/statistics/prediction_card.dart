@@ -112,7 +112,7 @@ class _PredictionCardState extends State<PredictionCard> {
   Future<void> _add() async {
     final reference = await showReferenceForm(
       context,
-      now: widget.clock.now(),
+      clock: widget.clock,
       formatter: AppSettingsScope.formatterOf(context),
       loadRuns: storedReferenceRuns(
         session: widget.session,

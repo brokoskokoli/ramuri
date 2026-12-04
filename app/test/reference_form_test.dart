@@ -6,15 +6,18 @@ import 'package:running_app/ui/format/unit_format.dart';
 import 'package:running_app/features/statistics/reference_form.dart';
 import 'package:running_app/l10n/app_localizations.dart';
 
+import 'helpers/local_clock.dart';
 import 'helpers/widget_helpers.dart';
 
 /// Mittwoch, 11.11.2026, mittags Ortszeit.
 final _now = DateTime(2026, 11, 11, 12);
 
-/// Lokale Mitternacht des Kalendertags [daysAgo] Tage vor dem 11.11.2026.
-/// Kalenderarithmetik statt `n × 24 h`: Liegt ein Sommerzeitende dazwischen
-/// (Berlin 25.10., Los Angeles 01.11.), bleibt es Mitternacht (PAR-164).
-DateTime _day(int daysAgo) => DateTime(2026, 11, 11 - daysAgo);
+/// Uhr des Formulars; ihr Versatz folgt der Zone des Testprozesses.
+LocalFakeClock _clock() => LocalFakeClock(_now);
+
+/// Datumswert (UTC-Mitternacht) des Kalendertags [daysAgo] Tage vor dem
+/// 11.11.2026, in jeder Zone derselbe Tag (auch über ein Sommerzeitende).
+DateTime _day(int daysAgo) => DateTime.utc(2026, 11, 11 - daysAgo);
 
 PredictionRun _run(
   String id, {
@@ -71,7 +74,7 @@ Future<_Host> _open(
                 onPressed: () async {
                   host.result = await showReferenceForm(
                     context,
-                    now: _now,
+                    clock: _clock(),
                     formatter: _formatter(lang, miles: miles),
                     loadRuns: () async {
                       if (failing) throw StateError('nicht lesbar');
@@ -166,7 +169,7 @@ void main() {
       expect(r.distanceMeters, 5000);
       expect(r.seconds, 24 * 60 + 30);
       expect(r.date, _day(3));
-      expect(r.createdAt, _now);
+      expect(r.createdAt, _now.toUtc());
     });
 
     testWidgets('Meilen-Einstellung: Liste in Meilen, übernommen in Metern', (
@@ -257,9 +260,9 @@ void main() {
       final runDay = DateFormat.yMMMd('de').format(_day(20));
       expect(runDay, isNot(DateFormat.yMMMd('de').format(_day(0))));
       // Der Lauf liegt vor dem Sommerzeitende (Mitteleuropa 25.10., Los
-      // Angeles 01.11.); erwartet wird trotzdem lokale Mitternacht seines
-      // Kalendertags.
-      expect(_day(20), DateTime(2026, 10, 22));
+      // Angeles 01.11.); erwartet wird trotzdem der Datumswert seines
+      // Kalendertags (UTC-Mitternacht).
+      expect(_day(20), DateTime.utc(2026, 10, 22));
       await _tapKey(tester, 'prediction_form_from_run');
       await _tapKey(tester, 'reference_run_0');
       expect(host.closed, isFalse);
@@ -277,7 +280,7 @@ void main() {
       expect(host.closed, isTrue);
       expect(host.result!.seconds, 25 * 60);
       expect(host.result!.date, _day(20));
-      expect(host.result!.date, DateTime(2026, 10, 22));
+      expect(host.result!.date, DateTime.utc(2026, 10, 22));
     });
 
     for (final lang in ['de', 'en']) {
@@ -316,7 +319,7 @@ void main() {
             key: const Key('open'),
             onPressed: () => showReferenceForm(
               context,
-              now: _now,
+              clock: _clock(),
               formatter: _formatter('de'),
             ),
             child: const Text('open'),

@@ -31,7 +31,7 @@ HintService _hints(WorkflowEnv e) =>
 Future<bool> _feedbackDue(WorkflowEnv e) async => e.service.feedbackDue(
   await e.plans.history(),
   await e.warning.read(),
-  planDay(calendarDay(e.clock.now())),
+  calendarDay(e.clock.now(), e.clock),
 );
 
 /// Ziel mit Plan, 80 Tage vor heute angelegt.

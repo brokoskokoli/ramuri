@@ -16,12 +16,19 @@ class StoredReference {
 /// ([StorageSession.deleteAll]), verschwinden sie mit.
 abstract interface class PredictionStore {
   /// Legt eine Referenz an und gibt ihre Kennung zurück. Ungültig
-  /// ([ReferencePerformance.validate] zum Anlegezeitpunkt `createdAt`, oder ein
+  /// ([ReferencePerformance.validate] zum Ortstag [today], oder ein
   /// bestätigter Lauf ohne Lauf-ID): `rejected`, nichts wird geschrieben. Eine
   /// Lauf-ID, die es nicht gibt: `rejected`. Idempotent je Lauf: Ist der Lauf
   /// schon als Referenz gespeichert, entsteht keine zweite Zeile und die
   /// vorhandene Kennung kommt zurück.
-  Future<int> addReference(ReferencePerformance reference);
+  ///
+  /// [today] ist der Ortstag „heute“ als Datumswert (UTC-Mitternacht, kein
+  /// Uhr-Zugriff im Speicher, wie `GoalStore.save`); ein Datum danach wird
+  /// abgelehnt.
+  Future<int> addReference(
+    ReferencePerformance reference, {
+    required DateTime today,
+  });
 
   /// Löscht eine Referenz. Unbekannte Kennung: `notFound`. Stammt sie aus
   /// einem bestätigten Lauf, wird in derselben Transaktion der Vorschlag für
@@ -54,10 +61,13 @@ abstract interface class PredictionStorage {
 }
 
 /// Prüfung vor dem Speichern, gleich für Fake und Datenbank: gültig nach
-/// [ReferencePerformance.validate] zum Anlegezeitpunkt und ein bestätigter
-/// Lauf mit Lauf-ID. Sonst `rejected`.
-void checkReferenceForStorage(ReferencePerformance r) {
-  if (r.validate(r.createdAt) != null ||
+/// [ReferencePerformance.validate] zum Ortstag [today] (Datumswert) und ein
+/// bestätigter Lauf mit Lauf-ID. Sonst `rejected`.
+void checkReferenceForStorage(
+  ReferencePerformance r, {
+  required DateTime today,
+}) {
+  if (r.validate(today) != null ||
       (r.kind == ReferenceKind.confirmedRun && r.runId == null)) {
     throw const StorageException(StorageFailure.rejected);
   }
@@ -69,7 +79,7 @@ List<StoredReference> sortedReferences(Iterable<StoredReference> all) {
   final out = all.toList();
   out.sort((a, b) {
     final x = a.reference, y = b.reference;
-    final d = calendarDay(y.date).compareTo(calendarDay(x.date));
+    final d = calendarDate(y.date).compareTo(calendarDate(x.date));
     if (d != 0) return d;
     final c = y.createdAt.compareTo(x.createdAt);
     return c != 0 ? c : b.id.compareTo(a.id);

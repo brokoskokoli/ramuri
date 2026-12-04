@@ -233,7 +233,8 @@ class PlanWorkflowService {
   SettingsPlanAdaptationStore get _adaptation =>
       SettingsPlanAdaptationStore(session.settings);
 
-  DateTime _today() => calendarDay(clock.now());
+  /// Ortstag „heute“ in der Zone der Uhr (Datumswert).
+  DateTime _today() => calendarDay(clock.now(), clock);
 
   /// Was die Prüfung beim Öffnen tun muss, in dieser Reihenfolge: Ziel ohne
   /// Fassung → `create`; Ziel weicht von der neuesten Fassung ab →
@@ -465,7 +466,11 @@ class PlanWorkflowService {
     readiness: readiness,
     runs: await reader.runFacts(today),
     manualTrainings: await manualTrainings(),
-    legFeeling: await legFeelingOn(today),
+    legFeeling: await legFeelingForVersion(
+      await legFeelingOn(today),
+      _plans,
+      today,
+    ),
     retryRejected: false,
   );
 
@@ -478,16 +483,21 @@ class PlanWorkflowService {
 
   /// Die Angabe der Morgenfrage „Beine“ für [day] (PAR-244); jede Fassung
   /// rechnet mit ihr, sonst fiele die Lockerung zurück. Ohne Speicher der
-  /// Angabe oder bei einem Fehler `null` (keine Lockerung, fail-closed).
+  /// Angabe wie „keine Angabe“; eine Ausnahme beim Lesen ist ein Lesefehler
+  /// ([LegFeelingRead.failed]), keine Änderung der Angabe (FR-0225).
   /// Selbstangabe: nie loggen.
-  Future<LegFeeling?> legFeelingOn(DateTime day) async {
+  Future<LegFeelingRead> legFeelingOn(DateTime day) async {
+    final read = _readLegFeeling;
+    if (read == null) return const LegFeelingRead(null);
+    return LegFeelingRead.of(() => read(day));
+  }
+
+  /// Leser der Angabe; ohne Speicher der Angabe `null`. Wirft bei einem
+  /// Lesefehler.
+  Future<LegFeeling?> Function(DateTime day)? get _readLegFeeling {
     final s = session;
     if (s is! LegFeelingStorage) return null;
-    try {
-      return await (s as LegFeelingStorage).legFeelings.legFeeling(day);
-    } on Object {
-      return null;
-    }
+    return (s as LegFeelingStorage).legFeelings.legFeeling;
   }
 
   /// Eingaben der Rechnung für [trigger]: beim Anlegen (oder ohne Fassung)
@@ -552,8 +562,8 @@ class PlanWorkflowService {
   /// Lockerungen dieser Ursachen in der neuesten Fassung ab
   /// ([selfReportEaseChange]), rechnet der Dienst neu (`feedback`, Grund
   /// `legTraining` bzw. `legFeeling`). Eine neue Fassung entsteht nur, wenn
-  /// sich Einheiten ändern ([recalculatePlan]). Sonst und unter Warnsignal
-  /// `null`.
+  /// sich Einheiten ändern ([recalculatePlan]). Sonst, unter Warnsignal und
+  /// bei einem Lesefehler der heutigen Angabe `null`.
   Future<PlanRecalculation?> recheckLegTraining(
     TrainingGoal goal,
     PlanVersionRecord last,
@@ -562,13 +572,17 @@ class PlanWorkflowService {
     final warning = _warning;
     if (warning != null && await warning.read() != null) return null;
     final today = _today();
+    // Ein Lesefehler ist keine Änderung der Angabe (FR-0225): keine Prüfung,
+    // auch nicht der Abstandstage; sie folgt beim nächsten Auslöser.
+    final feeling = await legFeelingOn(today);
+    if (feeling.failed) return null;
     final rest = legRestDays(await manualTrainings(), parameters: parameters);
     final units = await _plans.unitsBetween(today, planFarFuture);
     final cause = selfReportEaseChange(
       units: units,
       eased: recoveryEasedFromSummary(last.summary),
       legRest: rest,
-      legFeeling: await legFeelingOn(today),
+      legFeeling: feeling.feeling,
       today: today,
     );
     if (cause == null) return null;
@@ -651,7 +665,7 @@ class PlanWorkflowService {
           (await reader.read(goal: goal, today: today)).inputs,
       runFacts: reader.runFacts,
       manualTrainings: manualTrainings,
-      legFeeling: legFeelingOn,
+      legFeeling: _readLegFeeling,
     );
   }
 

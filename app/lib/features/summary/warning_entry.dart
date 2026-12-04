@@ -38,7 +38,9 @@ Future<void> Function(bool yes)? warningEntry({
     manualTrainings: () async => [
       for (final m in await session.manualTrainings.list()) m.training,
     ],
-    // Ebenso die Lockerung nach der Morgenfrage „Beine“ (PAR-244).
+    // Ebenso die Lockerung nach der Morgenfrage „Beine“ (PAR-244). Ein
+    // Lesefehler wirft; der Dienst rechnet dann mit der Stufe der neuesten
+    // Fassung (FR-0225: ein Lesefehler ist keine Änderung der Angabe).
     legFeeling: (today) async => session is LegFeelingStorage
         ? await (session as LegFeelingStorage).legFeelings.legFeeling(today)
         : null,
@@ -46,7 +48,7 @@ Future<void> Function(bool yes)? warningEntry({
   final writes = PlanWriteQueue.of(session);
   return (yes) => writes.run(() async {
     final now = clock.now();
-    final today = calendarDay(now);
+    final today = calendarDay(now, clock);
     if (yes) {
       // Wie auf der Plan-Seite: erst das Signal speichern, dann die
       // Ruhetag-Fassung. Scheitert die Fassung, bleibt das Signal und der

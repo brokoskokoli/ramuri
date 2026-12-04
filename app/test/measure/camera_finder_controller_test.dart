@@ -518,4 +518,181 @@ void main() {
       s.c.dispose();
     },
   );
+
+  test(
+    'Rückfall: gleichzeitig mit Bildern aller Kameras, dann Start im Wechsel – '
+    'läuft weiter, keine Kamera ausgefallen, Empfehlung erst nach vollem Durchgang',
+    () async {
+      final s = await _setup();
+      await s.c.load();
+      await pumpEventQueue();
+      expect(s.c.mode, PpgPreviewMode.simultaneous);
+      for (var i = 0; i < 10; i++) {
+        s.cam
+          ..emitPreview(_frame(_std, i * 0.1, finger: false))
+          ..emitPreview(_frame(_second, i * 0.1));
+      }
+      await pumpEventQueue();
+      expect(s.c.recommendation, _second);
+      // Die gemeinsame Sitzung scheitert; der Kanal meldet den Start im Wechsel neu.
+      s.cam.emitPreview(
+        PpgPreviewStarted(PpgPreviewMode.alternating, {_std: 7, _second: 8}),
+      );
+      await pumpEventQueue();
+      expect(s.c.mode, PpgPreviewMode.alternating);
+      expect(s.c.phase, CameraFinderPhase.running);
+      expect(s.c.previewing, isTrue);
+      expect(s.c.stopReason, isNull);
+      expect(s.c.failureOf(_std), isNull);
+      expect(s.c.failureOf(_second), isNull);
+      expect(s.c.textureOf(_second), 8);
+      expect(s.c.recommendation, isNull);
+      expect(s.c.canApply, isFalse);
+      s.cam.emitPreview(const PpgPreviewTurn(_std));
+      s.cam.emitPreview(_frame(_std, 1.1, finger: false));
+      s.cam.emitPreview(const PpgPreviewTurn(_second));
+      s.cam.emitPreview(_frame(_second, 1.1));
+      await pumpEventQueue();
+      // Die zweite Kamera ist noch dran, der Durchgang ist nicht voll.
+      expect(s.c.recommendation, isNull);
+      s.cam.emitPreview(const PpgPreviewTurn(_std));
+      await pumpEventQueue();
+      expect(s.c.recommendation, _second);
+      expect(s.cam.previewWith, hasLength(1));
+      expect(s.choice.writes, isEmpty);
+      s.c.dispose();
+    },
+  );
+
+  group('Erneut versuchen', () {
+    test(
+      'nach Ende mit Fehler: Liste und Vorschau neu, Fehlergrund und Auswahl '
+      'zurückgesetzt, nichts gespeichert',
+      () async {
+        final s = await _setup();
+        await s.c.load();
+        await pumpEventQueue();
+        s.cam.emitPreview(_frame(_second, 0));
+        await pumpEventQueue();
+        s.c.select(_second);
+        expect(s.c.selected, _second);
+        await s.cam.abortPreview(PpgCameraStopReason.error);
+        await pumpEventQueue();
+        expect(s.c.phase, CameraFinderPhase.stopped);
+        expect(s.c.stopReason, PpgCameraStopReason.error);
+        expect(s.c.canRetry, isTrue);
+        final lists = s.cam.camerasCount;
+        await s.c.retry();
+        await pumpEventQueue();
+        expect(s.cam.camerasCount, lists + 1);
+        expect(s.cam.previewWith, hasLength(2));
+        expect(s.cam.previewWith.last, [_std, _second]);
+        expect(s.c.phase, CameraFinderPhase.running);
+        expect(s.c.previewing, isTrue);
+        expect(s.c.stopReason, isNull);
+        expect(s.c.selected, isNull);
+        expect(s.c.stateOf(_cameras[1]).frames, 0);
+        expect(s.choice.writes, isEmpty);
+        s.c.dispose();
+      },
+    );
+
+    test('nach Ende mit Fehler ohne Recht: fragt das Recht erneut', () async {
+      final s = await _setup();
+      await s.c.load();
+      await pumpEventQueue();
+      await s.cam.abortPreview(PpgCameraStopReason.error);
+      await pumpEventQueue();
+      s.cam.availabilityState = PpgCameraAvailability.permissionDenied;
+      await s.c.retry();
+      expect(s.cam.permissionRequests, 1);
+      expect(s.c.phase, CameraFinderPhase.noPermission);
+      expect(s.choice.writes, isEmpty);
+      s.c.dispose();
+    });
+
+    test(
+      'noCamera: nach geänderter Liste running, sonst bleibt noCamera',
+      () async {
+        final s = await _setup(cameras: const []);
+        await s.c.load();
+        expect(s.c.phase, CameraFinderPhase.noCamera);
+        await s.c.retry();
+        expect(s.c.phase, CameraFinderPhase.noCamera);
+        expect(s.cam.previewWith, isEmpty);
+        s.cam.cameraList = _cameras;
+        await s.c.retry();
+        await pumpEventQueue();
+        expect(s.c.phase, CameraFinderPhase.running);
+        expect(s.cam.previewWith.single, [_std, _second]);
+        expect(s.choice.writes, isEmpty);
+        s.c.dispose();
+      },
+    );
+
+    test(
+      'listFailed: nach lesbarer Liste running, sonst bleibt listFailed',
+      () async {
+        final s = await _setup();
+        s.cam.camerasThrow = true;
+        await s.c.load();
+        expect(s.c.phase, CameraFinderPhase.listFailed);
+        await s.c.retry();
+        expect(s.c.phase, CameraFinderPhase.listFailed);
+        expect(s.cam.previewWith, isEmpty);
+        s.cam.camerasThrow = false;
+        await s.c.retry();
+        await pumpEventQueue();
+        expect(s.c.phase, CameraFinderPhase.running);
+        expect(s.cam.previewWith.single, [_std, _second]);
+        expect(s.choice.writes, isEmpty);
+        s.c.dispose();
+      },
+    );
+
+    test(
+      'in running, loading, onlyOne und noPermission tut es nichts',
+      () async {
+        // loading: vor dem Laden.
+        final s = await _setup();
+        expect(s.c.phase, CameraFinderPhase.loading);
+        expect(s.c.canRetry, isFalse);
+        await s.c.retry();
+        expect(s.cam.camerasCount, 0);
+        expect(s.c.phase, CameraFinderPhase.loading);
+        // running
+        await s.c.load();
+        await pumpEventQueue();
+        final lists = s.cam.camerasCount;
+        expect(s.c.canRetry, isFalse);
+        await s.c.retry();
+        await pumpEventQueue();
+        expect(s.cam.camerasCount, lists);
+        expect(s.cam.previewWith, hasLength(1));
+        expect(s.c.phase, CameraFinderPhase.running);
+        s.c.dispose();
+
+        final one = await _setup(cameras: [_cameras.first]);
+        await one.c.load();
+        expect(one.c.phase, CameraFinderPhase.onlyOne);
+        await one.c.retry();
+        expect(one.cam.camerasCount, 1);
+        expect(one.c.phase, CameraFinderPhase.onlyOne);
+        one.c.dispose();
+
+        final denied = await _setup();
+        denied.cam.availabilityState = PpgCameraAvailability.permissionDenied;
+        await denied.c.load();
+        expect(denied.c.phase, CameraFinderPhase.noPermission);
+        await denied.c.retry();
+        expect(denied.cam.camerasCount, 1);
+        expect(denied.cam.permissionRequests, 1);
+        expect(denied.c.phase, CameraFinderPhase.noPermission);
+        for (final x in [s, one, denied]) {
+          expect(x.choice.writes, isEmpty);
+        }
+        denied.c.dispose();
+      },
+    );
+  });
 }

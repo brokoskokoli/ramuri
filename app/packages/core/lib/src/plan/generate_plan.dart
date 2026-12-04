@@ -147,7 +147,7 @@ List<PlanUnit> _byDay(List<PlanUnit> l) {
 }
 
 /// Plan ab heute (ADR-0010 Punkt 2, 3, 6; PAR-192 bis PAR-199, FR-0141 bis
-/// FR-0152). Rein: kein `DateTime.now()`, kein Zufall, kein Speicher.
+/// FR-0152). Rein: keine Systemuhr, kein Zufall, kein Speicher.
 ///
 /// [frozenUnits] (Tag vor heute oder Lauf zugeordnet) bleiben unverändert, ihre
 /// Minuten zählen zur Wochenzeit ihrer Woche. Tage vor [today] ohne Einheit

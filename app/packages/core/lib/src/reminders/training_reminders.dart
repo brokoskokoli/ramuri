@@ -4,7 +4,7 @@ import '../../ports/storage_goals.dart';
 import '../../ports/storage_plan.dart';
 import '../../ports/storage_settings.dart';
 import '../plan/plan_unit.dart';
-import '../calendar/calendar_day.dart' show calendarDay;
+import '../calendar/calendar_day.dart' show calendarDate;
 import '../calendar/local_time.dart';
 import '../settings/display_settings.dart';
 
@@ -123,10 +123,11 @@ class TrainingReminder {
 const int reminderHorizonDays = 60;
 
 /// Die nächsten Erinnerungen aus [units] (FR-0174): nur Lauf-Einheiten (keine
-/// Ruhetage), ohne schon zugeordneten Lauf, nicht nach [planEnd] (Zieldatum)
-/// und nur solche, deren Zeitpunkt nach [now] liegt. Zeitpunkt: Ortstag der
-/// Einheit zur Trainingszeit (Ortszeit in der Zone von [clock]) minus
-/// Vorlauf. Ausgeschaltet: keine.
+/// Ruhetage), ohne schon zugeordneten Lauf, nicht nach [planEnd] (Zieldatum,
+/// ein Datumswert: zählt als Tag, nicht über eine Zone) und nur solche, deren
+/// Zeitpunkt nach [now] liegt. Zeitpunkt: Ortstag der Einheit zur
+/// Trainingszeit (Ortszeit in der Zone von [clock]) minus Vorlauf.
+/// Ausgeschaltet: keine.
 List<TrainingReminder> planTrainingReminders({
   required List<PlanUnit> units,
   required ReminderSettings settings,
@@ -137,7 +138,7 @@ List<TrainingReminder> planTrainingReminders({
   if (!settings.enabled) return const [];
   final today = localCalendarDay(now, clock);
   final last = today.add(const Duration(days: reminderHorizonDays));
-  final end = planEnd == null ? null : calendarDay(planEnd);
+  final end = planEnd == null ? null : calendarDate(planEnd);
   final out = <TrainingReminder>[];
   for (final u in units) {
     if (u.kind == PlanUnitKind.rest || u.runId != null) continue;

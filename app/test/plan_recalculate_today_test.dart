@@ -53,7 +53,7 @@ void main() {
         final c = make();
         await c.open();
         final plans = (s as PlanStorage).plans;
-        final today = calendarDay(clock.now());
+        final today = calendarDay(clock.now(), clock);
         final before = await plans.unitOn(today);
         if (before == null || before.kind == PlanUnitKind.rest) continue;
         checked++;

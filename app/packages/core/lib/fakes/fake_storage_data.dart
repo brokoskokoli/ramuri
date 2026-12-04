@@ -52,6 +52,9 @@ class FakeStorageData {
 
   /// Morgenfrage „Beine“ (FR-0225): Schlüssel ist der Tag (UTC-Mitternacht).
   final legFeelings = <DateTime, LegFeeling>{};
+
+  /// `true`: Lesen einer Angabe der Morgenfrage „Beine“ scheitert.
+  bool legFeelingReadsFail = false;
   final manualTrainings = <int, ManualTraining>{};
 
   ProfileRecord profile = const ProfileRecord();

@@ -368,11 +368,12 @@ void main() {
     // Kaskade, nur die Löschschleife erreicht sie) und eine mit Lauf.
     for (final (kind, runId) in [('race', null), ('confirmedRun', a)]) {
       await s.prediction.addReference(
+        today: DateTime.utc(2030),
         ReferencePerformance(
           kind: ReferenceKind.values.byName(kind),
           distanceMeters: 5000,
           seconds: 1500,
-          date: DateTime(2029, 12, 1),
+          date: DateTime.utc(2029, 12, 1),
           createdAt: at(10),
           runId: runId == null ? null : '$runId',
         ),

@@ -51,7 +51,7 @@ Future<DateTime> _preopen(Device d) async {
   );
   expect(await c.saveGoal(_goal()), PlanActionResult.done);
   c.dispose();
-  final start = calendarDay(_created);
+  final start = calendarDay(_created, d.clock);
   for (var n = 1; n < 14; n++) {
     final day = start.add(Duration(days: n));
     if (await _plans(s).unitOn(day) == null) continue;

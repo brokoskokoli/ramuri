@@ -867,27 +867,75 @@ class PpgCameraLogicTest {
         assertTrue(PpgDiagnostic.fromWire(null).isEmpty())
     }
 
-    // --- Kamerasuche: Rückfall in den Wechsel (PAR-227) ---
+    // --- Kamerasuche: Rückfall in den Wechsel und Merker (PAR-227) ---
 
-    @Test fun sharedSessionFailedBeforeFirstFrameFallsBackToAlternatingOnce() {
-        assertTrue(PpgPreviewLogic.fallbackAfterSharedFailure("simultaneous", 3, alreadyFellBack = false, framesSeen = false))
-        assertTrue(PpgPreviewLogic.fallbackAfterSharedFailure("simultaneous", 2, alreadyFellBack = false, framesSeen = false))
+    @Test fun sharedSessionFailureFallsBackToAlternatingWithTwoAndFourCameras() {
+        assertTrue(PpgPreviewLogic.fallbackAfterSharedFailure("simultaneous", 2, alreadyFellBack = false))
+        assertTrue(PpgPreviewLogic.fallbackAfterSharedFailure("simultaneous", 4, alreadyFellBack = false))
     }
 
     @Test fun noSecondFallbackAfterOneFallback() {
-        assertFalse(PpgPreviewLogic.fallbackAfterSharedFailure("simultaneous", 3, alreadyFellBack = true, framesSeen = false))
+        assertFalse(PpgPreviewLogic.fallbackAfterSharedFailure("simultaneous", 2, alreadyFellBack = true))
+        assertFalse(PpgPreviewLogic.fallbackAfterSharedFailure("simultaneous", 4, alreadyFellBack = true))
     }
 
     @Test fun alternatingFailureNeverFallsBack() {
-        assertFalse(PpgPreviewLogic.fallbackAfterSharedFailure("alternating", 3, alreadyFellBack = false, framesSeen = false))
-        assertFalse(PpgPreviewLogic.fallbackAfterSharedFailure("alternating", 3, alreadyFellBack = true, framesSeen = false))
-    }
-
-    @Test fun failureAfterFirstFrameKeepsErrorPath() {
-        assertFalse(PpgPreviewLogic.fallbackAfterSharedFailure("simultaneous", 3, alreadyFellBack = false, framesSeen = true))
+        assertFalse(PpgPreviewLogic.fallbackAfterSharedFailure("alternating", 4, alreadyFellBack = false))
+        assertFalse(PpgPreviewLogic.fallbackAfterSharedFailure("alternating", 4, alreadyFellBack = true))
     }
 
     @Test fun singleCameraHasNoSharedSessionToFallBackFrom() {
-        assertFalse(PpgPreviewLogic.fallbackAfterSharedFailure("simultaneous", 1, alreadyFellBack = false, framesSeen = false))
+        assertFalse(PpgPreviewLogic.fallbackAfterSharedFailure("simultaneous", 1, alreadyFellBack = false))
+    }
+
+    @Test fun onlyDeviceErrorMarksSharedSessionBroken() {
+        assertTrue(PpgPreviewLogic.failureMarksSharedSessionBroken("error"))
+        assertFalse(PpgPreviewLogic.failureMarksSharedSessionBroken("busy"))
+        assertFalse(PpgPreviewLogic.failureMarksSharedSessionBroken("disconnected"))
+        assertFalse(PpgPreviewLogic.failureMarksSharedSessionBroken("permission_denied"))
+    }
+
+    private val logical = listOf(
+        PpgPreviewRef("0", null),
+        PpgPreviewRef("0", "2"),
+        PpgPreviewRef("0", "3"),
+        PpgPreviewRef("0", "4"),
+    )
+
+    @Test fun markerSkipsSharedSessionForCamerasOfOneLogicalCamera() {
+        assertTrue(PpgPreviewLogic.trySharedSession(logical, sharedSessionBroken = false))
+        assertTrue(PpgPreviewLogic.trySharedSession(logical.take(2), sharedSessionBroken = false))
+        assertFalse(PpgPreviewLogic.trySharedSession(logical, sharedSessionBroken = true))
+        assertFalse(PpgPreviewLogic.trySharedSession(logical.take(2), sharedSessionBroken = true))
+    }
+
+    @Test fun camerasOfDifferentIdsNeverShareASession() {
+        val split = listOf(PpgPreviewRef("0", null), PpgPreviewRef("1", null))
+        assertFalse(PpgPreviewLogic.trySharedSession(split, sharedSessionBroken = false))
+        assertFalse(PpgPreviewLogic.trySharedSession(split, sharedSessionBroken = true))
+    }
+
+    @Test fun singleCameraRunsAloneWithAndWithoutMarker() {
+        assertTrue(PpgPreviewLogic.trySharedSession(logical.take(1), sharedSessionBroken = false))
+        assertTrue(PpgPreviewLogic.trySharedSession(logical.take(1), sharedSessionBroken = true))
+    }
+
+    // Ablauf zweier Suchen: Gerätefehler in der ersten setzt den Merker, die zweite beginnt im Wechsel.
+    @Test fun deviceErrorInFirstSearchStartsSecondSearchAlternating() {
+        var broken = false
+        assertTrue(PpgPreviewLogic.trySharedSession(logical, broken))
+        assertTrue(PpgPreviewLogic.fallbackAfterSharedFailure("simultaneous", logical.size, alreadyFellBack = false))
+        if (PpgPreviewLogic.failureMarksSharedSessionBroken(PpgCameraLogic.fromDeviceError(CameraDevice.StateCallback.ERROR_CAMERA_DEVICE))) {
+            broken = true
+        }
+        assertFalse(PpgPreviewLogic.trySharedSession(logical, broken))
+    }
+
+    @Test fun busyInFirstSearchKeepsSharedSessionForSecondSearch() {
+        var broken = false
+        if (PpgPreviewLogic.failureMarksSharedSessionBroken(PpgCameraLogic.fromDeviceError(CameraDevice.StateCallback.ERROR_CAMERA_IN_USE))) {
+            broken = true
+        }
+        assertTrue(PpgPreviewLogic.trySharedSession(logical, broken))
     }
 }

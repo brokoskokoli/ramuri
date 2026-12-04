@@ -19,7 +19,7 @@ class DriftGoalStore implements GoalStore {
           ? null
           : enumOf(GoalDistance.values, r.distance!, (v) => v.name),
       targetSeconds: r.targetS,
-      targetDate: r.targetDate == null ? null : DateTime.parse(r.targetDate!),
+      targetDate: r.targetDate == null ? null : parseIsoDay(r.targetDate!),
       runDays: daysOfMask(r.runDays),
       maxSessionSeconds: r.maxSessionS,
       weeklyCapSeconds: r.weeklyCapS,
@@ -44,7 +44,7 @@ class DriftGoalStore implements GoalStore {
                 distance: Value(goal.distance?.name),
                 targetS: Value(goal.targetSeconds),
                 targetDate: Value(
-                  date == null ? null : isoDay(calendarDay(date)),
+                  date == null ? null : isoDay(calendarDate(date)),
                 ),
                 runDays: maskOfDays(goal.runDays),
                 maxSessionS: goal.maxSessionSeconds,

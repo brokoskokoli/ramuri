@@ -132,6 +132,7 @@ class PlanDataReader implements PlanWorkflowReader {
     ).load(withPaceSamples: false);
     final prediction = predictPerformance(
       now: clock.now(),
+      clock: clock,
       references: references,
       runs: runs,
     );
@@ -388,8 +389,7 @@ class PlanDataReader implements PlanWorkflowReader {
       bounds.from,
       bounds.to,
     )) {
-      final p = DateTime.parse(dayOfRun(r));
-      final day = DateTime.utc(p.year, p.month, p.day);
+      final day = parseIsoDay(dayOfRun(r));
       if (day.isBefore(f) || day.isAfter(t)) continue;
       final rpe = (await session.subjective.read(r.id))?.subjective.rpe;
       double? highHr;

@@ -1097,6 +1097,118 @@ void main() {
       expect(eased.cause, RecoveryEaseCause.legFeeling);
       expect(eased.feeling, LegFeeling.muchWorse);
     });
+
+    group('Lesefehler der Angabe ist keine Änderung (FR-0225)', () {
+      void failReads(WorkflowEnv e, bool fail) =>
+          e.storage!.data.legFeelingReadsFail = fail;
+
+      /// Plan wie [hardDay] mit Angabe 5 und gelockerter harter Einheit heute.
+      Future<(WorkflowEnv, DateTime)> easedDay() async {
+        final (e, day) = await hardDay();
+        await legs(e, day, LegFeeling.muchWorse);
+        expect((await e.service.recheckRecoveryToday())?.wasWritten, isTrue);
+        expect((await e.plans.history()).last.reason, planReasonLegFeeling);
+        expect((await e.plans.unitOn(day))!.isHard, isFalse);
+        return (e, day);
+      }
+
+      RecoveryEased? easedOn(PlanVersionRecord v, DateTime day) {
+        for (final x in recoveryEasedFromSummary(v.summary)) {
+          if (planDay(x.day) == day) return x;
+        }
+        return null;
+      }
+
+      test('gelockert: Prüfung liefert null, keine Fassung, Einheit bleibt '
+          'locker', () async {
+        final (e, day) = await easedDay();
+        final n = (await e.plans.history()).length;
+        failReads(e, true);
+        final goal = (await e.goals.goal())!;
+        expect(
+          await e.service.recheckLegTraining(
+            goal,
+            (await e.plans.history()).last,
+          ),
+          isNull,
+        );
+        expect(await e.service.recheckLegTrainingToday(), isNull);
+        expect(await e.service.recheckRecoveryToday(), isNull);
+        expect(await e.plans.history(), hasLength(n));
+        expect((await e.plans.unitOn(day))!.isHard, isFalse);
+      });
+
+      test(
+        'ohne Lockerung: keine Fassung, harte Einheit bleibt hart',
+        () async {
+          final (e, day) = await hardDay();
+          final n = (await e.plans.history()).length;
+          failReads(e, true);
+          expect(await e.service.recheckLegTrainingToday(), isNull);
+          expect(await e.plans.history(), hasLength(n));
+          expect((await e.plans.unitOn(day))!.isHard, isTrue);
+          await e.service.write(trigger: PlanTrigger.manual, today: day);
+          expect((await e.plans.unitOn(day))!.isHard, isTrue);
+          expect(easedOn((await e.plans.history()).last, day), isNull);
+        },
+      );
+
+      test('nach dem Lesefehler liest der Speicher 3: die harte Einheit kommt '
+          'zurück', () async {
+        final (e, day) = await easedDay();
+        failReads(e, true);
+        expect(await e.service.recheckLegTrainingToday(), isNull);
+        failReads(e, false);
+        await legs(e, day, LegFeeling.usual);
+        final back = await e.service.recheckLegTrainingToday();
+        expect(back?.wasWritten, isTrue);
+        expect((await e.plans.history()).last.reason, planReasonLegFeeling);
+        expect((await e.plans.unitOn(day))!.isHard, isTrue);
+      });
+
+      test('Neuberechnung über write: Einheit bleibt locker, neue Fassung '
+          'trägt die Lockerung legFeeling mit derselben Stufe', () async {
+        final (e, day) = await easedDay();
+        final n = (await e.plans.history()).length;
+        failReads(e, true);
+        // Andere Eingaben ändern Einheiten späterer Tage; so entsteht eine
+        // Fassung.
+        final last = (await e.plans.history()).last;
+        final r = await e.service.write(
+          trigger: PlanTrigger.manual,
+          today: day,
+          inputs: last.inputs.copyWith(
+            startWeeklyMinutes: last.inputs.startWeeklyMinutes + 30,
+          ),
+        );
+        expect(r.wasWritten, isTrue);
+        final h = await e.plans.history();
+        expect(h, hasLength(n + 1));
+        expect(h.last.trigger, PlanTrigger.manual);
+        expect((await e.plans.unitOn(day))!.isHard, isFalse);
+        final eased = easedOn(h.last, day)!;
+        expect(eased.cause, RecoveryEaseCause.legFeeling);
+        expect(eased.feeling, LegFeeling.muchWorse);
+      });
+
+      test('Warnsignal melden und aufheben bei Lesefehler: die harte Einheit '
+          'heute ist danach locker wie ohne Lesefehler', () async {
+        for (final fail in [false, true]) {
+          final (e, day) = await easedDay();
+          failReads(e, fail);
+          await e.reportWarning();
+          await e.service.liftWarning();
+          expect(
+            (await e.plans.unitOn(day))!.isHard,
+            isFalse,
+            reason: 'Lesefehler: $fail',
+          );
+          final eased = easedOn((await e.plans.history()).last, day)!;
+          expect(eased.cause, RecoveryEaseCause.legFeeling);
+          expect(eased.feeling, LegFeeling.muchWorse);
+        }
+      });
+    });
   });
 }
 

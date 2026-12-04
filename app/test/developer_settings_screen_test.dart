@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:core/core.dart';
@@ -300,6 +301,77 @@ Future<_CameraSetup> _cameraSetup({bool on = true}) async {
   );
 }
 
+/// Kamera, deren Liste mit [hold] erst auf Zuruf kommt: Jeder Aufruf von `cameras()` legt
+/// dann einen eigenen [Completer] in [pending]; ohne [hold] liefert [_inner] sofort. Alles
+/// andere geht an [_inner].
+class _GatedCamera implements PpgCamera {
+  _GatedCamera(this._inner);
+  final FakePpgCamera _inner;
+  bool hold = false;
+  final pending = <Completer<List<PpgCameraInfo>>>[];
+
+  @override
+  Future<List<PpgCameraInfo>> cameras() {
+    if (!hold) return _inner.cameras();
+    final c = Completer<List<PpgCameraInfo>>();
+    pending.add(c);
+    return c.future;
+  }
+
+  @override
+  Future<PpgCameraAvailability> availability() => _inner.availability();
+  @override
+  Future<PpgCameraAvailability> requestPermission() =>
+      _inner.requestPermission();
+  @override
+  Stream<PpgCameraEvent> start({
+    PpgCameraRef? camera,
+    Set<PpgCameraDiagnostic> diagnostics = const {},
+    bool ispFrames = false,
+  }) => _inner.start(
+    camera: camera,
+    diagnostics: diagnostics,
+    ispFrames: ispFrames,
+  );
+  @override
+  Future<void> stop() => _inner.stop();
+  @override
+  Stream<PpgPreviewEvent> preview(List<PpgCameraRef> cameras) =>
+      _inner.preview(cameras);
+}
+
+/// Zwei erfundene nutzbare Rückkameras.
+const List<PpgCameraInfo> _twoCameras = [
+  PpgCameraInfo(ref: PpgCameraRef('0'), isDefault: true),
+  PpgCameraInfo(ref: PpgCameraRef('0', '2')),
+];
+
+/// Wahl von Hand, deren Speichern erst auf [done] fertig wird; mit [readGate] liefert das
+/// Lesen den Stand beim Aufruf erst auf Zuruf. Sonst geht alles an [_inner].
+class _SlowChoiceStore implements PpgCameraChoiceStore {
+  _SlowChoiceStore(this._inner);
+  final PpgCameraChoiceStore _inner;
+  final done = Completer<void>();
+  Completer<void>? readGate;
+
+  @override
+  Future<PpgCameraRef?> readAuto() => _inner.readAuto();
+  @override
+  Future<PpgCameraRef?> readManual() async {
+    final value = await _inner.readManual();
+    await readGate?.future;
+    return value;
+  }
+
+  @override
+  Future<void> setAuto(PpgCameraRef? camera) => _inner.setAuto(camera);
+  @override
+  Future<void> setManual(PpgCameraRef? camera) async {
+    await done.future;
+    await _inner.setManual(camera);
+  }
+}
+
 /// Wahl von Hand, deren Speichern scheitert; Lesen geht an [_inner].
 class _FailingChoiceStore implements PpgCameraChoiceStore {
   _FailingChoiceStore(this._inner);
@@ -370,6 +442,52 @@ class _FailingResetStore implements PpgCameraDiagnosticsStore {
   }
 }
 
+/// Diagnose-Schalter, deren Zurücksetzen mittendrin scheitert: [reset]
+/// stellt zuerst [resetFirst] über [_inner] auf den Standard und wirft dann.
+/// Mit [failReadAfterReset] scheitert danach auch das Lesen; mit
+/// [readAfterReset] wartet das Lesen danach auf diesen Abschluss.
+class _PartialResetStore implements PpgCameraDiagnosticsStore {
+  _PartialResetStore(
+    this._inner, {
+    required this.resetFirst,
+    this.failReadAfterReset = false,
+    this.readAfterReset,
+  });
+
+  final PpgCameraDiagnosticsStore _inner;
+  final PpgCameraDiagnostic resetFirst;
+  final bool failReadAfterReset;
+  final Completer<void>? readAfterReset;
+  int resetCalls = 0;
+  int readCalls = 0;
+
+  @override
+  Future<Set<PpgCameraDiagnostic>> read() async {
+    readCalls++;
+    if (resetCalls > 0) {
+      if (failReadAfterReset) {
+        throw const StorageException(StorageFailure.failed);
+      }
+      await readAfterReset?.future;
+    }
+    return _inner.read();
+  }
+
+  @override
+  Future<void> set(PpgCameraDiagnostic diagnostic, {required bool on}) =>
+      _inner.set(diagnostic, on: on);
+
+  @override
+  Future<void> reset() async {
+    resetCalls++;
+    await _inner.set(
+      resetFirst,
+      on: ppgCameraDiagnosticsDefault.contains(resetFirst),
+    );
+    throw const StorageException(StorageFailure.failed);
+  }
+}
+
 /// Diagnose-Schalter, deren Lesen scheitert.
 class _UnreadableDiagnosticsStore implements PpgCameraDiagnosticsStore {
   @override
@@ -400,6 +518,7 @@ Future<void> _pumpCamera(
   WidgetTester tester,
   _CameraSetup s, {
   String locale = 'de',
+  PpgCamera? camera,
 }) async {
   tester.view.physicalSize = const Size(800, 2400);
   tester.view.devicePixelRatio = 2;
@@ -413,7 +532,7 @@ Future<void> _pumpCamera(
       theme: RamuriTheme.light,
       home: DeveloperSettingsScreen(
         developerMode: s.mode,
-        ppgCamera: s.camera,
+        ppgCamera: camera ?? s.camera,
         cameraChoice: s.choice,
         cameraDiagnostics: s.diagnostics,
       ),
@@ -573,6 +692,189 @@ void cameraTests() {
     await _pumpCamera(tester, s);
     expect(find.text('Keine Rückkamera'), findsOneWidget);
     expect(_entry(null), findsNothing);
+  });
+
+  testWidgets('Kamera: leere Liste – „Erneut versuchen“ liest neu; bleibt sie '
+      'leer, bleibt die Karte, sonst Kameras und „Kamera suchen“', (
+    tester,
+  ) async {
+    final s = await _cameraSetup();
+    s.camera.cameraList = const [];
+    await _pumpCamera(tester, s);
+    final reload = find.byKey(const Key('about_ppg_camera_reload'));
+    expect(find.text('Keine Rückkamera'), findsOneWidget);
+    expect(reload, findsOneWidget);
+    expect(
+      find.descendant(of: reload, matching: find.text('Erneut versuchen')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('about_ppg_camera_find')), findsNothing);
+    final reads = s.camera.camerasCount;
+    final height = tester.getSize(find.byKey(const Key('about_ppg_camera')));
+    // Die Liste liefert weiter nichts: Karte unverändert.
+    await tester.tap(reload);
+    await tester.pumpAndSettle();
+    expect(s.camera.camerasCount, reads + 1);
+    expect(find.text('Keine Rückkamera'), findsOneWidget);
+    expect(reload, findsOneWidget);
+    expect(_entry(null), findsNothing);
+    expect(tester.getSize(find.byKey(const Key('about_ppg_camera'))), height);
+    // Geänderte Liste: Kameras und „Kamera suchen“.
+    s.camera.cameraList = _cameras;
+    await tester.tap(reload);
+    await tester.pumpAndSettle();
+    expect(s.camera.camerasCount, reads + 2);
+    expect(find.text('Keine Rückkamera'), findsNothing);
+    expect(reload, findsNothing);
+    expect(find.text('Kamera 0/2'), findsOneWidget);
+    expect(_selected(tester, null), isTrue);
+    expect(find.byKey(const Key('about_ppg_camera_find')), findsOneWidget);
+    expect(await s.choice.readManual(), isNull);
+  });
+
+  testWidgets('Kamera: leere Liste, Englisch „Try again“', (tester) async {
+    final s = await _cameraSetup();
+    s.camera.cameraList = const [];
+    await _pumpCamera(tester, s, locale: 'en');
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('about_ppg_camera_reload')),
+        matching: find.text('Try again'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Kamera: Rückkehr in den Vordergrund liest Liste und Wahl neu', (
+    tester,
+  ) async {
+    final s = await _cameraSetup();
+    s.camera.cameraList = const [];
+    await _pumpCamera(tester, s);
+    expect(find.text('Keine Rückkamera'), findsOneWidget);
+    s.camera.cameraList = _cameras;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('Keine Rückkamera'), findsNothing);
+    expect(find.text('Kamera 0/2'), findsOneWidget);
+    expect(find.byKey(const Key('about_ppg_camera_find')), findsOneWidget);
+    // Gewählte Kamera verschwindet, während die App im Hintergrund ist.
+    await tester.tap(_entry(const PpgCameraRef('0', '2')));
+    await tester.pumpAndSettle();
+    expect(_selected(tester, const PpgCameraRef('0', '2')), isTrue);
+    s.camera.cameraList = [
+      for (final c in _cameras)
+        if (c.ref != const PpgCameraRef('0', '2')) c,
+    ];
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('Kamera 0/2'), findsNothing);
+    expect(
+      find.text('Gewählte Kamera nicht gefunden, es gilt die Standardkamera'),
+      findsOneWidget,
+    );
+    expect(_selected(tester, null), isTrue);
+  });
+
+  testWidgets('Kamera: Neulesen während des Speicherns überschreibt die neue '
+      'Wahl nicht', (tester) async {
+    final s = await _cameraSetup();
+    final slow = _SlowChoiceStore(s.choice);
+    await _pumpCamera(tester, (
+      settings: s.settings,
+      mode: s.mode,
+      choice: slow,
+      diagnostics: s.diagnostics,
+      camera: s.camera,
+    ));
+    expect(_selected(tester, null), isTrue);
+    await tester.tap(_entry(const PpgCameraRef('0', '2')));
+    await tester.pump();
+    // Rückkehr in den Vordergrund, während das Speichern noch läuft: Das Lesen sieht die
+    // alte Wahl und kommt erst nach dem Speichern zurück.
+    slow.readGate = Completer<void>();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    slow.done.complete();
+    await tester.pump();
+    expect(_selected(tester, const PpgCameraRef('0', '2')), isTrue);
+    slow.readGate!.complete();
+    await tester.pumpAndSettle();
+    expect(await s.choice.readManual(), const PpgCameraRef('0', '2'));
+    expect(_selected(tester, const PpgCameraRef('0', '2')), isTrue);
+  });
+
+  testWidgets('Kamera: älteres Neulesen kommt nach dem neueren an und '
+      'überschreibt es nicht', (tester) async {
+    final s = await _cameraSetup();
+    s.camera.cameraList = const [];
+    final gated = _GatedCamera(s.camera);
+    await _pumpCamera(tester, s, camera: gated);
+    final reload = find.byKey(const Key('about_ppg_camera_reload'));
+    final finder = find.byKey(const Key('about_ppg_camera_find'));
+    expect(find.text('Keine Rückkamera'), findsOneWidget);
+    expect(reload, findsOneWidget);
+    // Rückkehr in den Vordergrund: Die Liste kommt erst später (leer).
+    gated.hold = true;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(gated.pending, hasLength(1));
+    // „Erneut versuchen“ liest sofort zwei nutzbare Kameras.
+    gated.hold = false;
+    s.camera.cameraList = _twoCameras;
+    await tester.tap(reload);
+    await tester.pumpAndSettle();
+    expect(find.text('Keine Rückkamera'), findsNothing);
+    expect(_entry(const PpgCameraRef('0')), findsOneWidget);
+    expect(_entry(const PpgCameraRef('0', '2')), findsOneWidget);
+    expect(finder, findsOneWidget);
+    // Erst jetzt kommt das ältere Lesen mit der leeren Liste an.
+    gated.pending.single.complete(const []);
+    await tester.pumpAndSettle();
+    expect(find.text('Keine Rückkamera'), findsNothing);
+    expect(reload, findsNothing);
+    expect(_entry(const PpgCameraRef('0')), findsOneWidget);
+    expect(_entry(const PpgCameraRef('0', '2')), findsOneWidget);
+    expect(finder, findsOneWidget);
+  });
+
+  testWidgets('Kamera: älteres Neulesen kommt vor dem neueren an – '
+      'das neuere gilt', (tester) async {
+    final s = await _cameraSetup();
+    s.camera.cameraList = const [];
+    final gated = _GatedCamera(s.camera);
+    await _pumpCamera(tester, s, camera: gated);
+    final reload = find.byKey(const Key('about_ppg_camera_reload'));
+    final finder = find.byKey(const Key('about_ppg_camera_find'));
+    expect(find.text('Keine Rückkamera'), findsOneWidget);
+    gated.hold = true;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tester.tap(reload);
+    await tester.pump();
+    expect(gated.pending, hasLength(2));
+    // Das ältere (leer) kommt zuerst: noch kein neuer Stand.
+    gated.pending[0].complete(const []);
+    await tester.pumpAndSettle();
+    expect(find.text('Keine Rückkamera'), findsOneWidget);
+    // Dann das neuere mit zwei Kameras: Es gilt.
+    gated.pending[1].complete(_twoCameras);
+    await tester.pumpAndSettle();
+    expect(find.text('Keine Rückkamera'), findsNothing);
+    expect(reload, findsNothing);
+    expect(_entry(const PpgCameraRef('0')), findsOneWidget);
+    expect(_entry(const PpgCameraRef('0', '2')), findsOneWidget);
+    expect(finder, findsOneWidget);
   });
 
   testWidgets('Kamera: ohne Kamera-Recht bleibt die Liste', (tester) async {
@@ -841,6 +1143,113 @@ void diagnosticsTests() {
       expect(_resetEnabled(tester), isTrue);
       expect(tester.takeException(), isNull);
       expect(await base.diagnostics.read(), {...standard}..remove(d));
+    },
+  );
+
+  testWidgets(
+    'Diagnose: Zurücksetzen scheitert mittendrin, Snackbar, Anzeige zeigt den '
+    'gespeicherten Stand',
+    (tester) async {
+      const nr = PpgCameraDiagnostic.noiseReductionOff;
+      const awb = PpgCameraDiagnostic.awbFixed;
+      final base = await _cameraSetup();
+      await base.diagnostics.set(nr, on: false);
+      await base.diagnostics.set(awb, on: true);
+      final failing = _PartialResetStore(base.diagnostics, resetFirst: nr);
+      final s = _withStores(base, diagnostics: failing);
+      await _pumpCamera(tester, s);
+      expect(_diagOn(tester, nr), isFalse);
+      expect(_differs(nr), findsOneWidget);
+      expect(_diagOn(tester, awb), isTrue);
+      expect(_differs(awb), findsOneWidget);
+
+      await tester.ensureVisible(
+        find.byKey(PpgCameraDiagnosticsSection.resetKey),
+      );
+      await tester.tap(find.byKey(PpgCameraDiagnosticsSection.resetKey));
+      await tester.pumpAndSettle();
+      expect(failing.resetCalls, 1);
+      expect(
+        find.text('Die Einstellung konnte nicht gespeichert werden.'),
+        findsOneWidget,
+      );
+      expect(_diagOn(tester, nr), isTrue);
+      expect(_differs(nr), findsNothing);
+      expect(_diagOn(tester, awb), isTrue);
+      expect(_differs(awb), findsOneWidget);
+      expect(find.text('Abweicht vom Standard'), findsOneWidget);
+      expect(_resetEnabled(tester), isTrue);
+      expect(tester.takeException(), isNull);
+      expect(await base.diagnostics.read(), {...standard, awb});
+    },
+  );
+
+  testWidgets(
+    'Diagnose: Zurücksetzen und Neulesen scheitern, eine Snackbar, Anzeige '
+    'wie vorher',
+    (tester) async {
+      const nr = PpgCameraDiagnostic.noiseReductionOff;
+      const awb = PpgCameraDiagnostic.awbFixed;
+      final base = await _cameraSetup();
+      await base.diagnostics.set(nr, on: false);
+      await base.diagnostics.set(awb, on: true);
+      final failing = _PartialResetStore(
+        base.diagnostics,
+        resetFirst: nr,
+        failReadAfterReset: true,
+      );
+      final s = _withStores(base, diagnostics: failing);
+      await _pumpCamera(tester, s);
+
+      await tester.ensureVisible(
+        find.byKey(PpgCameraDiagnosticsSection.resetKey),
+      );
+      await tester.tap(find.byKey(PpgCameraDiagnosticsSection.resetKey));
+      await tester.pumpAndSettle();
+      expect(failing.resetCalls, 1);
+      expect(failing.readCalls, 2);
+      expect(
+        find.text('Die Einstellung konnte nicht gespeichert werden.'),
+        findsOneWidget,
+      );
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(_diagOn(tester, nr), isFalse);
+      expect(_differs(nr), findsOneWidget);
+      expect(_diagOn(tester, awb), isTrue);
+      expect(_differs(awb), findsOneWidget);
+      expect(find.text('Abweicht vom Standard'), findsNWidgets(2));
+      expect(_resetEnabled(tester), isTrue);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Diagnose: Zurücksetzen scheitert, Seite vor dem Neulesen geschlossen, '
+    'kein Fehler',
+    (tester) async {
+      const nr = PpgCameraDiagnostic.noiseReductionOff;
+      final base = await _cameraSetup();
+      await base.diagnostics.set(nr, on: false);
+      final readGate = Completer<void>();
+      final failing = _PartialResetStore(
+        base.diagnostics,
+        resetFirst: nr,
+        readAfterReset: readGate,
+      );
+      final s = _withStores(base, diagnostics: failing);
+      await _pumpCamera(tester, s);
+
+      await tester.ensureVisible(
+        find.byKey(PpgCameraDiagnosticsSection.resetKey),
+      );
+      await tester.tap(find.byKey(PpgCameraDiagnosticsSection.resetKey));
+      await tester.pump();
+      expect(failing.resetCalls, 1);
+      expect(failing.readCalls, 2);
+      await tester.pumpWidget(const SizedBox());
+      readGate.complete();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
     },
   );
 
