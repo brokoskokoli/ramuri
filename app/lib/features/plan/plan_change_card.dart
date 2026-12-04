@@ -8,12 +8,65 @@ import '../../ui/ui.dart';
 /// Ein Satz Grund einer Fassung (FR-0170, FR-0180) aus Auslöser und
 /// Grund-Code ([Explanation.code]) und gespeicherten Daten. Den Anteil der
 /// Wochenzeit nennt der Satz nur, wenn diese Fassung den Anker selbst gesetzt
-/// hat (sonst wäre der Wert von einer früheren Woche).
+/// hat (sonst wäre der Wert von einer früheren Woche). Danach folgt für jede
+/// Lockerung, die diese Fassung gegenüber [previous] neu angelegt hat
+/// ([newRecoveryEased]), ihre Begründung (FR-0224, PAR-241 Text 3, PAR-173),
+/// gleich welcher Auslöser; der Satz zum eigenen Grund-Code steht nicht
+/// doppelt.
 String planChangeReasonText(
   AppLocalizations l,
   Explanation e,
+  PlanVersionRecord v, {
+  required PlanVersionRecord? previous,
+}) {
+  final base = _codeReason(l, e, v);
+  final eased = _newEasedReasons(l, e.code, v, previous);
+  return eased == null ? base : '$base $eased';
+}
+
+/// Begründungen der neuen Lockerungen ([newRecoveryEased]) außer der
+/// Ursache, die der Grund-Code [code] schon nennt: PAR-241 Text 3 je Einheit,
+/// `planAdaptReasonReadiness` einmal je Fassung. Nur Stufe und Tage, nie
+/// Messwerte. `null` ohne solche.
+String? _newEasedReasons(
+  AppLocalizations l,
+  String code,
   PlanVersionRecord v,
+  PlanVersionRecord? previous,
 ) {
+  // Erst bei einem Satz nach PAR-241 (braucht die Datumsdaten der Sprache).
+  DateFormat? format;
+  final sentences = <String>[];
+  var readiness = false;
+  for (final e in newRecoveryEased(v, previous)) {
+    switch (e.cause) {
+      case RecoveryEaseCause.legTraining:
+        if (code == planReasonLegTraining) continue;
+        if (e.leg case final leg?) {
+          format ??= DateFormat.MMMEd(l.localeName);
+          sentences.add(_legSentence(l, format, leg, e.day));
+        }
+      case RecoveryEaseCause.readiness:
+        if (code == planReasonReadiness || readiness) continue;
+        readiness = true;
+        sentences.add(l.planAdaptReasonReadiness);
+    }
+  }
+  return sentences.isEmpty ? null : sentences.join(' ');
+}
+
+String _legSentence(
+  AppLocalizations l,
+  DateFormat format,
+  LegRestCause leg,
+  DateTime day,
+) => l.planAdaptReasonLegTraining(
+  leg.level.name,
+  format.format(leg.trainingDay),
+  format.format(day),
+);
+
+String _codeReason(AppLocalizations l, Explanation e, PlanVersionRecord v) {
   switch (e.code) {
     case 'warning':
       return l.planChangeReasonWarning;
@@ -145,7 +198,12 @@ class PlanChangeCard extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            planChangeReasonText(l, notice.explanation, notice.version),
+            planChangeReasonText(
+              l,
+              notice.explanation,
+              notice.version,
+              previous: notice.previous,
+            ),
             key: const Key('plan_change_reason'),
             style: text.bodyMedium,
           ),
@@ -295,8 +353,12 @@ class PlanHistoryScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 14),
-              for (final v in list.reversed) ...[
-                _HistoryRow(version: v, text: text),
+              for (var i = list.length - 1; i >= 0; i--) ...[
+                _HistoryRow(
+                  version: list[i],
+                  previous: i > 0 ? list[i - 1] : null,
+                  text: text,
+                ),
                 const SizedBox(height: 10),
               ],
             ],
@@ -308,9 +370,16 @@ class PlanHistoryScreen extends StatelessWidget {
 }
 
 class _HistoryRow extends StatelessWidget {
-  const _HistoryRow({required this.version, required this.text});
+  const _HistoryRow({
+    required this.version,
+    required this.previous,
+    required this.text,
+  });
 
   final PlanVersionRecord version;
+
+  /// Die Fassung davor in der Liste (nach Anlage), für die neuen Lockerungen.
+  final PlanVersionRecord? previous;
   final TextTheme text;
 
   @override
@@ -341,7 +410,12 @@ class _HistoryRow extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           Text(
-            planChangeReasonText(l, explainPlanChange(version), version),
+            planChangeReasonText(
+              l,
+              explainPlanChange(version),
+              version,
+              previous: previous,
+            ),
             style: text.bodyMedium,
           ),
           if (version.trigger != PlanTrigger.create) ...[
@@ -381,11 +455,7 @@ String? _legTrainingReason(AppLocalizations l, PlanVersionRecord v) {
   final sentences = [
     for (final e in recoveryEasedFromSummary(v.summary))
       if (e.leg case final leg? when !e.day.isBefore(from))
-        l.planAdaptReasonLegTraining(
-          leg.level.name,
-          format.format(leg.trainingDay),
-          format.format(e.day),
-        ),
+        _legSentence(l, format, leg, e.day),
   ];
   return sentences.isEmpty ? null : sentences.join(' ');
 }

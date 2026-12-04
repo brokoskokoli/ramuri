@@ -175,6 +175,7 @@ void main() {
               AppLocalizationsDe(),
               notice.explanation,
               notice.version,
+              previous: notice.previous,
             ),
             AppLocalizationsDe().planAdaptReasonReadiness,
           );
