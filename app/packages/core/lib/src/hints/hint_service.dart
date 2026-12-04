@@ -123,6 +123,7 @@ class HintService implements PlanPauseSource {
           minutes: m.training.duration.inMinutes,
           rpe: m.training.rpe,
           isRun: false,
+          isStrength: m.training.kind.isStrength,
         ),
       );
     }

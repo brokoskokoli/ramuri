@@ -252,6 +252,32 @@ void main() {
     expect((await service.today()).hint, isNull);
   });
 
+  test('Kraft-Nachtrag zählt nicht als Training für den Abstand, der Beleg '
+      'nennt ihn (DEC-0077)', () async {
+    await addRun(30);
+    await LoadSettings.saveAllRecorded(w.session.settings, true, at: recalcNow);
+    for (final kind in [
+      ManualTrainingKind.strengthUpper,
+      ManualTrainingKind.strengthLegs,
+    ]) {
+      await w.session.manualTrainings.add(
+        ManualTraining(
+          day: ago(2),
+          kind: kind,
+          duration: const Duration(minutes: 50),
+          rpe: 7,
+          legLevel: kind == ManualTrainingKind.strengthLegs
+              ? LegTrainingLevel.hard
+              : null,
+        ),
+      );
+    }
+    final h = (await service.today()).hint!;
+    expect(h.code, HintCode.pause);
+    expect(h.evidenceOf(EvidenceKey.daysSinceTraining), 30);
+    expect(h.evidenceOf(EvidenceKey.strengthSinceTraining), true);
+  });
+
   group('PAR-178 mit anderer Sportart (PAR-233)', () {
     Future<int> setUpWeeks() async {
       await LoadSettings.saveAllRecorded(
