@@ -626,6 +626,20 @@ void main() {
       expect(f.has(_complaintMarker), isFalse);
     });
 
+    test('Neubeginn (FileDatabaseFiles.deleteAll): in der neuen Datenbank '
+        'gibt es keine Kraft-Nachträge mehr', () async {
+      final s = await setup();
+      await addStrength(s);
+      expect(await count(s.database, 'manual_trainings'), 3);
+      await s.close();
+      await FileDatabaseFiles(path).deleteAll();
+      expect(File(path).existsSync(), isFalse);
+      final fresh = openPlain(path);
+      addTearDown(fresh.close);
+      expect(await fresh.manualTrainings.list(), isEmpty);
+      expect(await count(fresh.database, 'manual_trainings'), 0);
+    });
+
     test('ein nachgetragenes Training einzeln löschen', () async {
       final s = await setup();
       addTearDown(s.close);
