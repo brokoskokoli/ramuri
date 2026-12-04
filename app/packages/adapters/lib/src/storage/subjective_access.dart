@@ -186,3 +186,53 @@ class DriftManualTrainingStore implements ManualTrainingStore {
     return [for (final r in rows) _fromRow(r)];
   });
 }
+
+/// Morgenfrage „Beine“ (FR-0225) in eigener Tabelle, eine Zeile je Tag
+/// (Primärschlüssel `day`); Stufe und Tag prüfen die CHECK-Bedingungen.
+class DriftLegFeelingStore implements LegFeelingStore {
+  DriftLegFeelingStore(this._db);
+  final d.AppDatabase _db;
+
+  static LegFeeling _feeling(int level) {
+    final v = LegFeeling.fromLevel(level);
+    if (v == null) throw const StorageException(StorageFailure.unreadable);
+    return v;
+  }
+
+  @override
+  Future<LegFeeling?> legFeeling(DateTime day) => guarded(() async {
+    final key = legFeelingIsoDay(day);
+    final r = await (_db.select(
+      _db.morningLegs,
+    )..where((t) => t.day.equals(key))).getSingleOrNull();
+    return r == null ? null : _feeling(r.level);
+  });
+
+  @override
+  Future<void> setLegFeeling(
+    DateTime day,
+    LegFeeling? value,
+  ) => guarded(() async {
+    final key = legFeelingIsoDay(day);
+    if (value == null) {
+      await (_db.delete(_db.morningLegs)..where((t) => t.day.equals(key))).go();
+      return;
+    }
+    await _db
+        .into(_db.morningLegs)
+        .insertOnConflictUpdate(
+          d.MorningLegsCompanion(day: Value(key), level: Value(value.level)),
+        );
+  });
+
+  @override
+  Future<List<(DateTime, LegFeeling)>> legFeelings() => guarded(() async {
+    final rows = await (_db.select(
+      _db.morningLegs,
+    )..orderBy([(t) => OrderingTerm.asc(t.day)])).get();
+    return [
+      for (final r in rows)
+        (DateTime.parse('${r.day}T00:00:00Z'), _feeling(r.level)),
+    ];
+  });
+}

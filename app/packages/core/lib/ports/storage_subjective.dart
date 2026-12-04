@@ -1,3 +1,4 @@
+import '../src/subjective/leg_feeling.dart';
 import '../src/subjective/manual_training.dart';
 import '../src/subjective/run_subjective.dart';
 import '../src/subjective/srpe.dart';
@@ -38,4 +39,25 @@ abstract interface class ManualTrainingStore {
 
   /// Neuester Tag zuerst, dann höhere Id zuerst.
   Future<List<StoredManualTraining>> list();
+}
+
+/// Angaben der Morgenfrage „Beine“ (FR-0225, PAR-243): höchstens eine je
+/// Ortstag. Der Tag zählt nur mit Jahr, Monat und Tag ([legFeelingDay]); den
+/// Ortstag der Uhr bestimmt der Aufrufer. Gelöscht wird über [setLegFeeling]
+/// mit `null` oder komplett (`deleteAll`).
+abstract interface class LegFeelingStore {
+  /// `null`, wenn für [day] nichts angegeben ist.
+  Future<LegFeeling?> legFeeling(DateTime day);
+
+  /// Setzt die Angabe für [day] (ersetzt eine vorhandene, nie zwei Einträge je
+  /// Tag); `null` löscht sie.
+  Future<void> setLegFeeling(DateTime day, LegFeeling? value);
+
+  /// Alle Angaben, ältester Tag zuerst. Tage als UTC-Mitternacht.
+  Future<List<(DateTime, LegFeeling)>> legFeelings();
+}
+
+/// Sitzung mit Angaben der Morgenfrage „Beine“ (FR-0225).
+abstract interface class LegFeelingStorage {
+  LegFeelingStore get legFeelings;
 }

@@ -1,5 +1,6 @@
 import '../ports/storage.dart';
 import '../ports/storage_subjective.dart';
+import '../src/subjective/leg_feeling.dart';
 import '../src/subjective/manual_training.dart';
 import '../src/subjective/run_subjective.dart';
 import '../src/subjective/srpe.dart';
@@ -102,5 +103,30 @@ class FakeManualTrainingStore implements ManualTrainingStore {
       return c != 0 ? c : b.id.compareTo(a.id);
     });
     return all;
+  }
+}
+
+class FakeLegFeelingStore implements LegFeelingStore {
+  FakeLegFeelingStore(this._d);
+  final FakeStorageData _d;
+
+  @override
+  Future<LegFeeling?> legFeeling(DateTime day) async =>
+      _d.legFeelings[legFeelingDay(day)];
+
+  @override
+  Future<void> setLegFeeling(DateTime day, LegFeeling? value) async {
+    final key = legFeelingDay(day);
+    if (value == null) {
+      _d.legFeelings.remove(key);
+    } else {
+      _d.legFeelings[key] = value;
+    }
+  }
+
+  @override
+  Future<List<(DateTime, LegFeeling)>> legFeelings() async {
+    final days = _d.legFeelings.keys.toList()..sort();
+    return [for (final d in days) (d, _d.legFeelings[d]!)];
   }
 }

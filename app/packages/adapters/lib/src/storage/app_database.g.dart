@@ -11725,6 +11725,216 @@ class ManualTrainingsCompanion extends UpdateCompanion<ManualTrainingRow> {
   }
 }
 
+class MorningLegs extends Table with TableInfo<MorningLegs, MorningLegsRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  MorningLegs(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _dayMeta = const VerificationMeta('day');
+  late final GeneratedColumn<String> day = GeneratedColumn<String>(
+    'day',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL PRIMARY KEY CHECK (day GLOB \'[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\' AND date(day) IS day)',
+  );
+  static const VerificationMeta _levelMeta = const VerificationMeta('level');
+  late final GeneratedColumn<int> level = GeneratedColumn<int>(
+    'level',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL CHECK (typeof(level) = \'integer\' AND level BETWEEN 1 AND 5)',
+  );
+  @override
+  List<GeneratedColumn> get $columns => [day, level];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'morning_legs';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<MorningLegsRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('day')) {
+      context.handle(
+        _dayMeta,
+        day.isAcceptableOrUnknown(data['day']!, _dayMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dayMeta);
+    }
+    if (data.containsKey('level')) {
+      context.handle(
+        _levelMeta,
+        level.isAcceptableOrUnknown(data['level']!, _levelMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_levelMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {day};
+  @override
+  MorningLegsRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return MorningLegsRow(
+      day: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}day'],
+      )!,
+      level: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}level'],
+      )!,
+    );
+  }
+
+  @override
+  MorningLegs createAlias(String alias) {
+    return MorningLegs(attachedDatabase, alias);
+  }
+
+  @override
+  bool get dontWriteConstraints => true;
+}
+
+class MorningLegsRow extends DataClass implements Insertable<MorningLegsRow> {
+  final String day;
+  final int level;
+  const MorningLegsRow({required this.day, required this.level});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['day'] = Variable<String>(day);
+    map['level'] = Variable<int>(level);
+    return map;
+  }
+
+  MorningLegsCompanion toCompanion(bool nullToAbsent) {
+    return MorningLegsCompanion(day: Value(day), level: Value(level));
+  }
+
+  factory MorningLegsRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return MorningLegsRow(
+      day: serializer.fromJson<String>(json['day']),
+      level: serializer.fromJson<int>(json['level']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'day': serializer.toJson<String>(day),
+      'level': serializer.toJson<int>(level),
+    };
+  }
+
+  MorningLegsRow copyWith({String? day, int? level}) =>
+      MorningLegsRow(day: day ?? this.day, level: level ?? this.level);
+  MorningLegsRow copyWithCompanion(MorningLegsCompanion data) {
+    return MorningLegsRow(
+      day: data.day.present ? data.day.value : this.day,
+      level: data.level.present ? data.level.value : this.level,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MorningLegsRow(')
+          ..write('day: $day, ')
+          ..write('level: $level')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(day, level);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is MorningLegsRow &&
+          other.day == this.day &&
+          other.level == this.level);
+}
+
+class MorningLegsCompanion extends UpdateCompanion<MorningLegsRow> {
+  final Value<String> day;
+  final Value<int> level;
+  final Value<int> rowid;
+  const MorningLegsCompanion({
+    this.day = const Value.absent(),
+    this.level = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  MorningLegsCompanion.insert({
+    required String day,
+    required int level,
+    this.rowid = const Value.absent(),
+  }) : day = Value(day),
+       level = Value(level);
+  static Insertable<MorningLegsRow> custom({
+    Expression<String>? day,
+    Expression<int>? level,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (day != null) 'day': day,
+      if (level != null) 'level': level,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  MorningLegsCompanion copyWith({
+    Value<String>? day,
+    Value<int>? level,
+    Value<int>? rowid,
+  }) {
+    return MorningLegsCompanion(
+      day: day ?? this.day,
+      level: level ?? this.level,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (day.present) {
+      map['day'] = Variable<String>(day.value);
+    }
+    if (level.present) {
+      map['level'] = Variable<int>(level.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MorningLegsCompanion(')
+          ..write('day: $day, ')
+          ..write('level: $level, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class ReferencePerformances extends Table
     with TableInfo<ReferencePerformances, ReferenceRow> {
   @override
@@ -19662,6 +19872,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'manual_trainings_hc_id',
     'CREATE UNIQUE INDEX manual_trainings_hc_id ON manual_trainings (hc_id)',
   );
+  late final MorningLegs morningLegs = MorningLegs(this);
   late final ReferencePerformances referencePerformances =
       ReferencePerformances(this);
   late final Index referencePerformancesRun = Index(
@@ -19792,6 +20003,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     manualTrainings,
     manualTrainingsDay,
     manualTrainingsHcId,
+    morningLegs,
     referencePerformances,
     referencePerformancesRun,
     rejectedSuggestions,
@@ -29280,6 +29492,150 @@ typedef $ManualTrainingsProcessedTableManager =
       ManualTrainingRow,
       PrefetchHooks Function()
     >;
+typedef $MorningLegsCreateCompanionBuilder = MorningLegsCompanion Function({
+  required String day,
+  required int level,
+  Value<int> rowid,
+});
+typedef $MorningLegsUpdateCompanionBuilder = MorningLegsCompanion Function({
+  Value<String> day,
+  Value<int> level,
+  Value<int> rowid,
+});
+
+class $MorningLegsFilterComposer extends Composer<_$AppDatabase, MorningLegs> {
+  $MorningLegsFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get day => $composableBuilder(
+    column: $table.day,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get level => $composableBuilder(
+    column: $table.level,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $MorningLegsOrderingComposer
+    extends Composer<_$AppDatabase, MorningLegs> {
+  $MorningLegsOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get day => $composableBuilder(
+    column: $table.day,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get level => $composableBuilder(
+    column: $table.level,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $MorningLegsAnnotationComposer
+    extends Composer<_$AppDatabase, MorningLegs> {
+  $MorningLegsAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get day =>
+      $composableBuilder(column: $table.day, builder: (column) => column);
+
+  GeneratedColumn<int> get level =>
+      $composableBuilder(column: $table.level, builder: (column) => column);
+}
+
+class $MorningLegsTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          MorningLegs,
+          MorningLegsRow,
+          $MorningLegsFilterComposer,
+          $MorningLegsOrderingComposer,
+          $MorningLegsAnnotationComposer,
+          $MorningLegsCreateCompanionBuilder,
+          $MorningLegsUpdateCompanionBuilder,
+          (
+            MorningLegsRow,
+            BaseReferences<_$AppDatabase, MorningLegs, MorningLegsRow>,
+          ),
+          MorningLegsRow,
+          PrefetchHooks Function()
+        > {
+  $MorningLegsTableManager(_$AppDatabase db, MorningLegs table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $MorningLegsFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $MorningLegsOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $MorningLegsAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> day = const Value.absent(),
+            Value<int> level = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) => MorningLegsCompanion(day: day, level: level, rowid: rowid),
+          createCompanionCallback:
+              ({
+                required String day,
+                required int level,
+                Value<int> rowid = const Value.absent(),
+              }) => MorningLegsCompanion.insert(
+                day: day,
+                level: level,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<MorningLegs, MorningLegsRow>(table),
+                  BaseReferences<_$AppDatabase, MorningLegs, MorningLegsRow>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $MorningLegsProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      MorningLegs,
+      MorningLegsRow,
+      $MorningLegsFilterComposer,
+      $MorningLegsOrderingComposer,
+      $MorningLegsAnnotationComposer,
+      $MorningLegsCreateCompanionBuilder,
+      $MorningLegsUpdateCompanionBuilder,
+      (
+        MorningLegsRow,
+        BaseReferences<_$AppDatabase, MorningLegs, MorningLegsRow>,
+      ),
+      MorningLegsRow,
+      PrefetchHooks Function()
+    >;
 typedef $ReferencePerformancesCreateCompanionBuilder =
     ReferencePerformancesCompanion Function({
       Value<int> id,
@@ -34803,6 +35159,8 @@ class $AppDatabaseManager {
       $RunFeedbackTableManager(_db, _db.runFeedback);
   $ManualTrainingsTableManager get manualTrainings =>
       $ManualTrainingsTableManager(_db, _db.manualTrainings);
+  $MorningLegsTableManager get morningLegs =>
+      $MorningLegsTableManager(_db, _db.morningLegs);
   $ReferencePerformancesTableManager get referencePerformances =>
       $ReferencePerformancesTableManager(_db, _db.referencePerformances);
   $RejectedSuggestionsTableManager get rejectedSuggestions =>

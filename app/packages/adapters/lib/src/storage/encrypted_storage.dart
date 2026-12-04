@@ -39,7 +39,8 @@ class EncryptedStorageSession
         PlanStorage,
         WarningStorage,
         HealthStorage,
-        MorningStorage {
+        MorningStorage,
+        LegFeelingStorage {
   EncryptedStorageSession(this.database, {this.onDeleteAll})
     : runs = DriftRunStore(database),
       markers = DriftRunMarkerStore(database),
@@ -53,6 +54,7 @@ class EncryptedStorageSession
       consents = DriftConsentStore(database),
       subjective = DriftRunSubjectiveStore(database),
       manualTrainings = DriftManualTrainingStore(database),
+      legFeelings = DriftLegFeelingStore(database),
       prediction = DriftPredictionStore(database),
       goals = DriftGoalStore(database),
       plans = DriftPlanRepository(database),
@@ -91,6 +93,8 @@ class EncryptedStorageSession
   final RunSubjectiveStore subjective;
   @override
   final ManualTrainingStore manualTrainings;
+  @override
+  final LegFeelingStore legFeelings;
   @override
   final PredictionStore prediction;
 

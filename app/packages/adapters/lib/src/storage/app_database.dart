@@ -41,11 +41,12 @@ class AppDatabase extends _$AppDatabase {
   /// Kettenversion der Vorverarbeitung an berechneten Werten
   /// (`computed_values.preprocessing_version`, ADR-0004). Version 20:
   /// Kraftarten und Stufe beim Beintraining an nachgetragenen Trainings
-  /// (`manual_trainings.kind`, `leg_level`, DEC-0077, PAR-238). Jede spätere Änderung erhöht die
+  /// (`manual_trainings.kind`, `leg_level`, DEC-0077, PAR-238). Version 21:
+  /// Morgenfrage „Beine“ (`morning_legs`, FR-0225). Jede spätere Änderung erhöht die
   /// Zahl (Literal, damit `drift_dev schema dump` sie lesen kann), ergänzt
   /// einen Eintrag in [migrationSteps] und einen neuen Dump in `drift_schemas/`.
   @override
-  int get schemaVersion => 20;
+  int get schemaVersion => 21;
 
   /// Schritt `n` überführt Version `n` in `n + 1`. Tests hängen für die
   /// nächste Version einen synthetischen Schritt an.
@@ -383,6 +384,10 @@ class AppDatabase extends _$AppDatabase {
       await customStatement('DROP TABLE manual_trainings_old');
       await m.create(manualTrainingsDay);
       await m.create(manualTrainingsHcId);
+    },
+    // 20 -> 21: Morgenfrage „Beine“ (FR-0225), neue Tabelle, leer.
+    20: (Migrator m) async {
+      await m.create(morningLegs);
     },
   };
 
