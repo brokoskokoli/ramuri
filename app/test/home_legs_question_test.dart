@@ -16,6 +16,8 @@ import 'package:running_app/features/run/run_ports.dart';
 import 'package:running_app/features/sensors/sensor_manager.dart';
 import 'package:running_app/features/settings/app_settings.dart';
 import 'package:running_app/l10n/app_localizations.dart';
+import 'package:running_app/l10n/app_localizations_de.dart';
+import 'package:running_app/l10n/app_localizations_en.dart';
 import 'package:running_app/offload_scope.dart';
 import 'package:running_app/ui/ui.dart';
 
@@ -519,5 +521,65 @@ void main() {
     final before = await snapshot();
     await _legs(s).setLegFeeling(_day, LegFeeling.muchWorse);
     expect(await snapshot(), before);
+  });
+
+  // FR-0225, PAR-243: Wortlaut der Frage und der Stufen; keine Wörter aus
+  // PAR-174 und keine Diagnose (FR-0118, FR-0163).
+  group('Texte', () {
+    final forbidden = RegExp(
+      r'erholt|ermüdet|erholungszustand|sicher|verletz|überlastung|'
+      r'muskelschaden|diagnos|krank|bereit|'
+      r'recovered|rested|fatigued|\bsafe|injur|overload|muscle damage|'
+      r'\bfit\b|\bready\b|\bill\b',
+      caseSensitive: false,
+    );
+    List<String> texts(AppLocalizations l) => [
+      l.homeLegsQuestion,
+      l.homeLegsLevel1,
+      l.homeLegsLevel2,
+      l.homeLegsLevel3,
+      l.homeLegsLevel4,
+      l.homeLegsLevel5,
+      l.homeLegsLevelSemantics(3, l.homeLegsLevel3),
+      l.homeLegsComplaints,
+    ];
+
+    test('de: Frage und Stufen wie PAR-243', () {
+      final l = AppLocalizationsDe();
+      expect(texts(l).take(6).toList(), [
+        'Wie fühlen sich deine Beine heute an (Muskelkater, Schwere)?',
+        'viel besser als sonst',
+        'besser als sonst',
+        'wie sonst',
+        'schlechter als sonst',
+        'viel schlechter als sonst',
+      ]);
+    });
+
+    test('en: Frage und Stufen', () {
+      final l = AppLocalizationsEn();
+      expect(texts(l).take(6).toList(), [
+        'How do your legs feel today (soreness, heaviness)?',
+        'much better than usual',
+        'better than usual',
+        'as usual',
+        'worse than usual',
+        'much worse than usual',
+      ]);
+    });
+
+    for (final l in <AppLocalizations>[
+      AppLocalizationsDe(),
+      AppLocalizationsEn(),
+    ]) {
+      test('${l.localeName}: keine Wörter aus PAR-174, keine Diagnose', () {
+        for (final t in texts(l)) {
+          expect(forbidden.hasMatch(t), isFalse, reason: t);
+        }
+        // Die Prüfung greift.
+        expect(forbidden.hasMatch('Das ist eine Diagnose.'), isTrue);
+        expect(forbidden.hasMatch('Injury risk is high.'), isTrue);
+      });
+    }
   });
 }
