@@ -20,24 +20,28 @@ import 'reference_run_picker.dart';
 /// ([referenceFromRun]), geprüft wie eine eingegebene.
 Future<ReferencePerformance?> showReferenceForm(
   BuildContext context, {
-  required DateTime now,
+  required Clock clock,
   required UnitFormatter formatter,
   ReferenceRunLoader? loadRuns,
 }) => showDialog<ReferencePerformance>(
   context: context,
-  builder: (_) =>
-      ReferenceFormDialog(now: now, formatter: formatter, loadRuns: loadRuns),
+  builder: (_) => ReferenceFormDialog(
+    clock: clock,
+    formatter: formatter,
+    loadRuns: loadRuns,
+  ),
 );
 
 class ReferenceFormDialog extends StatefulWidget {
   const ReferenceFormDialog({
     super.key,
-    required this.now,
+    required this.clock,
     required this.formatter,
     this.loadRuns,
   });
 
-  final DateTime now;
+  /// Uhr: „jetzt“ (Anlegezeit) und Ortstag „heute“ in ihrer Zone.
+  final Clock clock;
   final UnitFormatter formatter;
 
   /// Läufe für „Aus einem Lauf übernehmen“; `null`: Weg nicht angeboten.
@@ -58,16 +62,16 @@ class _ReferenceFormDialogState extends State<ReferenceFormDialog> {
   final _hours = TextEditingController();
   final _minutes = TextEditingController();
   final _seconds = TextEditingController();
+
+  /// Gewählter Tag als Datumswert (UTC-Mitternacht).
   late DateTime _date = _today;
   String? _error;
 
   /// Betrifft [_error] die Zeit? Dann steht er direkt unter den Zeitfeldern.
   bool _timeError = false;
 
-  DateTime get _today {
-    final l = widget.now.toLocal();
-    return DateTime(l.year, l.month, l.day);
-  }
+  /// Ortstag „heute“ in der Zone der Uhr (Datumswert).
+  DateTime get _today => calendarDay(widget.clock.now(), widget.clock);
 
   @override
   void dispose() {
@@ -109,7 +113,7 @@ class _ReferenceFormDialogState extends State<ReferenceFormDialog> {
         distanceMeters: meters,
         seconds: seconds.toDouble(),
         date: _date,
-        createdAt: widget.now,
+        createdAt: widget.clock.now(),
       ),
     );
   }
@@ -119,7 +123,7 @@ class _ReferenceFormDialogState extends State<ReferenceFormDialog> {
   void _finish(ReferencePerformance reference) {
     final l10n = AppLocalizations.of(context);
     const params = PredictionParameters();
-    final problem = reference.validate(widget.now, params);
+    final problem = reference.validate(_today, params);
     if (problem != null) {
       setState(() {
         _timeError =
@@ -155,12 +159,12 @@ class _ReferenceFormDialogState extends State<ReferenceFormDialog> {
     FocusManager.instance.primaryFocus?.unfocus();
     final run = await showReferenceRunPicker(
       context,
-      now: widget.now,
+      clock: widget.clock,
       formatter: widget.formatter,
       loadRuns: loadRuns,
     );
     if (run == null || !mounted) return;
-    final reference = referenceFromRun(run, widget.now);
+    final reference = referenceFromRun(run, widget.clock.now());
     if (reference == null) return;
     final total = reference.seconds.round();
     final value = widget.formatter.unit.distanceFromMeters(
@@ -175,8 +179,7 @@ class _ReferenceFormDialogState extends State<ReferenceFormDialog> {
       _hours.text = '${total ~/ 3600}';
       _minutes.text = '${total % 3600 ~/ 60}';
       _seconds.text = '${total % 60}';
-      final d = reference.date.toLocal();
-      _date = DateTime(d.year, d.month, d.day);
+      _date = calendarDate(reference.date);
       _error = null;
       _timeError = false;
     });
@@ -188,14 +191,17 @@ class _ReferenceFormDialogState extends State<ReferenceFormDialog> {
     // benutzten Zeitfelds wieder her, und die Tastatur springt auf (wie im
     // Zielformular, E2E API 36).
     FocusManager.instance.primaryFocus?.unfocus();
+    // Der Kalender rechnet in lokalen Tagen: Datumswerte über ihre Felder
+    // hinein, die Wahl als Datumswert zurück.
+    DateTime local(DateTime d) => DateTime(d.year, d.month, d.day);
     final picked = await showDatePicker(
       context: context,
-      initialDate: _date,
+      initialDate: local(_date),
       firstDate: DateTime(2000),
-      lastDate: _today,
+      lastDate: local(_today),
     );
     if (picked != null && mounted) {
-      setState(() => _date = DateTime(picked.year, picked.month, picked.day));
+      setState(() => _date = calendarDate(picked));
     }
   }
 

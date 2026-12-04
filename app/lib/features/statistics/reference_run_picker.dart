@@ -33,14 +33,14 @@ ReferenceRunLoader storedReferenceRuns({
 /// (FR-0131). Gibt den Lauf zurück oder `null` bei Abbruch.
 Future<PredictionRun?> showReferenceRunPicker(
   BuildContext context, {
-  required DateTime now,
+  required Clock clock,
   required UnitFormatter formatter,
   required ReferenceRunLoader loadRuns,
   PredictionParameters parameters = const PredictionParameters(),
 }) => showDialog<PredictionRun>(
   context: context,
   builder: (_) => ReferenceRunPickerDialog(
-    now: now,
+    clock: clock,
     formatter: formatter,
     loadRuns: loadRuns,
     parameters: parameters,
@@ -50,13 +50,14 @@ Future<PredictionRun?> showReferenceRunPicker(
 class ReferenceRunPickerDialog extends StatefulWidget {
   const ReferenceRunPickerDialog({
     super.key,
-    required this.now,
+    required this.clock,
     required this.formatter,
     required this.loadRuns,
     this.parameters = const PredictionParameters(),
   });
 
-  final DateTime now;
+  /// Uhr: das Fenster zählt Kalendertage in ihrer Zone (FR-0129).
+  final Clock clock;
   final UnitFormatter formatter;
   final ReferenceRunLoader loadRuns;
   final PredictionParameters parameters;
@@ -71,7 +72,8 @@ class _ReferenceRunPickerDialogState extends State<ReferenceRunPickerDialog> {
 
   Future<List<PredictionRun>> _load() async => referenceRunChoices(
     runs: await widget.loadRuns(),
-    now: widget.now,
+    now: widget.clock.now(),
+    clock: widget.clock,
     parameters: widget.parameters,
   );
 
