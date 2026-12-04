@@ -200,6 +200,7 @@ void main() {
     WeekAdjustment? eval(
       double done, {
       List<int?> rpe = const [],
+      List<EasyRunEffort>? runs,
       bool tired = false,
       PlanInputs? inputs,
     }) => evaluateWeekAdjustment(
@@ -207,7 +208,7 @@ void main() {
       inputs: inputs ?? i,
       today: _mon(1),
       doneMinutes: done,
-      recentEasyRpe: rpe,
+      recentEasyRuns: runs ?? [for (final r in rpe) EasyRunEffort(r)],
       fatigueReported: tired,
     );
     final planned = _minutes(g, i, 0);
@@ -296,6 +297,175 @@ void main() {
       final a = eval(0)!;
       expect(_minutes(g, a.inputs, 0 + 1), planned);
       expect(a.inputs.anchor, _mon(1));
+    });
+  });
+
+  group('PAR-242 lockere Läufe an Abstandstagen (PAR-201)', () {
+    final g = _goal();
+    final i = _inputs(g);
+    final planned = _minutes(g, i, 0);
+    final nextMin = _minutes(g, i, 1);
+    // Bewertete Woche 0: Montag 9.11. bis Sonntag 15.11.2026.
+    DateTime day(int n) => _mon(0).add(Duration(days: n));
+    ManualTraining training(
+      int n,
+      LegTrainingLevel? level, {
+      ManualTrainingKind kind = ManualTrainingKind.strengthLegs,
+    }) => ManualTraining(
+      day: day(n),
+      kind: kind,
+      duration: const Duration(minutes: 45),
+      rpe: 7,
+      legLevel: level,
+    );
+
+    /// Lockere Läufe (Tag in Woche 0, RPE), ältester zuerst; der Abstandstag
+    /// kommt aus [legRestDays] der Nachträge, wie im Leser.
+    WeekAdjustment? eval(
+      List<(int, int?)> runs, {
+      List<ManualTraining> trainings = const [],
+      bool tired = false,
+    }) {
+      final rest = legRestDays(trainings);
+      return evaluateWeekAdjustment(
+        goal: g,
+        inputs: i,
+        today: _mon(1),
+        doneMinutes: planned.toDouble(),
+        recentEasyRuns: [
+          for (final (n, rpe) in runs)
+            EasyRunEffort(rpe, legRest: rest.containsKey(day(n))),
+        ],
+        fatigueReported: tired,
+      );
+    }
+
+    void expectCut(WeekAdjustment? a) {
+      expect(a, isNotNull);
+      expect(a!.reasons, {WeekAdjustmentReason.fatigue});
+      expect(_minutes(g, a.inputs, 1), (nextMin * 0.9).round());
+      expect(a.inputs.noHardUntil, _mon(1).add(const Duration(days: 6)));
+    }
+
+    // RPE 6 am Montag, RPE 7 am Donnerstag, RPE 4 am Samstag.
+    const runs = [(0, 6), (3, 7), (5, 4)];
+
+    test('ohne Beintraining: −10 % und keine harte Einheit, wie heute', () {
+      expectCut(eval(runs));
+    });
+
+    test('„mittel“ am Vortag: Lauf mit RPE 7 zählt nicht, keine Kürzung; '
+        'am zweiten Tag danach zählt er wieder', () {
+      expect(
+        eval(runs, trainings: [training(2, LegTrainingLevel.moderate)]),
+        isNull,
+      );
+      expectCut(
+        eval(runs, trainings: [training(1, LegTrainingLevel.moderate)]),
+      );
+    });
+
+    test('„hart“: am ersten und zweiten Tag danach keine Kürzung, am dritten '
+        'zählt er wieder', () {
+      expect(
+        eval(runs, trainings: [training(2, LegTrainingLevel.hard)]),
+        isNull,
+      );
+      expect(
+        eval(runs, trainings: [training(1, LegTrainingLevel.hard)]),
+        isNull,
+      );
+      // Training am Montag: Abstandstage Dienstag und Mittwoch; der Lauf am
+      // Montag (Tag des Trainings) und der am Donnerstag zählen.
+      expectCut(eval(runs, trainings: [training(0, LegTrainingLevel.hard)]));
+    });
+
+    test('„leicht“ am Vortag: der Lauf zählt wie heute', () {
+      expectCut(eval(runs, trainings: [training(2, LegTrainingLevel.light)]));
+    });
+
+    test('„Kraft Oberkörper/Rumpf“ am Vortag: keine Abstandstage, der Lauf '
+        'zählt', () {
+      expectCut(
+        eval(
+          runs,
+          trainings: [
+            training(2, null, kind: ManualTrainingKind.strengthUpper),
+          ],
+        ),
+      );
+    });
+
+    test('Fenster: RPE 7 (Abstandstag), 6, 6 kürzt; 7 (Abstandstag), '
+        '7 (Abstandstag), 6 nicht; ein älterer Lauf rückt nicht nach', () {
+      const rest = EasyRunEffort(7, legRest: true);
+      Set<WeekAdjustmentReason>? reasons(List<EasyRunEffort> r) =>
+          evaluateWeekAdjustment(
+            goal: g,
+            inputs: i,
+            today: _mon(1),
+            doneMinutes: planned.toDouble(),
+            recentEasyRuns: r,
+          )?.reasons;
+      expect(reasons(const [rest, EasyRunEffort(6), EasyRunEffort(6)]), {
+        WeekAdjustmentReason.fatigue,
+      });
+      expect(reasons(const [rest, rest, EasyRunEffort(6)]), isNull);
+      // Ohne die Ausnahme wären es 3 von 3; der ältere Lauf mit RPE 9 liegt
+      // außerhalb der letzten 3 und zählt nicht.
+      expect(
+        reasons(const [EasyRunEffort(9), rest, rest, EasyRunEffort(6)]),
+        isNull,
+      );
+      // Gleiche Folge über Kalendertage (Leser-Rechnung): Läufe Montag (9),
+      // Mittwoch und Donnerstag nach „hart“ am Dienstag, Samstag (6).
+      expect(
+        eval(
+          const [(0, 9), (2, 7), (3, 7), (5, 6)],
+          trainings: [training(1, LegTrainingLevel.hard)],
+        ),
+        isNull,
+      );
+    });
+
+    test('Grenze RPE: am Abstandstag zählt weder 6 noch 10; außerhalb zählt '
+        '6, aber nicht 5', () {
+      final legs = [training(2, LegTrainingLevel.moderate)];
+      // Donnerstag ist Abstandstag, Samstag nicht.
+      expect(eval(const [(3, 6), (5, 6)], trainings: legs), isNull);
+      expect(eval(const [(3, 10), (5, 6)], trainings: legs), isNull);
+      expect(eval(const [(3, 10), (5, 10)], trainings: legs), isNull);
+      expectCut(eval(const [(3, 6), (5, 6)]));
+      expectCut(eval(const [(3, 10), (5, 6)]));
+      expectCut(eval(const [(0, 6), (3, 10), (5, 6)], trainings: legs));
+      expect(eval(const [(0, 5), (3, 10), (5, 6)], trainings: legs), isNull);
+      expect(eval(const [(0, 5), (5, 6)]), isNull);
+      expect(
+        const EasyRunEffort(
+          6,
+          legRest: true,
+        ).countsAsHard(const PlanParameters()),
+        isFalse,
+      );
+      expect(
+        const EasyRunEffort(6).countsAsHard(const PlanParameters()),
+        isTrue,
+      );
+      expect(
+        const EasyRunEffort(5).countsAsHard(const PlanParameters()),
+        isFalse,
+      );
+      expect(
+        const EasyRunEffort(null).countsAsHard(const PlanParameters()),
+        isFalse,
+      );
+    });
+
+    test('gemeldete Ermüdung (PAR-188) kürzt auch, wenn alle Läufe an '
+        'Abstandstagen liegen', () {
+      final legs = [training(2, LegTrainingLevel.hard)];
+      expect(eval(const [(3, 8), (4, 8)], trainings: legs), isNull);
+      expectCut(eval(const [(3, 8), (4, 8)], trainings: legs, tired: true));
     });
   });
 
@@ -972,7 +1142,7 @@ void main() {
                 today: _mon(k),
                 doneMinutes: done,
                 plannedMinutes: prev,
-                recentEasyRpe: rpe,
+                recentEasyRuns: [for (final r in rpe) EasyRunEffort(r)],
               );
               if (a != null) {
                 inputs = a.inputs;
@@ -1027,7 +1197,11 @@ void main() {
           inputs: inputs,
           today: _mon(k),
           doneMinutes: planned * (k.isEven ? 1.0 : 1.6),
-          recentEasyRpe: const [3, 5, 4],
+          recentEasyRuns: const [
+            EasyRunEffort(3),
+            EasyRunEffort(5),
+            EasyRunEffort(4),
+          ],
         );
         expect(a, isNull, reason: 'Woche $k');
       }

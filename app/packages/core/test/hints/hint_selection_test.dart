@@ -409,6 +409,108 @@ void main() {
       );
     });
 
+    group('PAR-242 Einheit an einem Abstandstag', () {
+      ManualTraining legs(
+        int daysAgo,
+        LegTrainingLevel? level, {
+        ManualTrainingKind kind = ManualTrainingKind.strengthLegs,
+      }) => ManualTraining(
+        day: ago(daysAgo),
+        kind: kind,
+        duration: const Duration(minutes: 45),
+        rpe: 7,
+        legLevel: level,
+      );
+      HintCode? withLegs(
+        List<EasyPlanFeedback> easy,
+        List<ManualTraining> legTrainings, {
+        PlanAdaptationMode mode = PlanAdaptationMode.fixed,
+      }) => code(
+        HintInputs(
+          today: today,
+          plannedToday: planned,
+          easyPlanned: easy,
+          legRest: legRestDays(legTrainings),
+          adaptation: mode,
+        ),
+      );
+      // RPE 6 vor 2 Tagen, RPE 7 vor 4 Tagen, RPE 3 vor 6 Tagen.
+      final easy = [e(2, 6), e(4, 7), e(6, 3)];
+
+      test('2 von 3 mit RPE ≥ 6, eine am Abstandstag: kein Hinweis, in '
+          'beiden Modi', () {
+        for (final mode in PlanAdaptationMode.values) {
+          expect(
+            withLegs(easy, [legs(3, LegTrainingLevel.moderate)], mode: mode),
+            isNull,
+            reason: 'mittel, ${mode.name}',
+          );
+          expect(
+            withLegs(easy, [legs(5, LegTrainingLevel.hard)], mode: mode),
+            isNull,
+            reason: 'hart, erster Tag, ${mode.name}',
+          );
+          expect(
+            withLegs(easy, [legs(6, LegTrainingLevel.hard)], mode: mode),
+            isNull,
+            reason: 'hart, zweiter Tag, ${mode.name}',
+          );
+        }
+      });
+
+      test('beide außerhalb der Abstandstage: Hinweis wie heute, in beiden '
+          'Modi', () {
+        for (final mode in PlanAdaptationMode.values) {
+          expect(
+            withLegs(easy, const [], mode: mode),
+            HintCode.effortAbovePlan,
+          );
+          // „mittel“ vor 7 Tagen: Abstandstag ist der mit RPE 3.
+          expect(
+            withLegs(easy, [legs(7, LegTrainingLevel.moderate)], mode: mode),
+            HintCode.effortAbovePlan,
+          );
+          // „mittel“ vor 6 Tagen: Abstandstag vor 5 Tagen; die Einheit vor
+          // 4 Tagen (zweiter Tag danach) zählt wieder.
+          expect(
+            withLegs(easy, [legs(6, LegTrainingLevel.moderate)], mode: mode),
+            HintCode.effortAbovePlan,
+          );
+          // „hart“ vor 7 Tagen: dritter Tag danach zählt wieder.
+          expect(
+            withLegs(easy, [legs(7, LegTrainingLevel.hard)], mode: mode),
+            HintCode.effortAbovePlan,
+          );
+          expect(
+            withLegs(easy, [legs(3, LegTrainingLevel.light)], mode: mode),
+            HintCode.effortAbovePlan,
+          );
+          expect(
+            withLegs(easy, [
+              legs(3, null, kind: ManualTrainingKind.strengthUpper),
+            ], mode: mode),
+            HintCode.effortAbovePlan,
+          );
+        }
+      });
+
+      test('die Einheit am Abstandstag bleibt im Fenster: ältere rücken nicht '
+          'nach; RPE 10 am Abstandstag zählt nicht', () {
+        final legRest = [legs(2, LegTrainingLevel.moderate)];
+        // Letzte 3: RPE 7 (Abstandstag), 6, 3; davor zweimal RPE 9.
+        final window = [e(1, 7), e(2, 6), e(4, 3), e(6, 9), e(8, 9)];
+        expect(withLegs(window, const []), HintCode.effortAbovePlan);
+        expect(withLegs(window, legRest), isNull);
+        expect(
+          withLegs(
+            [e(2, 10), e(4, 3), e(6, 6)],
+            [legs(3, LegTrainingLevel.moderate)],
+          ),
+          isNull,
+        );
+      });
+    });
+
     test('ohne geplante Einheit heute oder bei Ruhetag: kein Hinweis', () {
       expect(code(inputs(easy: [e(2, 7), e(4, 7), e(6, 7)])), isNull);
       expect(

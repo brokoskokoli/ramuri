@@ -192,7 +192,7 @@ Intensive Trainingseinheiten sollen normalerweise nicht ohne ausreichende Erholu
 ### FR-0224 — Harte Läufe nach Beintraining
 - **Status:** Approved | **Phase:** 2, 3 (Lockerung bei „adaptiv“)
 - **Quelle:** SRC-003 (Maintainer 2026-11-21 und 2026-11-22, DEC-0077)
-- **Verwandt:** FR-0152, FR-0199, FR-0216, PAR-238, PAR-239, PAR-240, PAR-241, OQ-0058
+- **Verwandt:** FR-0152, FR-0199, FR-0216, PAR-238, PAR-239, PAR-240, PAR-241, PAR-242, OQ-0058
 
 Nach einem mittleren oder harten Beintraining (Nachtrag „Kraft Beine/Hüfte“, PAR-238) gelten der Folgetag bzw. die beiden Folgetage wie nach einer harten Einheit: An diesen Abstandstagen gibt es keine harte Laufeinheit (PAR-239). Bei „adaptiv“ wird die harte Einheit automatisch locker, mit Begründung; bei „fix“ erscheint nur ein Hinweis (PAR-241, FR-0216). Nach „hart“ bekommt am Folgetag auch der lockere Lauf einen Hinweis, ohne Planänderung (PAR-240).
 
@@ -204,6 +204,7 @@ Nach einem mittleren oder harten Beintraining (Nachtrag „Kraft Beine/Hüfte“
 - [ ] Der lange Lauf an einem Abstandstag bleibt; es erscheint nur ein Hinweis.
 - [ ] Ein gemeldetes Warnsignal hat Vorrang (FR-0203).
 - [ ] Krafttraining zählt nie über seine RPE als absolvierte intensive Einheit (PAR-058).
+- [ ] Ein lockerer Lauf an einem Abstandstag zählt mit seiner RPE nicht als zu schwer und kürzt die Folgewoche nicht (PAR-242).
 - [ ] Die Texte beschreiben nur die Angabe und empfehlen ein Training, ohne Diagnose (PAR-174, FR-0118).
 
 ### FR-0153 — Rangfolge für die Ableitung der Zielintensität

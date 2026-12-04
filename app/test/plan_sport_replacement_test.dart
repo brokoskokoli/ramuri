@@ -333,14 +333,16 @@ void main() {
       final id = await e.sport(15, minutes: tue.minutes, rpe: 6);
       final fri = await e.run(18, minutes: 40, rpe: 6);
       expect(await e.assign(18, fri), PlanActionResult.done);
-      expect((await e.reader.weekEvidence(_day(21))).recentEasyRpe, [6]);
+      expect((await e.reader.weekEvidence(_day(21))).recentEasyRuns, const [
+        EasyRunEffort(6),
+      ]);
       expect(await e.assign(15, id), PlanActionResult.done);
       final ev = await e.reader.weekEvidence(_day(21));
-      expect(ev.recentEasyRpe, [6, 6]);
+      expect(ev.recentEasyRuns, const [EasyRunEffort(6), EasyRunEffort(6)]);
       // Zwei von drei lockeren Einheiten mit RPE ≥ 6: −10 % (PAR-201).
       const p = PlanParameters();
       expect(
-        ev.recentEasyRpe.where((r) => r != null && r >= p.fatigueRpe).length,
+        ev.recentEasyRuns.where((r) => r.countsAsHard(p)).length,
         greaterThanOrEqualTo(p.fatigueRuns),
       );
     });

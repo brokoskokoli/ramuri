@@ -462,6 +462,92 @@ void main() {
     );
   });
 
+  group('PAR-242: Einheit an einem Abstandstag zählt für PAR-182 nicht als '
+      'RPE ≥ 6 (Tag der Einheit)', () {
+    Future<void> legs(int daysAgo, LegTrainingLevel level) =>
+        w.session.manualTrainings.add(
+          ManualTraining(
+            day: ago(daysAgo),
+            kind: ManualTrainingKind.strengthLegs,
+            duration: const Duration(minutes: 45),
+            rpe: 8,
+            legLevel: level,
+          ),
+        );
+
+    /// Lauf von Ortszeit [from] bis [to] (als UTC-Felder) bei Versatz
+    /// [offset], mit [rpe], einer locker geplanten Einheit am Tag
+    /// [unitDaysAgo] zugeordnet.
+    Future<void> easyRun(
+      int unitDaysAgo,
+      DateTime from,
+      DateTime to,
+      Duration offset,
+      int rpe,
+      int id,
+    ) async {
+      final run = await w.session.runs.create(
+        startedAt: from.subtract(offset),
+        mode: RunMode.gps,
+      );
+      await w.session.runs.setState(
+        run.id,
+        RunState.finished,
+        endedAt: to.subtract(offset),
+        endedUtcOffset: offset,
+      );
+      await w.session.subjective.save(run.id, RunSubjective(rpe: rpe));
+      plan(unitDaysAgo, PlanUnitKind.easy, runId: run.id, id: id);
+    }
+
+    /// Drei locker geplante Einheiten: vor 2 Tagen RPE 7 über Mitternacht
+    /// (23:30 bis 00:20 des Folgetags), vor 4 Tagen RPE 6, vor 6 Tagen
+    /// RPE 3; heute eine lockere Einheit.
+    Future<HintService> seed(Duration offset) async {
+      DateTime local(int daysAgo, int h, int m) =>
+          ago(daysAgo).add(Duration(hours: h, minutes: m));
+      await easyRun(2, local(2, 23, 30), local(1, 0, 20), offset, 7, 10);
+      await easyRun(4, local(4, 9, 0), local(4, 9, 40), offset, 6, 11);
+      await easyRun(6, local(6, 9, 0), local(6, 9, 40), offset, 3, 12);
+      plan(0, PlanUnitKind.easy, id: 13);
+      return HintService(
+        session: w.session,
+        clock: FakeClock(
+          today.add(const Duration(hours: 12)).subtract(offset),
+          utcOffset: offset,
+        ),
+      );
+    }
+
+    for (final offset in const [Duration(hours: -8), Duration(hours: 14)]) {
+      test('Versatz ${offset.inHours} h: ohne Beintraining Hinweis wie '
+          'heute', () async {
+        final h = (await (await seed(offset)).today()).hint!;
+        expect(h.code, HintCode.effortAbovePlan);
+        expect(h.evidenceOf(EvidenceKey.easyRunsAboveRpe), 2);
+      });
+
+      test('Versatz ${offset.inHours} h: „mittel“ vor 3 Tagen, Lauf über '
+          'Mitternacht vom Abstandstag in den Folgetag zählt nach dem Tag '
+          'der Einheit nicht, kein Hinweis', () async {
+        await legs(3, LegTrainingLevel.moderate);
+        final h = (await (await seed(offset)).today()).hint;
+        expect(h?.code, isNot(HintCode.effortAbovePlan));
+      });
+
+      test(
+        'Versatz ${offset.inHours} h: „mittel“ vor 2 Tagen: Abstandstag '
+        'ist erst der Folgetag (Ende des Laufs), die Einheit zählt',
+        () async {
+          await legs(2, LegTrainingLevel.moderate);
+          final h = (await (await seed(offset)).today()).hint!;
+          expect(h.code, HintCode.effortAbovePlan);
+          expect(h.evidenceOf(EvidenceKey.easyRunsAboveRpe), 2);
+        },
+      );
+    }
+  });
+
   group('PAR-178 mit anderer Sportart (PAR-233)', () {
     Future<int> setUpWeeks() async {
       await LoadSettings.saveAllRecorded(

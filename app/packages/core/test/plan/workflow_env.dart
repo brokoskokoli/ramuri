@@ -107,7 +107,7 @@ class WorkflowReader implements PlanWorkflowReader {
       plannedMinutes: week.isEmpty
           ? null
           : week.fold<int>(0, (a, u) => a + u.minutes),
-      recentEasyRpe: const [],
+      recentEasyRuns: const [],
       fatigueReported: false,
     );
   }

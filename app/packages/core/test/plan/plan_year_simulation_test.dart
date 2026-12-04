@@ -177,7 +177,7 @@ Future<_Result> _simulate(_Scenario sc) async {
         today: today,
         doneMinutes: weekMinutes(lastMonday, doneByDay).toDouble(),
         plannedMinutes: planned > 0 ? planned : null,
-        recentEasyRpe: List.of(easyRpe),
+        recentEasyRuns: [for (final r in easyRpe) EasyRunEffort(r)],
         fatigueReported:
             sc.fatigueReportedWeek != null &&
             lastMonday == _monday(_day(sc.fatigueReportedWeek! * 7)),
