@@ -105,7 +105,7 @@ class _Env {
   /// Öffnen am Montag die Woche neu; nicht Teil dieser Regel).
   Future<void> checked() => session.settings.set(
     planLastCheckDayKey,
-    _iso(calendarDay(clock.now())),
+    _iso(calendarDay(clock.now(), clock)),
     at: clock.now(),
   );
 
@@ -650,7 +650,7 @@ void main() {
         plans: e.plans,
         settings: e.session.settings,
         trigger: PlanTrigger.weekly,
-        today: calendarDay(e.clock.now()),
+        today: calendarDay(e.clock.now(), e.clock),
         now: e.clock.now(),
         reason: 'noIncrease',
         inputs: last.inputs.copyWith(anchor: _day(14), startWeeklyMinutes: 100),
@@ -658,7 +658,7 @@ void main() {
       expect(
         planCorrectedDownThisWeek(
           await e.plans.history(),
-          calendarDay(e.clock.now()),
+          calendarDay(e.clock.now(), e.clock),
         ),
         isTrue,
       );

@@ -1,3 +1,4 @@
+import '../../ports/clock.dart';
 import '../calendar/calendar_day.dart';
 import 'prediction_level.dart';
 import 'prediction_parameters.dart';
@@ -92,10 +93,13 @@ class PerformancePrediction {
 }
 
 /// Allgemeine Leistungsschätzung (FR-0128 bis FR-0132, FR-0134). Reine
-/// Funktion aus Referenzen, Läufen und [now]. Die Zielprognose (FR-0133) ist
-/// davon getrennt (siehe `goal_prediction.dart`).
+/// Funktion aus Referenzen, Läufen und [now]. Kalendertage (heute, Alter der
+/// Referenz, Fenster) zählen in der Zone von [clock]; Datum von Referenz und
+/// Lauf sind Datumswerte. Die Zielprognose (FR-0133) ist davon getrennt
+/// (siehe `goal_prediction.dart`).
 PerformancePrediction predictPerformance({
   required DateTime now,
+  required Clock clock,
   required Iterable<ReferencePerformance> references,
   required Iterable<PredictionRun> runs,
   bool hasVo2maxEstimate = false,
@@ -106,14 +110,14 @@ PerformancePrediction predictPerformance({
   // Ist keine brauchbar, aber eine gespeichert, zeigt die Prognose wie K49
   // „Referenz ungültig“ mit dem Grund der jüngsten gespeicherten.
   final ref = activeReference(references, p);
+  final today = calendarDay(now, clock);
   final problem = ref != null
-      ? ref.validate(now, p)
-      : newestReference(references)?.validate(now, p);
+      ? ref.validate(today, p)
+      : newestReference(references)?.validate(today, p);
   final valid = problem == null ? ref : null;
-  final today = calendarDay(now);
   final pastRuns = [
     for (final r in runs)
-      if (!calendarDay(r.date).isAfter(today)) r,
+      if (!calendarDate(r.date).isAfter(today)) r,
   ];
 
   PredictionReason? blocker;
@@ -123,7 +127,7 @@ PerformancePrediction predictPerformance({
     blocker = hasVo2maxEstimate
         ? PredictionReason.onlyVo2max
         : PredictionReason.noReference;
-  } else if (daysBetween(ref.date, now) > p.maxReferenceAgeDays) {
+  } else if (daysBetweenDates(ref.date, today) > p.maxReferenceAgeDays) {
     blocker = PredictionReason.referenceTooOld;
   } else if (_longestGap(ref.date, pastRuns, today) >=
       p.maxPauseDaysExclusive) {
@@ -145,7 +149,7 @@ PerformancePrediction predictPerformance({
       );
       continue;
     }
-    results.add(_assess(valid, d, now, pastRuns, weeks, p));
+    results.add(_assess(valid, d, today, pastRuns, weeks, p));
   }
 
   final level = results
@@ -153,7 +157,7 @@ PerformancePrediction predictPerformance({
       .reduce((a, b) => a.index >= b.index ? a : b);
   final windowStart = today.subtract(Duration(days: p.regularityWeeks * 7 - 1));
   final recent = pastRuns
-      .where((r) => !calendarDay(r.date).isBefore(windowStart))
+      .where((r) => !calendarDate(r.date).isBefore(windowStart))
       .length;
   return PerformancePrediction(
     reference: valid,
@@ -161,7 +165,7 @@ PerformancePrediction predictPerformance({
     distances: results,
     metadata: PredictionMetadata(
       calculatedAt: now,
-      dataFrom: valid == null ? null : calendarDay(valid.date),
+      dataFrom: valid == null ? null : calendarDate(valid.date),
       dataTo: today,
       measurementCount: (valid == null ? 0 : 1) + (valid == null ? 0 : recent),
       sources: [
@@ -182,7 +186,7 @@ PerformancePrediction predictPerformance({
 DistancePrediction _assess(
   ReferencePerformance ref,
   PredictionDistance d,
-  DateTime now,
+  DateTime today,
   List<PredictionRun> runs,
   int weeks,
   PredictionParameters p,
@@ -193,7 +197,7 @@ DistancePrediction _assess(
     referenceMeters: ref.distanceMeters,
     targetMeters: d.meters,
   );
-  final age = daysBetween(ref.date, now);
+  final age = daysBetweenDates(ref.date, today);
   final ratio = distanceRatio(d.meters, ref.distanceMeters);
 
   final sufficientLimits = <PredictionReason>[
@@ -217,7 +221,7 @@ DistancePrediction _assess(
       limits: sufficientLimits,
     );
   }
-  final longest = _longestRunSeconds(runs, now, p);
+  final longest = _longestRunSeconds(runs, today, p);
   final goodLimits = <PredictionReason>[
     if (ref.kind != ReferenceKind.race) PredictionReason.referenceIsTest,
     if (age > p.goodMaxAgeDays) PredictionReason.referenceAge,
@@ -246,12 +250,12 @@ DistancePrediction _assess(
 /// Längster Abstand in Tagen zwischen Referenzdatum, Lauftagen danach und
 /// heute (PAR-143, PAR-202).
 int _longestGap(DateTime refDate, List<PredictionRun> runs, DateTime today) {
-  final start = calendarDay(refDate);
+  final start = calendarDate(refDate);
   final days = <DateTime>{
     start,
     today,
     for (final r in runs)
-      if (!calendarDay(r.date).isBefore(start)) calendarDay(r.date),
+      if (!calendarDate(r.date).isBefore(start)) calendarDate(r.date),
   }.toList()..sort();
   var longest = 0;
   for (var i = 1; i < days.length; i++) {
@@ -270,7 +274,7 @@ int _regularWeeks(
 ) {
   final counts = List<int>.filled(p.regularityWeeks, 0);
   for (final r in runs) {
-    final offset = today.difference(calendarDay(r.date)).inDays;
+    final offset = daysBetweenDates(r.date, today);
     if (offset < 0 || offset >= p.regularityWeeks * 7) continue;
     counts[offset ~/ 7]++;
   }
@@ -281,12 +285,12 @@ int _regularWeeks(
 /// eingeschlossen); 0 ohne Läufe.
 double _longestRunSeconds(
   List<PredictionRun> runs,
-  DateTime now,
+  DateTime today,
   PredictionParameters p,
 ) {
   var longest = 0.0;
   for (final r in runs) {
-    final age = daysBetween(r.date, now);
+    final age = daysBetweenDates(r.date, today);
     if (age >= 0 && age < p.goodLongestRunDays && r.movingSeconds > longest) {
       longest = r.movingSeconds;
     }

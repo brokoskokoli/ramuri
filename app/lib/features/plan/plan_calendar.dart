@@ -154,7 +154,7 @@ class _PlanCalendarState extends State<PlanCalendar> {
     if (target != _scroll.offset) _scroll.jumpTo(target);
   }
 
-  DateTime get _today => calendarDay(widget.clock.now());
+  DateTime get _today => calendarDay(widget.clock.now(), widget.clock);
 
   /// Montag der Ankerwoche der neuesten Fassung.
   DateTime? get _anchorMonday {

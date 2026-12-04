@@ -32,16 +32,17 @@ Future<int> addRef(
   int daysAgo = 20,
   String? runId,
 }) {
-  final n = d.clock.now().toLocal();
+  final today = calendarDay(d.clock.now(), d.clock);
   return _store(d).addReference(
     ReferencePerformance(
       kind: kind,
       distanceMeters: meters,
       seconds: seconds,
-      date: DateTime(n.year, n.month, n.day - daysAgo),
+      date: today.subtract(Duration(days: daysAgo)),
       createdAt: d.clock.now(),
       runId: runId,
     ),
+    today: today,
   );
 }
 
@@ -132,8 +133,10 @@ class _GatedStore implements PredictionStore {
   }
 
   @override
-  Future<int> addReference(ReferencePerformance reference) =>
-      _inner.addReference(reference);
+  Future<int> addReference(
+    ReferencePerformance reference, {
+    required DateTime today,
+  }) => _inner.addReference(reference, today: today);
   @override
   Future<void> deleteReference(int id) => _inner.deleteReference(id);
 
@@ -1212,7 +1215,7 @@ void main() {
       expect(r.runId, '$id');
       expect(r.distanceMeters, closeTo(5040, 60));
       expect(r.seconds, closeTo(24 * 60, 5));
-      expect(calendarDay(r.date), calendarDay(_at(10)));
+      expect(r.date, calendarDay(_at(10), d.clock));
       expect(changes.revision, 1);
       expect(txt('prediction_reference'), contains('bestätigter Lauf'));
       expect(txt('prediction_reference'), contains('5,0'));
@@ -1232,7 +1235,7 @@ void main() {
         clock: d.clock,
       ).load(withPaceSamples: false);
       final short = overview.firstWhere(
-        (r) => calendarDay(r.date) == calendarDay(_at(2)),
+        (r) => r.date == calendarDay(_at(2), d.clock),
       );
       expect(short.distanceMeters, lessThan(3000));
       expect(short.distanceMeters, greaterThan(2900));

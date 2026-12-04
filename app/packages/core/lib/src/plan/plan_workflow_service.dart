@@ -233,7 +233,8 @@ class PlanWorkflowService {
   SettingsPlanAdaptationStore get _adaptation =>
       SettingsPlanAdaptationStore(session.settings);
 
-  DateTime _today() => calendarDay(clock.now());
+  /// Ortstag „heute“ in der Zone der Uhr (Datumswert).
+  DateTime _today() => calendarDay(clock.now(), clock);
 
   /// Was die Prüfung beim Öffnen tun muss, in dieser Reihenfolge: Ziel ohne
   /// Fassung → `create`; Ziel weicht von der neuesten Fassung ab →

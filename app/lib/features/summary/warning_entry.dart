@@ -46,7 +46,7 @@ Future<void> Function(bool yes)? warningEntry({
   final writes = PlanWriteQueue.of(session);
   return (yes) => writes.run(() async {
     final now = clock.now();
-    final today = calendarDay(now);
+    final today = calendarDay(now, clock);
     if (yes) {
       // Wie auf der Plan-Seite: erst das Signal speichern, dann die
       // Ruhetag-Fassung. Scheitert die Fassung, bleibt das Signal und der

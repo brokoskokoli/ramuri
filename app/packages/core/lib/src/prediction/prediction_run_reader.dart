@@ -8,7 +8,7 @@ import '../offload.dart';
 import '../statistics/run_overview.dart';
 import 'prediction_parameters.dart';
 import 'prediction_run.dart';
-import '../calendar/calendar_day.dart' show calendarDay;
+import '../calendar/calendar_day.dart' show calendarDate, parseIsoDay;
 
 /// Baut [PredictionRun] aus den vorhandenen Daten, ohne neue Rechnung:
 /// Bewegungszeit und Distanz aus der Kurzfassung des Laufs
@@ -42,7 +42,7 @@ class PredictionRunReader {
   /// (Rohdaten nicht lesbar) oder ohne Zeit außerhalb von Positionslücken fehlen.
   ///
   /// [paceSince]: Tempowerte (und damit die Wiedergabe) nur für Läufe ab diesem
-  /// Kalendertag; ältere bleiben ohne `paceSamples`. Die Oberfläche setzt hier
+  /// Kalendertag (Datumswert, UTC-Mitternacht); ältere bleiben ohne `paceSamples`. Die Oberfläche setzt hier
   /// die Grenze der Referenzgültigkeit (182 Tage), ältere Läufe können keinen
   /// Vorschlag mehr auslösen. [noPaceFor]: Läufe (Lauf-IDs), die schon Referenz
   /// sind oder abgelehnt wurden; für sie entfällt die Wiedergabe.
@@ -69,15 +69,14 @@ class PredictionRunReader {
       final moving = o.paceTime;
       if (o.readFailed || moving == null || moving <= Duration.zero) continue;
       final meters = o.distanceMeters;
-      final date = DateTime.parse(dayOfRun(o.run));
+      final date = parseIsoDay(dayOfRun(o.run));
       final rpe = subjective[o.run.id]?.subjective.rpe;
       List<double>? pace;
       if (withPaceSamples &&
           rpe != null &&
           rpe >= parameters.suggestionMinimumRpe &&
           !noPaceFor.contains('${o.run.id}') &&
-          (paceSince == null ||
-              !calendarDay(date).isBefore(calendarDay(paceSince))) &&
+          (paceSince == null || !date.isBefore(calendarDate(paceSince))) &&
           meters != null &&
           meters >= parameters.suggestionMinimumMeters) {
         pace = await _paceSamples(o);

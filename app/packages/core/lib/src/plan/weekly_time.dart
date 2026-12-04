@@ -1,5 +1,5 @@
 import '../goals/training_goal.dart';
-import '../calendar/calendar_day.dart' show calendarDay;
+import '../calendar/calendar_day.dart' show calendarDate;
 import 'plan_parameters.dart';
 
 /// Phase einer Planwoche (FR-0141). Weitere Phasen sind nicht vorgesehen.
@@ -82,22 +82,11 @@ int peakWeeklyMinutes({
   PlanParameters parameters = const PlanParameters(),
 }) => (longestRunMinutes / parameters.longestRunShare(runDays)).ceil();
 
-/// Kalendertag im Plan als UTC-Mitternacht, die einzige Stelle für `src/plan`.
-/// Ein Wert, der schon UTC-Mitternacht ist, ist ein Kalendertag und bleibt
-/// unverändert; `calendarDay` würde ihn westlich von UTC auf den Vortag
-/// legen. Alles andere (lokale Zeit, UTC-Zeitpunkt) zählt als Zeitpunkt und
-/// wird wie bei `calendarDay` im Ortstag gelesen.
-DateTime planDay(DateTime t) {
-  if (t.isUtc &&
-      t.hour == 0 &&
-      t.minute == 0 &&
-      t.second == 0 &&
-      t.millisecond == 0 &&
-      t.microsecond == 0) {
-    return t;
-  }
-  return calendarDay(t);
-}
+/// Kalendertag im Plan als Datumswert (UTC-Mitternacht), die einzige Stelle
+/// für `src/plan`. Plan-Tage sind Datumswerte: Der Tag kommt aus den Feldern
+/// Jahr, Monat und Tag von [t]. Ein Zeitpunkt bekommt seinen Tag vorher über
+/// `calendarDay(t, clock)`.
+DateTime planDay(DateTime t) => calendarDate(t);
 
 DateTime _monday(DateTime day) {
   final d = planDay(day);
@@ -127,7 +116,7 @@ int planReductionStartWeek({
 int _toMinutes(double value) => value.round();
 
 /// Verlauf der Wochenzeit (PAR-192 bis PAR-196, PAR-199, FR-0141, FR-0148
-/// bis FR-0150). Rein: kein `DateTime.now()`, kein Zufall.
+/// bis FR-0150). Rein: keine Systemuhr, kein Zufall.
 ///
 /// - [startMinutes]: Wochenzeit der ersten Laufwoche (PAR-192), höchstens
 ///   [capMinutes].

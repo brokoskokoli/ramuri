@@ -11,8 +11,11 @@ class FakePredictionStore implements PredictionStore {
   final FakeStorageData _d;
 
   @override
-  Future<int> addReference(ReferencePerformance reference) async {
-    checkReferenceForStorage(reference);
+  Future<int> addReference(
+    ReferencePerformance reference, {
+    required DateTime today,
+  }) async {
+    checkReferenceForStorage(reference, today: today);
     final runText = reference.runId;
     if (runText != null && !_d.runs.containsKey(int.tryParse(runText))) {
       throw const StorageException(StorageFailure.rejected);

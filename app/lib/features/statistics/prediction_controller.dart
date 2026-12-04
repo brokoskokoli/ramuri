@@ -129,11 +129,15 @@ class PredictionController extends ChangeNotifier {
     }
   }
 
+  /// Ortstag „heute“ in der Zone der Uhr (Datumswert); daran prüft der
+  /// Speicher das Datum einer neuen Referenz.
+  DateTime _today() => calendarDay(clock.now(), clock);
+
   Future<PredictionViewState> _compute() async {
     final now = clock.now();
     final stored = await _store.references();
     final rejected = await _store.rejectedSuggestions();
-    final today = calendarDay(now);
+    final today = calendarDay(now, clock);
     final storedRunIds = {
       for (final s in stored)
         if (s.reference.runId != null) s.reference.runId!,
@@ -153,6 +157,7 @@ class PredictionController extends ChangeNotifier {
         );
     final prediction = predictPerformance(
       now: now,
+      clock: clock,
       references: [for (final s in stored) s.reference],
       runs: runs,
       hasVo2maxEstimate: hasVo2maxEstimate,
@@ -161,14 +166,10 @@ class PredictionController extends ChangeNotifier {
     final active = activeReference([
       for (final s in stored) s.reference,
     ], parameters);
-    // Nur Läufe der letzten 182 Tage kommen als Vorschlag in Frage; ältere
-    // haben keine Tempowerte und die Referenz wäre schon zu alt.
-    final recent = [
-      for (final r in runs)
-        if (daysBetween(r.date, now) <= parameters.maxReferenceAgeDays) r,
-    ];
     final suggestions = suggestReferences(
-      runs: recent,
+      runs: runs,
+      now: now,
+      clock: clock,
       activeReference: active,
       rejectedRunIds: rejectedIds,
       storedRunIds: storedRunIds,
@@ -179,6 +180,7 @@ class PredictionController extends ChangeNotifier {
       showTestHint: showFiveKilometerTestHint(
         prediction: prediction,
         now: now,
+        clock: clock,
         runs: runs,
         parameters: parameters,
       ),
@@ -191,7 +193,7 @@ class PredictionController extends ChangeNotifier {
   /// Trägt eine Referenz ein. `false`, wenn der Speicher sie abweist oder
   /// nicht erreichbar ist.
   Future<bool> addReference(ReferencePerformance reference) =>
-      _mutate(() => _store.addReference(reference));
+      _mutate(() => _store.addReference(reference, today: _today()));
 
   /// Löscht die geltende Referenz.
   Future<bool> deleteActive() {
@@ -208,7 +210,7 @@ class PredictionController extends ChangeNotifier {
   Future<bool> acceptSuggestion(ReferenceSuggestion s) {
     final reference = referenceFromRun(s.run, clock.now());
     if (reference == null) return Future.value(false);
-    return _mutate(() => _store.addReference(reference));
+    return _mutate(() => _store.addReference(reference, today: _today()));
   }
 
   /// Lehnt den Vorschlag ab; derselbe Lauf kommt nicht wieder.
