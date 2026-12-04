@@ -354,6 +354,9 @@ void main() {
       expect(await legs.legFeeling(_day), LegFeeling.muchWorse);
       expect(_selected(tester), 5);
       expect(trigger.calls, 1);
+      // Stufe 5 allein ist nie ein Warnsignal (FR-0203).
+      expect(await (s as WarningStorage).warning.read(), isNull);
+      expect(_key('home_legs_card'), findsOneWidget);
       await _tapLevel(tester, 3);
       expect(await legs.legFeeling(_day), LegFeeling.usual);
       expect(_selected(tester), 3);
