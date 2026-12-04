@@ -12,8 +12,9 @@ import '../../ui/ui.dart';
 /// gewählte Stufe löscht die Angabe, eine andere ersetzt sie. Nach jeder
 /// gespeicherten Änderung ruft die Karte [onChanged] (Prüfung des Plans von
 /// heute); scheitert das Speichern, bleibt die Anzeige, [onChanged] läuft
-/// nicht und ein Hinweis (SnackBar) meldet den Fehler. Die Angabe deutet nichts und ist nie ein Warnsignal; der Knopf
-/// darunter öffnet den Ablauf „Beschwerden melden“ ([onReport], FR-0203).
+/// nicht und ein Hinweis (SnackBar) meldet den Fehler. Die Angabe deutet
+/// nichts und ist nie ein Warnsignal; der Knopf darunter öffnet den Ablauf
+/// „Beschwerden melden“ ([onReport], FR-0203).
 class LegsQuestionCard extends StatefulWidget {
   const LegsQuestionCard({
     super.key,

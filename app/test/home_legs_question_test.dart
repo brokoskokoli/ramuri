@@ -721,8 +721,7 @@ void main() {
     });
   });
 
-  // FR-0225, PAR-243: Wortlaut der Frage und der Stufen; keine Wörter aus
-  // PAR-174 und keine Diagnose (FR-0118, FR-0163).
+  // FR-0225: Scheitert das Speichern, meldet die Karte es ohne Inhalt.
   group('Speicherfehler', () {
     const failedDe = 'Die Angabe konnte nicht gespeichert werden.';
 
@@ -889,6 +888,8 @@ void main() {
     });
   });
 
+  // FR-0225, PAR-243: Wortlaut der Frage und der Stufen; keine Wörter aus
+  // PAR-174 und keine Diagnose (FR-0118, FR-0163).
   group('Texte', () {
     final forbidden = RegExp(
       r'erholt|ermüdet|erholungszustand|sicher|verletz|überlastung|'
