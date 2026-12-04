@@ -767,6 +767,7 @@ class SensorManager extends ChangeNotifier {
     AutoConnectSource? source,
     bool bluetoothChecked = false,
   }) async {
+    assert(!silent || bluetoothChecked, 'stille Auslöser lesen selbst');
     final existing = _conns[id];
     if (existing != null &&
         (existing.state != SensorLinkState.idle || existing.starting)) {
@@ -800,14 +801,12 @@ class SensorManager extends ChangeNotifier {
       }
       // Währenddessen getrennt oder gelöscht: nicht doch noch verbinden.
       if (_disposed || c.gen != gen) return;
+      // Automatische Auslöser lesen Bluetooth selbst ([bluetoothChecked]) und
+      // halten bei „aus“ ihre Seite zurück; hier bleibt nur „von Hand“.
       if (!bluetoothChecked && !await _bluetoothOn()) {
         if (_disposed || c.gen != gen) return;
         _bluetoothOff = true;
-        if (silent && source != null) {
-          _heldAuto.add(source);
-        } else {
-          c.hold = _Hold.manual;
-        }
+        c.hold = _Hold.manual;
         return;
       }
       if (_disposed || c.gen != gen) return;

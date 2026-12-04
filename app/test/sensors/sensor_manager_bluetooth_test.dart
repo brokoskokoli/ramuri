@@ -19,11 +19,16 @@ class _Sensor extends FakeHeartRateSensor {
   Duration? failAfter;
   int scans = 0;
 
+  StreamController<HeartRateDevice>? _scan;
+
   @override
   Stream<HeartRateDevice> scan() {
     scans++;
-    return super.scan();
+    return (_scan = StreamController<HeartRateDevice>()).stream;
   }
+
+  /// Die laufende Suche scheitert am Adapter.
+  void failScan() => _scan!.addError(StateError('Suche gescheitert'));
 
   @override
   Stream<HeartRateEvent> connect(String deviceId) {
@@ -326,6 +331,124 @@ void main() {
       r.expectNotified(SensorConnectionStatus.bluetoothOff);
       r.manager.dispose();
     });
+
+    testWidgets('Suche scheitert, Lesen ergibt aus (Wechsel kommt später): '
+        'scanning false, Stand Bluetooth aus', (t) async {
+      final bt = FakeBluetoothSwitch();
+      final r = _Rig(bluetooth: bt);
+      await r.open();
+      await r.manager.startScan();
+      expect(r.manager.scanning, isTrue);
+      bt.setQuietly(false);
+      r.sensor.failScan();
+      await t.pump();
+      expect(r.manager.scanning, isFalse);
+      expect(r.manager.problem, isNull);
+      r.expectNotified(SensorConnectionStatus.bluetoothOff);
+      // Der verspätete Wechsel ändert nichts, Einschalten startet keine Suche.
+      bt.on = false;
+      await t.pump();
+      r.expectNotified(SensorConnectionStatus.bluetoothOff);
+      bt.on = true;
+      await t.pump();
+      expect(r.sensor.scans, 1);
+      r.expectNotified(SensorConnectionStatus.none);
+      r.manager.dispose();
+    });
+
+    testWidgets('während des stillen Versuchs von connectKnown: Stand '
+        'Bluetooth aus, kein weiteres Gerät, nach dem Einschalten bevorzugtes '
+        'Gerät zuerst', (t) async {
+      final bt = FakeBluetoothSwitch();
+      final r = _Rig(bluetooth: bt);
+      await r.open(known: ['g1', 'g2'], preferred: 'g1');
+      r.sensor.unreachable.add('g1');
+      unawaited(r.manager.connectKnown());
+      await t.pump(const Duration(seconds: 10));
+      expect(r.state('g1'), SensorLinkState.connecting);
+      expect(r.sensor.connects, ['g1']);
+      bt.on = false;
+      await t.pump();
+      expect(r.state('g1'), SensorLinkState.idle);
+      r.expectNotified(SensorConnectionStatus.bluetoothOff);
+      await t.pump(const Duration(minutes: 10));
+      expect(r.sensor.connects, ['g1'], reason: 'kein connect bei aus');
+      expect(r.state('g2'), SensorLinkState.idle);
+      r.expectNotified(SensorConnectionStatus.bluetoothOff);
+      r.sensor.unreachable.remove('g1');
+      bt.on = true;
+      await t.pump();
+      await t.pump();
+      expect(r.sensor.connects, ['g1', 'g1', 'g2']);
+      expect(r.state('g1'), SensorLinkState.connected);
+      r.expectNotified(SensorConnectionStatus.connected);
+      r.manager.dispose();
+    });
+
+    testWidgets('während des stillen Versuchs von connectBestKnown: Stand '
+        'Bluetooth aus, nach dem Einschalten das zuletzt genutzte Gerät', (
+      t,
+    ) async {
+      final bt = FakeBluetoothSwitch();
+      final r = _Rig(bluetooth: bt);
+      await r.open(known: ['g1', 'g2'], preferred: 'g2', lastUsed: 'g1');
+      r.sensor.unreachable.add('g1');
+      unawaited(r.manager.connectBestKnown());
+      await t.pump(const Duration(seconds: 10));
+      expect(r.state('g1'), SensorLinkState.connecting);
+      bt.on = false;
+      await t.pump();
+      expect(r.state('g1'), SensorLinkState.idle);
+      r.expectNotified(SensorConnectionStatus.bluetoothOff);
+      await t.pump(const Duration(minutes: 10));
+      expect(r.sensor.connects, ['g1']);
+      r.expectNotified(SensorConnectionStatus.bluetoothOff);
+      r.sensor.unreachable.remove('g1');
+      bt.on = true;
+      await t.pump();
+      await t.pump();
+      expect(r.sensor.connects, ['g1', 'g1']);
+      expect(r.state('g1'), SensorLinkState.connected);
+      r.expectNotified(SensorConnectionStatus.connected);
+      r.manager.dispose();
+    });
+
+    for (final source in AutoConnectSource.values) {
+      testWidgets('${source.name}: Adapter scheitert vor dem Wechsel, Lesen '
+          'ergibt aus: Stand Bluetooth aus, nach dem Einschalten neuer '
+          'Versuch', (t) async {
+        final bt = FakeBluetoothSwitch();
+        final r = _Rig(bluetooth: bt);
+        await r.open(known: ['g1'], preferred: 'g1', lastUsed: 'g1');
+        r.sensor
+          ..unreachable.add('g1')
+          ..failAfter = const Duration(seconds: 10);
+        unawaited(switch (source) {
+          AutoConnectSource.runFlow => r.manager.connectKnown(),
+          AutoConnectSource.morning => r.manager.connectBestKnown(),
+        });
+        await t.pump(const Duration(seconds: 5));
+        expect(r.state('g1'), SensorLinkState.connecting);
+        bt.setQuietly(false);
+        await t.pump(const Duration(seconds: 5));
+        await t.pump();
+        expect(r.state('g1'), SensorLinkState.idle);
+        expect(r.manager.problem, isNull);
+        r.expectNotified(SensorConnectionStatus.bluetoothOff);
+        // Der verspätete Wechsel kommt an; nichts geht verloren.
+        bt.on = false;
+        await t.pump(const Duration(minutes: 10));
+        expect(r.sensor.connects, ['g1']);
+        r.expectNotified(SensorConnectionStatus.bluetoothOff);
+        r.sensor.unreachable.remove('g1');
+        bt.on = true;
+        await t.pump();
+        await t.pump();
+        expect(r.sensor.connects, ['g1', 'g1']);
+        r.expectNotified(SensorConnectionStatus.connected);
+        r.manager.dispose();
+      });
+    }
 
     testWidgets('bei verbundenem Gerät: nicht mehr verbunden, Stand Bluetooth '
         'aus, kein connect, solange es aus ist', (t) async {
