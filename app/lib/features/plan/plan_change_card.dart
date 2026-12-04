@@ -23,6 +23,8 @@ String planChangeReasonText(
       return l.planAdaptReasonReadiness;
     case planReasonAdaptationFixed:
       return l.planAdaptReasonFixed;
+    case planReasonLegTraining:
+      return _legTrainingReason(l, v) ?? l.planChangeReasonOther;
     case planReasonUnderload:
       return l.planChangeReasonUnderload;
     case 'weekly':
@@ -367,4 +369,23 @@ class _HistoryRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Begründung nach PAR-241 (Text 3) je Einheit, die diese Fassung nach
+/// Beintraining gelockert hat: Stufe und Tag der Angabe, Tag der Einheit; nie
+/// Messwerte. Nur Einheiten ab dem Beginn der Fassung. `null`, wenn die Fassung keine solche Lockerung trägt (die
+/// Lockerung kam zurück, weil der Nachtrag geändert oder gelöscht wurde).
+String? _legTrainingReason(AppLocalizations l, PlanVersionRecord v) {
+  final format = DateFormat.MMMEd(l.localeName);
+  final from = planDay(v.validFrom);
+  final sentences = [
+    for (final e in recoveryEasedFromSummary(v.summary))
+      if (e.leg case final leg? when !e.day.isBefore(from))
+        l.planAdaptReasonLegTraining(
+          leg.level.name,
+          format.format(leg.trainingDay),
+          format.format(e.day),
+        ),
+  ];
+  return sentences.isEmpty ? null : sentences.join(' ');
 }

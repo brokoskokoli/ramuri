@@ -2,6 +2,7 @@ import '../../ports/storage_plan.dart';
 import '../../ports/storage_settings.dart';
 import '../../ports/storage_warning.dart';
 import '../goals/training_goal.dart';
+import '../subjective/manual_training.dart' show ManualTraining;
 import 'build_plan_inputs.dart' show refreshMeasuredInputs;
 import 'plan_deviation.dart' show PlanRunFacts;
 import 'plan_inputs.dart';
@@ -22,6 +23,7 @@ class WarningService {
     this.parameters = const PlanParameters(),
     this.measuredInputs,
     this.runFacts,
+    this.manualTrainings,
   });
 
   final PlanRepository plans;
@@ -42,6 +44,10 @@ class WarningService {
   /// `today`; ohne Funktion gilt die geplante Dauer. Mit ihr entsteht nach
   /// dem Aufheben dieselbe Fassung wie bei der nächsten Neuberechnung.
   final Future<List<PlanRunFacts>> Function(DateTime today)? runFacts;
+
+  /// Die gespeicherten Nachträge für die Lockerung nach Beintraining
+  /// (PAR-241); ohne Funktion gibt es diese Lockerung in der Fassung nicht.
+  final Future<List<ManualTraining>> Function()? manualTrainings;
 
   /// Das aktive Warnsignal oder `null`.
   Future<WarningSignal?> current() => warning.read();
@@ -128,6 +134,7 @@ class WarningService {
       }
     }
     final facts = runFacts;
+    final manual = manualTrainings;
     return recalculatePlan(
       plans: plans,
       settings: settings,
@@ -137,6 +144,7 @@ class WarningService {
       reason: reason,
       inputs: inputs,
       runs: facts == null ? const [] : await facts(today),
+      manualTrainings: manual == null ? const [] : await manual(),
       parameters: parameters,
       warning: warning,
       // Melden und Aufheben sind keine Wochenprüfung: der Prüftag bleibt.

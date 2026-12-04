@@ -368,6 +368,7 @@ final Map<String, List<Object>> parCodeValues = {
   ],
   'PAR-204': [_pct(_plan.largeChangeShare)],
   'PAR-235': [_plan.deviationTimeFactor, _plan.deviationRpeSteps],
+  'PAR-239': [_plan.legRestModerateDays, _plan.legRestHardDays],
   'PAR-236': [
     _plan.underloadRuns,
     _plan.underloadWindowRuns,
@@ -535,6 +536,9 @@ final Map<String, List<Object>> parCodeValues = {
     walkRunProgram.shortenedWalkSeconds / 60,
   ],
   'PAR-175': [_hint.maxDaysInRow],
+  'PAR-241': [
+    ..._doc([1, 2, 1], 'Nummern der Texte (1), (2) und Verweis „Text 1“.'),
+  ],
   'PAR-178': [
     _hint.increaseMinDaysOfData,
     _hint.increaseRecentDays,

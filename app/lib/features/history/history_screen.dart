@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:core/core.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -10,6 +12,7 @@ import '../health/imported_exercise_screen.dart';
 import '../map/map_consent_controller.dart';
 import '../map/map_consent_scope.dart';
 import '../map/miniature_service.dart';
+import '../plan/plan_recovery_trigger.dart';
 import '../recalculation/recalculation_controller.dart';
 import '../../ui/format/clock_format.dart' show formatClock;
 import '../../ui/format/other_sport_format.dart';
@@ -79,9 +82,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
   MiniatureService? _miniatures;
   MapConsentController? _consent;
 
+  /// Prüfung des Plans der Sitzung nach einem Nachtrag; `null` ohne Scope.
+  PlanRecoveryTrigger? _planRecovery;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _planRecovery = PlanRecoveryScope.maybeOf(context);
     final consent = MapConsentScope.of(context);
     final current = ModalRoute.of(context)?.isCurrent ?? true;
     if (!identical(consent, _consent)) {
@@ -146,13 +153,17 @@ class _HistoryScreenState extends State<HistoryScreen> {
           session: widget.session,
           clock: widget.clock,
           today: _today,
-          onAdopt: (context, exercise) => adoptImportedExercise(
-            context,
-            exercise,
-            service: _subjective,
-            clock: widget.clock,
-            today: _today,
-          ),
+          onAdopt: (context, exercise) async {
+            final saved = await adoptImportedExercise(
+              context,
+              exercise,
+              service: _subjective,
+              clock: widget.clock,
+              today: _today,
+            );
+            if (saved) _recheckPlan();
+            return saved;
+          },
         ),
       ),
     );
@@ -169,6 +180,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
         ),
       ),
     );
+    if (saved == true) _recheckPlan();
     if (mounted && saved == true) _reload();
   }
 
@@ -204,7 +216,17 @@ class _HistoryScreenState extends State<HistoryScreen> {
       messenger?.showSnackBar(SnackBar(content: Text(l10n.manualDeleteFailed)));
       return;
     }
+    _recheckPlan();
     if (mounted) _reload();
+  }
+
+  /// Nach jedem geschriebenen Nachtrag (Anlegen, Ändern, Löschen,
+  /// Übernahme) prüft der Plan, ob sich die Lockerung nach Beintraining
+  /// ändert (FR-0157 „zusätzliches Training“, PAR-241). Ohne Änderung
+  /// entsteht keine Fassung; die Prüfung wartet nicht auf die Anzeige.
+  void _recheckPlan() {
+    final recovery = _planRecovery;
+    if (recovery != null) unawaited(recovery.recheck());
   }
 
   void _reload() {

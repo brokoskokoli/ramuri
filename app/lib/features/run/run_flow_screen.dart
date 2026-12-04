@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../offload_scope.dart';
 import '../../ui/ui.dart';
+import '../plan/plan_recovery_trigger.dart';
 import '../plan/plan_started_unit.dart';
 import '../../ui/format/plan_texts.dart';
 import '../plan/plan_unit_screen.dart' show PlanSegmentRow;
@@ -332,7 +333,10 @@ class _RunFlowScreenState extends State<RunFlowScreen>
   Future<void> _openManualEntry() async {
     final now = widget.clock.now().toUtc();
     final today = isoDay(now.add(widget.clock.utcOffsetAt(now)));
-    await Navigator.of(context).push<bool>(
+    // Prüfung des Plans nach dem Nachtrag (PAR-241); ohne Scope prüft das
+    // nächste Öffnen von Plan oder „Heute“.
+    final recovery = PlanRecoveryScope.maybeOf(context);
+    final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => ManualTrainingScreen(
           service: SubjectiveService(
@@ -344,6 +348,7 @@ class _RunFlowScreenState extends State<RunFlowScreen>
         ),
       ),
     );
+    if (saved == true && recovery != null) unawaited(recovery.recheck());
   }
 
   /// Merkt die Wahl dauerhaft (wie die Autopause); ein Speicherfehler ändert

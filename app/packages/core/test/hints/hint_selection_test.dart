@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 void main() {
   pauseQuestionTests();
   strengthTests();
+  legTrainingTests();
   final today = DateTime.utc(2030, 3, 1);
   DateTime ago(int n) => today.subtract(Duration(days: n));
 
@@ -995,6 +996,454 @@ void strengthTests() {
       ).hint!;
       expect(h.code, HintCode.steepIncrease);
       expect(h.evidenceOf(EvidenceKey.weeklyAverageMinutes21d), 60.0);
+    });
+  });
+}
+
+/// Beintraining (PAR-239 bis PAR-241, PAR-175, PAR-058, FR-0224).
+void legTrainingTests() {
+  // Donnerstag; das Beintraining liegt am Mittwoch.
+  final thu = DateTime.utc(2030, 3, 7);
+  final wed = DateTime.utc(2030, 3, 6);
+  final fri = DateTime.utc(2030, 3, 8);
+
+  PlanUnit unit(
+    PlanUnitKind kind,
+    DateTime day, {
+    PlanUnitFixed fixed = PlanUnitFixed.none,
+  }) => PlanUnit(
+    id: 1,
+    day: day,
+    kind: kind,
+    phase: PlanPhase.build,
+    weekIndex: 0,
+    minutes: 40,
+    fixed: fixed,
+    segments: const [],
+  );
+
+  ManualTraining legs(DateTime d, LegTrainingLevel level, {int rpe = 6}) =>
+      ManualTraining(
+        day: d,
+        kind: ManualTrainingKind.strengthLegs,
+        duration: const Duration(minutes: 45),
+        rpe: rpe,
+        legLevel: level,
+      );
+
+  HintInputs inputs({
+    required DateTime today,
+    PlanUnit? planned,
+    List<ManualTraining> legTrainings = const [],
+    List<HintTraining> trainings = const [],
+    PlanAdaptationMode mode = PlanAdaptationMode.fixed,
+    List<ShownHint> shown = const [],
+    List<EasyPlanFeedback> easy = const [],
+    DateTime? warning,
+    bool allRecorded = false,
+  }) => HintInputs(
+    today: today,
+    plannedToday: planned,
+    trainings: [
+      ...trainings,
+      for (final m in legTrainings)
+        HintTraining(
+          day: m.day,
+          minutes: m.duration.inMinutes,
+          rpe: m.rpe,
+          isRun: false,
+          isStrength: true,
+        ),
+    ],
+    legRest: legRestDays(legTrainings),
+    adaptation: mode,
+    shown: shown,
+    easyPlanned: easy,
+    warningReportedOn: warning,
+    allRecorded: allRecorded,
+  );
+
+  group('PAR-240 lockerer Lauf nach hartem Beintraining', () {
+    for (final mode in PlanAdaptationMode.values) {
+      test('hart am Mittwoch, Donnerstag locker: Hinweis ohne Knopf '
+          '(${mode.name})', () {
+        final h = selectHint(
+          inputs(
+            today: thu,
+            planned: unit(PlanUnitKind.easy, thu),
+            legTrainings: [legs(wed, LegTrainingLevel.hard)],
+            mode: mode,
+          ),
+        ).hint!;
+        expect(h.code, HintCode.legTrainingEasyRun);
+        expect(h.action, isNull);
+        expect(h.evidenceOf(EvidenceKey.legTrainingDay), wed);
+        expect(h.evidenceOf(EvidenceKey.legTrainingLevel), 'hard');
+        expect(h.evidenceOf(EvidenceKey.legTrainingDaysAgo), 1);
+      });
+    }
+
+    test('Freitag (zweiter Folgetag) locker: kein Hinweis', () {
+      expect(
+        selectHint(
+          inputs(
+            today: fri,
+            planned: unit(PlanUnitKind.easy, fri),
+            legTrainings: [legs(wed, LegTrainingLevel.hard)],
+          ),
+        ).hint,
+        isNull,
+      );
+    });
+
+    test('mittel am Mittwoch, Donnerstag locker: kein Hinweis', () {
+      expect(
+        selectHint(
+          inputs(
+            today: thu,
+            planned: unit(PlanUnitKind.easy, thu),
+            legTrainings: [legs(wed, LegTrainingLevel.moderate)],
+          ),
+        ).hint,
+        isNull,
+      );
+    });
+
+    test('ohne Einheit oder mit Ruhetag: kein Hinweis', () {
+      for (final planned in [null, unit(PlanUnitKind.rest, thu)]) {
+        expect(
+          selectHint(
+            inputs(
+              today: thu,
+              planned: planned,
+              legTrainings: [legs(wed, LegTrainingLevel.hard)],
+            ),
+          ).hint,
+          isNull,
+        );
+      }
+    });
+
+    test('adaptiv, harte Einheit schon nach PAR-241 gelockert: dieser '
+        'Hinweis', () {
+      // Die gespeicherte Einheit ist der lockere Lauf der Lockerung.
+      expect(
+        selectHint(
+          inputs(
+            today: thu,
+            planned: unit(PlanUnitKind.easy, thu),
+            legTrainings: [legs(wed, LegTrainingLevel.hard)],
+            mode: PlanAdaptationMode.adaptive,
+          ),
+        ).hint?.code,
+        HintCode.legTrainingEasyRun,
+      );
+    });
+  });
+
+  group('PAR-241 Abstandstag', () {
+    test('fix, harte Einheit Donnerstag nach hart: nur PAR-241 mit „Locker '
+        'laufen“', () {
+      for (final kind in [
+        PlanUnitKind.intervals,
+        PlanUnitKind.tempo,
+        PlanUnitKind.progressive,
+      ]) {
+        final s = selectHint(
+          inputs(
+            today: thu,
+            planned: unit(kind, thu),
+            legTrainings: [legs(wed, LegTrainingLevel.hard)],
+          ),
+        );
+        expect(s.hint!.code, HintCode.legTraining, reason: kind.name);
+        expect(s.hint!.action, HintAction.easyRun);
+        expect(s.hint!.evidenceOf(EvidenceKey.plannedKind), kind.name);
+        expect(s.hint!.evidenceOf(EvidenceKey.legTrainingDay), wed);
+        expect(s.hint!.evidenceOf(EvidenceKey.legTrainingLevel), 'hard');
+        expect(s.locked, isEmpty);
+      }
+    });
+
+    test('fix, Freitag nach hart mit harter Einheit: vorgestern', () {
+      final h = selectHint(
+        inputs(
+          today: fri,
+          planned: unit(PlanUnitKind.intervals, fri),
+          legTrainings: [legs(wed, LegTrainingLevel.hard)],
+        ),
+      ).hint!;
+      expect(h.code, HintCode.legTraining);
+      expect(h.evidenceOf(EvidenceKey.legTrainingDaysAgo), 2);
+    });
+
+    test('fix, mittel: Donnerstag Hinweis, Freitag keiner', () {
+      final l = [legs(wed, LegTrainingLevel.moderate)];
+      expect(
+        selectHint(
+          inputs(
+            today: thu,
+            planned: unit(PlanUnitKind.tempo, thu),
+            legTrainings: l,
+          ),
+        ).hint?.code,
+        HintCode.legTraining,
+      );
+      expect(
+        selectHint(
+          inputs(
+            today: fri,
+            planned: unit(PlanUnitKind.tempo, fri),
+            legTrainings: l,
+          ),
+        ).hint,
+        isNull,
+      );
+    });
+
+    test('fix, leicht: kein Hinweis', () {
+      expect(
+        selectHint(
+          inputs(
+            today: thu,
+            planned: unit(PlanUnitKind.intervals, thu),
+            legTrainings: [legs(wed, LegTrainingLevel.light, rpe: 9)],
+          ),
+        ).hint,
+        isNull,
+      );
+    });
+
+    test('adaptiv mit harter Einheit: kein Hinweis (der Plan lockert)', () {
+      expect(
+        selectHint(
+          inputs(
+            today: thu,
+            planned: unit(PlanUnitKind.intervals, thu),
+            legTrainings: [legs(wed, LegTrainingLevel.hard)],
+            mode: PlanAdaptationMode.adaptive,
+          ),
+        ).hint,
+        isNull,
+      );
+    });
+
+    test('vom Nutzer festgelegte harte Einheit: kein Hinweis', () {
+      expect(
+        selectHint(
+          inputs(
+            today: thu,
+            planned: unit(
+              PlanUnitKind.intervals,
+              thu,
+              fixed: PlanUnitFixed.kind,
+            ),
+            legTrainings: [legs(wed, LegTrainingLevel.hard)],
+          ),
+        ).hint,
+        isNull,
+      );
+    });
+
+    for (final mode in PlanAdaptationMode.values) {
+      test('langer Lauf Donnerstag nach hart: nur PAR-241 ohne Knopf '
+          '(${mode.name})', () {
+        final s = selectHint(
+          inputs(
+            today: thu,
+            planned: unit(PlanUnitKind.long, thu),
+            legTrainings: [legs(wed, LegTrainingLevel.hard)],
+            mode: mode,
+          ),
+        );
+        expect(s.hint!.code, HintCode.legTraining);
+        expect(s.hint!.action, isNull);
+        expect(s.hint!.evidenceOf(EvidenceKey.plannedKind), 'long');
+      });
+    }
+  });
+
+  group('Vorrang (PAR-175)', () {
+    test('Reihenfolge: Warnsignal, PAR-179, PAR-241, PAR-240, PAR-178, '
+        'PAR-180, PAR-181, PAR-182, PAR-183', () {
+      expect(hintPriority, [
+        HintCode.warning,
+        HintCode.shortInterval,
+        HintCode.legTraining,
+        HintCode.legTrainingEasyRun,
+        HintCode.steepIncrease,
+        HintCode.pause,
+        HintCode.longPause,
+        HintCode.effortAbovePlan,
+        HintCode.lowWellbeing,
+      ]);
+      expect(hintPriority.toSet(), HintCode.values.toSet());
+    });
+
+    test('Warnsignal: nur der feste Text', () {
+      expect(
+        selectHint(
+          inputs(
+            today: thu,
+            planned: unit(PlanUnitKind.intervals, thu),
+            legTrainings: [legs(wed, LegTrainingLevel.hard)],
+            warning: wed,
+          ),
+        ).hint?.code,
+        HintCode.warning,
+      );
+      expect(
+        selectHint(
+          inputs(
+            today: thu,
+            planned: unit(PlanUnitKind.easy, thu),
+            legTrainings: [legs(wed, LegTrainingLevel.hard)],
+            warning: wed,
+          ),
+        ).hint?.code,
+        HintCode.warning,
+      );
+    });
+
+    test('PAR-179 und PAR-241 zusammen: PAR-179', () {
+      final s = selectHint(
+        inputs(
+          today: thu,
+          planned: unit(PlanUnitKind.intervals, thu),
+          legTrainings: [legs(wed, LegTrainingLevel.hard)],
+          trainings: [HintTraining(day: wed, minutes: 40, rpe: 8, isRun: true)],
+        ),
+      );
+      expect(s.hint?.code, HintCode.shortInterval);
+    });
+
+    test('PAR-241 gesperrt (3 Tage in Folge): dann kein PAR-240 beim langen '
+        'Lauf', () {
+      final s = selectHint(
+        inputs(
+          today: thu,
+          planned: unit(PlanUnitKind.long, thu),
+          legTrainings: [legs(wed, LegTrainingLevel.hard)],
+          shown: [
+            for (final n in [1, 2, 3])
+              ShownHint(thu.subtract(Duration(days: n)), HintCode.legTraining),
+          ],
+        ),
+      );
+      expect(s.hint, isNull);
+      expect(s.locked, [HintCode.legTraining]);
+    });
+
+    test('PAR-240 vor PAR-182 (Anstrengung über Plan)', () {
+      final s = selectHint(
+        inputs(
+          today: thu,
+          planned: unit(PlanUnitKind.easy, thu),
+          legTrainings: [legs(wed, LegTrainingLevel.hard)],
+          easy: [
+            for (final n in [2, 3, 4])
+              EasyPlanFeedback(day: thu.subtract(Duration(days: n)), rpe: 7),
+          ],
+        ),
+      );
+      expect(s.hint?.code, HintCode.legTrainingEasyRun);
+      final locked = selectHint(
+        inputs(
+          today: thu,
+          planned: unit(PlanUnitKind.easy, thu),
+          legTrainings: [legs(wed, LegTrainingLevel.hard)],
+          easy: [
+            for (final n in [2, 3, 4])
+              EasyPlanFeedback(day: thu.subtract(Duration(days: n)), rpe: 7),
+          ],
+          shown: [
+            for (final n in [1, 2, 3])
+              ShownHint(
+                thu.subtract(Duration(days: n)),
+                HintCode.legTrainingEasyRun,
+              ),
+          ],
+        ),
+      );
+      expect(locked.hint?.code, HintCode.effortAbovePlan);
+      expect(locked.locked, [HintCode.legTrainingEasyRun]);
+    });
+
+    test('PAR-240 vor PAR-180 (Pause; Krafttraining beendet sie nicht)', () {
+      final s = selectHint(
+        inputs(
+          today: thu,
+          planned: unit(PlanUnitKind.easy, thu),
+          legTrainings: [legs(wed, LegTrainingLevel.hard)],
+          trainings: [
+            HintTraining(
+              day: thu.subtract(const Duration(days: 10)),
+              minutes: 30,
+              isRun: true,
+            ),
+          ],
+          allRecorded: true,
+        ),
+      );
+      expect(s.hint?.code, HintCode.legTrainingEasyRun);
+    });
+  });
+
+  group('PAR-058 und PAR-179 für Krafttraining', () {
+    HintSelection withTraining(HintTraining t, {List<ManualTraining>? legs}) =>
+        selectHint(
+          HintInputs(
+            today: thu,
+            plannedToday: unit(PlanUnitKind.intervals, thu),
+            trainings: [t],
+            legRest: legRestDays(legs ?? const []),
+          ),
+        );
+
+    test('Kraft gestern RPE 9, Stufe leicht: kein PAR-179, kein '
+        'Abstandstag', () {
+      final m = legs(wed, LegTrainingLevel.light, rpe: 9);
+      final s = withTraining(
+        HintTraining(
+          day: wed,
+          minutes: 45,
+          rpe: 9,
+          isRun: false,
+          isStrength: true,
+        ),
+        legs: [m],
+      );
+      expect(s.hint, isNull);
+      expect(legRestDays([m]), isEmpty);
+    });
+
+    test('Kraft Oberkörper heute RPE 10: kein PAR-179', () {
+      expect(
+        withTraining(
+          HintTraining(
+            day: thu,
+            minutes: 45,
+            rpe: 10,
+            isRun: false,
+            isStrength: true,
+          ),
+        ).hint,
+        isNull,
+      );
+    });
+
+    test('Sonstiges gestern RPE 7: PAR-179; RPE 6 nicht', () {
+      expect(
+        withTraining(HintTraining(day: wed, minutes: 45, rpe: 7, isRun: false))
+            .hint
+            ?.code,
+        HintCode.shortInterval,
+      );
+      expect(
+        withTraining(HintTraining(day: wed, minutes: 45, rpe: 6, isRun: false))
+            .hint,
+        isNull,
+      );
     });
   });
 }

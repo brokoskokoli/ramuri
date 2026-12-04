@@ -33,6 +33,11 @@ Future<void> Function(bool yes)? warningEntry({
     measuredInputs: (goal, today) async =>
         (await reader.read(goal: goal, today: today)).inputs,
     runFacts: reader.runFacts,
+    // Ohne Nachträge entfiele die Lockerung nach Beintraining (PAR-241)
+    // in der Fassung des Meldens bzw. Aufhebens.
+    manualTrainings: () async => [
+      for (final m in await session.manualTrainings.list()) m.training,
+    ],
   );
   final writes = PlanWriteQueue.of(session);
   return (yes) => writes.run(() async {

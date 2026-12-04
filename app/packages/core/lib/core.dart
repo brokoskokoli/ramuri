@@ -117,6 +117,7 @@ export 'src/plan/plan_adjust.dart';
 export 'src/plan/plan_auto_assign.dart';
 export 'src/plan/plan_sport_replacement.dart';
 export 'src/plan/plan_inputs.dart';
+export 'src/plan/leg_rest.dart';
 export 'src/plan/plan_parameters.dart';
 export 'src/plan/plan_registry.dart';
 export 'src/plan/plan_unit.dart';

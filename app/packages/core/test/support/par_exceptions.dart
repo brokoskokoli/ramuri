@@ -60,6 +60,7 @@ const Map<String, String> parExceptions = {
   'PAR-173': 'Regel ohne Zahl.',
   'PAR-174': 'Wortliste, keine Zahl.',
   'PAR-179': 'Auslöser ohne Zahl.',
+  'PAR-240': 'Auslöser ohne Zahl (erster Folgetag aus PAR-239).',
   'PAR-184': 'Kein Text, keine Zahl.',
   'PAR-186': 'Kein Code liest die Schwelle; FR-0161 und FR-0165 sind noch nicht umgesetzt.',
   'PAR-189': 'Quellenregel ohne Zahl.',

@@ -130,7 +130,9 @@ void main() {
     StorageSession s,
     int runId, {
     StorageSession? entry,
+    Clock? at,
   }) async {
+    final c = at ?? clock;
     await tester.pumpWidget(
       localizedApp(
         locale: const Locale('de'),
@@ -138,11 +140,11 @@ void main() {
         home: Scaffold(
           body: SingleChildScrollView(
             child: SubjectiveSection(
-              service: SubjectiveService(session: s, clock: clock),
+              service: SubjectiveService(session: s, clock: c),
               runId: runId,
               onWarning: warningEntry(
                 session: entry ?? s,
-                clock: clock,
+                clock: c,
                 runId: runId,
               ),
             ),
@@ -349,6 +351,68 @@ void main() {
         await tap(tester, 'subjective_warn_no');
         expect(await warning.read(), isNotNull, reason: '$source $id');
       }
+    },
+  );
+
+  testWidgets(
+    'adaptiv, gestern Beintraining „hart“: Melden und Aufheben in der '
+    'Zusammenfassung lassen die harte Einheit von heute locker (PAR-241)',
+    (tester) async {
+      final s = await FakeStorage().open(Uint8List(32));
+      final created = DateTime.utc(2030, 1, 1);
+      final g = TrainingGoal(
+        type: GoalType.open,
+        runDays: const {2, 4, 6},
+        maxSessionSeconds: 7200,
+        weeklyCapSeconds: 240 * 60.0,
+        createdAt: created,
+        hardSessionEnabled: true,
+        canRun30: ContinuousRun30.yes,
+      );
+      await (s as GoalStorage).goals.save(g, today: created);
+      final plans = (s as PlanStorage).plans;
+      await recalculatePlan(
+        plans: plans,
+        settings: s.settings,
+        trigger: PlanTrigger.create,
+        today: created,
+        now: created,
+        inputs: PlanInputs.forNewGoal(
+          g,
+          created,
+        ).copyWith(startWeeklyMinutes: 180),
+      );
+      await SettingsPlanAdaptationStore(s.settings)
+          .set(PlanAdaptationMode.adaptive, at: created);
+      DateTime? day;
+      for (var n = 2; n < 28 && day == null; n++) {
+        final d = created.add(Duration(days: n));
+        if ((await plans.unitOn(d))?.isHard ?? false) day = d;
+      }
+      expect(day, isNotNull, reason: 'kein Tag mit harter Einheit');
+      final hardDay = day!;
+      final at = FakeClock(hardDay.add(const Duration(hours: 9)));
+      final run = await s.runs.create(startedAt: at.now());
+      await s.manualTrainings.add(
+        ManualTraining(
+          day: hardDay.subtract(const Duration(days: 1)),
+          kind: ManualTrainingKind.strengthLegs,
+          duration: const Duration(minutes: 45),
+          rpe: 8,
+          legLevel: LegTrainingLevel.hard,
+        ),
+      );
+      await pump(tester, s, run.id, at: at);
+      await answerYes(tester);
+      await tap(tester, 'subjective_warn_no');
+      final last = (await plans.history()).last;
+      expect(last.reason, 'warningLifted');
+      expect((await plans.unitOn(hardDay))!.isHard, isFalse);
+      final eased = recoveryEasedFromSummary(last.summary)
+          .where((e) => planDay(e.day) == hardDay)
+          .single;
+      expect(eased.cause, RecoveryEaseCause.legTraining);
+      expect(eased.leg?.level, LegTrainingLevel.hard);
     },
   );
 }

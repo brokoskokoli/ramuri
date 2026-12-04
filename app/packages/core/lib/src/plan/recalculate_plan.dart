@@ -3,7 +3,9 @@ import '../../ports/storage_plan.dart';
 import '../../ports/storage_settings.dart';
 import '../../ports/storage_warning.dart';
 import '../goals/training_goal.dart';
+import '../subjective/manual_training.dart' show ManualTraining;
 import 'generate_plan.dart';
+import 'leg_rest.dart';
 import 'plan_change.dart';
 import 'plan_deviation.dart';
 import 'plan_goal_fingerprint.dart';
@@ -98,6 +100,13 @@ class PlanRecalculation {
 /// heute zählt weiter als harte Einheit ihrer Woche. Das Warnsignal liegt
 /// darüber (Vorrang, K58).
 ///
+/// Beintraining (PAR-239, PAR-241, FR-0224): Bei „adaptiv“ wird eine offene
+/// harte Einheit an jedem Abstandstag ab heute locker ([legRestDays] aus
+/// [manualTrainings]). Anders als nach PAR-173 wird diese Lockerung nicht
+/// gehalten: Jede Rechnung stellt sie zuerst wieder her und bestimmt sie aus
+/// den aktuellen Nachträgen neu. Aufrufer, die Nachträge führen, müssen sie
+/// übergeben, sonst entfällt die Lockerung.
+///
 /// Abweichung von der Einheit (PAR-235, FR-0216): [runs] sind die beendeten
 /// Läufe ab dem Sonntag vor der Woche von [today] ([PlanRunFacts]). Bei
 /// „adaptiv“ zählt eine erledigte Einheit dieser Woche mit „deutlich mehr“
@@ -120,6 +129,7 @@ Future<PlanRecalculation> recalculatePlan({
   bool markChecked = true,
   Iterable<PlanReadinessDay> readiness = const [],
   Iterable<PlanRunFacts> runs = const [],
+  Iterable<ManualTraining> manualTrainings = const [],
   bool retryRejected = true,
 }) async {
   Future<PlanRecalculation> once() => _recalculateOnce(
@@ -135,6 +145,7 @@ Future<PlanRecalculation> recalculatePlan({
     markChecked: markChecked,
     readiness: readiness,
     runs: runs,
+    manualTrainings: manualTrainings,
   );
   try {
     return await once();
@@ -157,6 +168,7 @@ Future<PlanRecalculation> _recalculateOnce({
   bool markChecked = true,
   Iterable<PlanReadinessDay> readiness = const [],
   Iterable<PlanRunFacts> runs = const [],
+  Iterable<ManualTraining> manualTrainings = const [],
 }) async {
   final todayDay = planDay(today);
   final goal = await plans.currentGoal();
@@ -195,8 +207,9 @@ Future<PlanRecalculation> _recalculateOnce({
   final unwarned = lastHeld == null
       ? oldFuture
       : restoreWarningHeld(oldFuture, lastHeld);
-  // Erholung (PAR-173): ebenso von der Fassung ohne Lockerung ausgehen; die
-  // Lockerung von heute legt [applyRecoveryEase] danach wieder darüber.
+  // Erholung (PAR-173, PAR-241): ebenso von der Fassung ohne Lockerung
+  // ausgehen; die Lockerung von heute legt [applyRecoveryEase] danach wieder
+  // darüber (nach PAR-173 gehalten, nach PAR-241 neu bestimmt).
   final mode = PlanAdaptationMode.fromStorage(
     await settings.get(planAdaptationKey),
   );
@@ -323,6 +336,7 @@ Future<PlanRecalculation> _recalculateOnce({
     mode: mode,
     readiness: readiness,
     held: heldEased,
+    legRest: legRestDays(manualTrainings, parameters: parameters),
     ease: (u) => _eased(u, goal, use, todayDay, parameters),
   );
   generated = generated.copyWith(units: recovery.units);

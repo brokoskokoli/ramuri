@@ -1,6 +1,9 @@
 import '../../ports/storage_warning.dart' show PauseAnswer, warningDay;
 import '../plan/plan_adjust.dart' show pauseBaseWeek;
+import '../plan/leg_rest.dart';
+import '../subjective/manual_training.dart' show LegTrainingLevel;
 import '../plan/plan_pause.dart';
+import '../plan/plan_recovery.dart' show PlanAdaptationMode, recoveryEasable;
 import '../plan/plan_unit.dart';
 
 /// Hinweise der Basisstufe (PAR-174 bis PAR-184). Die Auswahl liefert nur
@@ -12,6 +15,13 @@ enum HintCode {
 
   /// PAR-179: kurzer Abstand zur letzten intensiven Einheit.
   shortInterval,
+
+  /// PAR-241: Abstandstag nach Beintraining mit harter Einheit (bei „fix“)
+  /// oder langem Lauf.
+  legTraining,
+
+  /// PAR-240: lockerer Lauf am ersten Tag nach einem harten Beintraining.
+  legTrainingEasyRun,
 
   /// PAR-178: Anstieg der Bewegungszeit vor Tag 126.
   steepIncrease,
@@ -57,6 +67,15 @@ enum EvidenceKey {
   /// Zwischen dem letzten gezählten Training und heute liegt mindestens ein
   /// Krafttraining (DEC-0077); der Text nennt, dass es nicht zählt.
   strengthSinceTraining,
+
+  /// Kalendertag des Beintrainings (PAR-240, PAR-241).
+  legTrainingDay,
+
+  /// Stufe des Beintrainings (`LegTrainingLevel.name`).
+  legTrainingLevel,
+
+  /// Tage vom Beintraining bis heute (1 = gestern).
+  legTrainingDaysAgo,
   easyRunsConsidered,
   easyRunsAboveRpe,
   wellbeing,
@@ -162,7 +181,8 @@ class HintTraining {
   /// Nachtrag einer Kraftart (`ManualTrainingKind.isStrength`, DEC-0077):
   /// zählt nur für die Belastung, nicht als erfasstes Training für Pausenende
   /// und Wiedereinstieg (PAR-202, PAR-180, PAR-181) und nicht für die
-  /// Bewegungszeit nach PAR-178. PAR-179 zählt ihn weiter mit.
+  /// Bewegungszeit nach PAR-178. Er zählt nie über seine RPE als absolvierte
+  /// intensive Einheit (PAR-058, PAR-179).
   final bool isStrength;
 
   /// Zählt für den Anstieg der Bewegungszeit (PAR-178). Eine andere Sportart
@@ -198,6 +218,8 @@ class HintInputs {
     this.pauseAnswer,
     this.pauseRestart,
     this.shown = const [],
+    this.legRest = const {},
+    this.adaptation = PlanAdaptationMode.fixed,
   }) : today = warningDay(today);
 
   final DateTime today;
@@ -219,6 +241,13 @@ class HintInputs {
 
   /// Früher gezeigte Hinweise (ohne [HintCode.warning]).
   final List<ShownHint> shown;
+
+  /// Abstandstage nach Beintraining ([legRestDays], PAR-239).
+  final Map<DateTime, LegRestDay> legRest;
+
+  /// Plananpassung (FR-0216): Bei „adaptiv“ ist die harte Einheit an einem
+  /// Abstandstag schon locker (PAR-241), der Hinweis dazu entfällt.
+  final PlanAdaptationMode adaptation;
 }
 
 /// Ergebnis: der Hinweis des Tages oder keiner; [locked] nennt Hinweise,
@@ -337,7 +366,7 @@ PauseQuestion? _pauseSpan(HintInputs input, HintParameters parameters) {
 }
 
 /// Wählt den Hinweis des Tages (PAR-175): höchstens einer, Vorrang Warnsignal,
-/// PAR-179, PAR-178, PAR-180, PAR-181, PAR-182, PAR-183. Derselbe Hinweis wird
+/// PAR-179, PAR-241, PAR-240, PAR-178, PAR-180, PAR-181, PAR-182, PAR-183. Derselbe Hinweis wird
 /// nicht gezeigt, wenn er an den [HintParameters.maxDaysInRow] Tagen davor
 /// gezeigt wurde; das Warnsignal ist ausgenommen und unterdrückt alle anderen.
 /// Ohne Auslöser kein Hinweis (PAR-184), nie eine positive Meldung. Reine
@@ -357,11 +386,13 @@ HintSelection selectHint(
   }
   final candidates = <Hint?>[
     _shortInterval(input, parameters),
+    _legTraining(input),
+    _legTrainingEasyRun(input),
     _steepIncrease(input, parameters),
     _pause(input, parameters),
     _effort(input, parameters),
     _wellbeing(input, parameters),
-  ];
+  ]..sort((a, b) => _rank(a) - _rank(b));
   final locked = <HintCode>[];
   for (final c in candidates) {
     if (c == null) continue;
@@ -373,6 +404,23 @@ HintSelection selectHint(
   }
   return HintSelection(locked: locked);
 }
+
+/// Vorrang der Hinweise nach PAR-175, höchster zuerst. Das Warnsignal
+/// unterdrückt alle anderen.
+const List<HintCode> hintPriority = [
+  HintCode.warning,
+  HintCode.shortInterval,
+  HintCode.legTraining,
+  HintCode.legTrainingEasyRun,
+  HintCode.steepIncrease,
+  HintCode.pause,
+  HintCode.longPause,
+  HintCode.effortAbovePlan,
+  HintCode.lowWellbeing,
+];
+
+int _rank(Hint? h) =>
+    h == null ? hintPriority.length : hintPriority.indexOf(h.code);
 
 bool _isLocked(HintCode code, HintInputs i, HintParameters p) {
   final days = {
@@ -400,6 +448,8 @@ Hint? _shortInterval(HintInputs i, HintParameters p) {
   DateTime? last;
   int? rpe;
   for (final t in i.trainings) {
+    // Krafttraining zählt nicht über seine RPE (PAR-058, DEC-0077).
+    if (t.isStrength) continue;
     final r = t.rpe;
     if (r == null || r < p.intensiveRpe) continue;
     final ago = _daysBetween(t.day, i.today);
@@ -420,6 +470,54 @@ Hint? _shortInterval(HintInputs i, HintParameters p) {
     ],
   );
 }
+
+/// PAR-241: Heute ist ein Abstandstag nach Beintraining (PAR-239), und
+/// offen geplant ist eine harte Einheit ([recoveryEasable]; nur bei „fix“,
+/// mit „Locker laufen“) oder der lange Lauf (in beiden Modi, ohne Knopf).
+Hint? _legTraining(HintInputs i) {
+  final u = _openUnit(i);
+  final rest = i.legRest[i.today];
+  if (u == null || rest == null) return null;
+  final long = u.kind == PlanUnitKind.long;
+  if (!long &&
+      (i.adaptation != PlanAdaptationMode.fixed || !recoveryEasable(u))) {
+    return null;
+  }
+  return Hint(
+    code: HintCode.legTraining,
+    action: long ? null : HintAction.easyRun,
+    evidence: [
+      Evidence(EvidenceKey.plannedKind, u.kind.name),
+      ..._legEvidence(rest.cause, i.today),
+    ],
+  );
+}
+
+/// PAR-240: Heute ist der erste Tag nach einem Beintraining „hart“, und offen
+/// geplant ist ein lockerer Lauf (auch ein gelockerter). In beiden Modi, ohne
+/// Knopf und ohne Planänderung.
+Hint? _legTrainingEasyRun(HintInputs i) {
+  final u = _openUnit(i);
+  final rest = i.legRest[i.today];
+  if (u == null || rest == null || !rest.firstAfterHard) return null;
+  if (u.kind != PlanUnitKind.easy) return null;
+  return Hint(
+    code: HintCode.legTrainingEasyRun,
+    evidence: _legEvidence(
+      LegRestCause(
+        trainingDay: i.today.subtract(const Duration(days: 1)),
+        level: LegTrainingLevel.hard,
+      ),
+      i.today,
+    ),
+  );
+}
+
+List<Evidence> _legEvidence(LegRestCause c, DateTime today) => [
+  Evidence(EvidenceKey.legTrainingDay, c.trainingDay),
+  Evidence(EvidenceKey.legTrainingLevel, c.level.name),
+  Evidence(EvidenceKey.legTrainingDaysAgo, _daysBetween(c.trainingDay, today)),
+];
 
 /// Letzter Tag mit einem gezählten Training (ohne Krafttraining, DEC-0077).
 DateTime? _lastTrainingDay(HintInputs i) {

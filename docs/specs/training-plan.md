@@ -4,7 +4,7 @@ title: Erstellung des Trainingsplans
 status: Approved
 owner: TBD
 source_refs: [SRC-001]
-related_requirements: [FR-0138, FR-0139, FR-0140, FR-0141, FR-0142, FR-0143, FR-0144, FR-0145, FR-0146, FR-0147, FR-0148, FR-0149, FR-0150, FR-0151, FR-0152, FR-0153, FR-0154, FR-0155, FR-0222]
+related_requirements: [FR-0138, FR-0139, FR-0140, FR-0141, FR-0142, FR-0143, FR-0144, FR-0145, FR-0146, FR-0147, FR-0148, FR-0149, FR-0150, FR-0151, FR-0152, FR-0153, FR-0154, FR-0155, FR-0222, FR-0224]
 ---
 
 # Erstellung des Trainingsplans
@@ -189,6 +189,23 @@ Intensive Trainingseinheiten sollen normalerweise nicht ohne ausreichende Erholu
 **Akzeptanzkriterien:**
 - [ ] Ein erzeugter Plan enthält im Normalfall keine zwei intensiven Einheiten ohne ausreichende Erholung direkt hintereinander.
 
+### FR-0224 — Harte Läufe nach Beintraining
+- **Status:** Approved | **Phase:** 2, 3 (Lockerung bei „adaptiv“)
+- **Quelle:** SRC-003 (Maintainer 2026-11-21 und 2026-11-22, DEC-0077)
+- **Verwandt:** FR-0152, FR-0199, FR-0216, PAR-238, PAR-239, PAR-240, PAR-241, OQ-0058
+
+Nach einem mittleren oder harten Beintraining (Nachtrag „Kraft Beine/Hüfte“, PAR-238) gelten der Folgetag bzw. die beiden Folgetage wie nach einer harten Einheit: An diesen Abstandstagen gibt es keine harte Laufeinheit (PAR-239). Bei „adaptiv“ wird die harte Einheit automatisch locker, mit Begründung; bei „fix“ erscheint nur ein Hinweis (PAR-241, FR-0216). Nach „hart“ bekommt am Folgetag auch der lockere Lauf einen Hinweis, ohne Planänderung (PAR-240).
+
+**Akzeptanzkriterien:**
+- [ ] „mittel“: Der Folgetag ist Abstandstag. „hart“: die beiden Folgetage. „leicht“: keiner. Der Tag des Beintrainings selbst ist keiner. Es gibt keine automatische Einstufung.
+- [ ] Nach „hart“ erscheint am ersten Folgetag beim lockeren Lauf ein Hinweis ohne Planänderung (PAR-240).
+- [ ] Bei „adaptiv“ wird eine offene harte Einheit an einem Abstandstag locker, mit Begründung. Entfällt der Grund (Nachtrag geändert oder gelöscht), kommt sie zurück, solange sie offen ist und nicht vom Nutzer festgelegt.
+- [ ] Bei „fix“ ändert sich keine Einheit; am Abstandstag erscheint der Hinweis nach PAR-241.
+- [ ] Der lange Lauf an einem Abstandstag bleibt; es erscheint nur ein Hinweis.
+- [ ] Ein gemeldetes Warnsignal hat Vorrang (FR-0203).
+- [ ] Krafttraining zählt nie über seine RPE als absolvierte intensive Einheit (PAR-058).
+- [ ] Die Texte beschreiben nur die Angabe und empfehlen ein Training, ohne Diagnose (PAR-174, FR-0118).
+
 ### FR-0153 — Rangfolge für die Ableitung der Zielintensität
 - **Status:** Approved | **Phase:** 2
 - **Quelle:** SRC-001 §16.3, Z. 1019–1029
@@ -271,6 +288,7 @@ Die konkreten Werte stehen in [planning-rules.md](../planning-rules.md) und [pha
 - OQ-0028
 - OQ-0048
 - OQ-0057
+- OQ-0058
 - OQ-0059
 - OQ-0060
 - OQ-0077

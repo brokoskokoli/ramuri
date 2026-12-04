@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../plan/plan_controller.dart';
 import '../plan/plan_started_unit.dart';
+import '../plan/plan_recovery_trigger.dart';
 import '../recalculation/recalculation_controller.dart';
 import '../run/run_flow_screen.dart';
 import '../run/run_ports.dart';
@@ -79,29 +80,36 @@ class RunStarter {
     // Messenger der App, nicht diesen Zustand.
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
+    // Die Route liegt über der Hülle und damit außerhalb des Scopes; der
+    // Nachtrag aus dem Lauf-Ablauf braucht ihn für die Prüfung des Plans
+    // (PAR-241).
+    final recovery = PlanRecoveryScope.maybeOf(context);
     int? finishedId;
     await navigator.push<void>(
       MaterialPageRoute(
-        builder: (_) => RunFlowScreen(
-          session: session,
-          clock: clock,
-          ports: runPorts,
-          permissions: permissions,
-          serialize: recalculation.exclusive,
-          sensors: sensors,
-          recalculation: recalculation,
-          algorithms: recalculation.service.algorithms,
-          onFinished: (runId) => finishedId = runId,
-          plannedUnit: planned,
-          startPlanned: unit != null,
-          onGuidanceChosen: (chosen) async {
-            unitId = chosen?.id;
-            if (chosen?.id != null) {
-              await started.remember(chosen!.id!, day);
-            } else {
-              await started.forget();
-            }
-          },
+        builder: (_) => _withRecovery(
+          recovery,
+          RunFlowScreen(
+            session: session,
+            clock: clock,
+            ports: runPorts,
+            permissions: permissions,
+            serialize: recalculation.exclusive,
+            sensors: sensors,
+            recalculation: recalculation,
+            algorithms: recalculation.service.algorithms,
+            onFinished: (runId) => finishedId = runId,
+            plannedUnit: planned,
+            startPlanned: unit != null,
+            onGuidanceChosen: (chosen) async {
+              unitId = chosen?.id;
+              if (chosen?.id != null) {
+                await started.remember(chosen!.id!, day);
+              } else {
+                await started.forget();
+              }
+            },
+          ),
         ),
       ),
     );
@@ -370,3 +378,9 @@ class RunStarter {
     );
   }
 }
+
+/// [child] mit dem Erholungs-Auslöser der Hülle, falls vorhanden.
+Widget _withRecovery(PlanRecoveryTrigger? recovery, Widget child) =>
+    recovery == null
+    ? child
+    : PlanRecoveryScope(trigger: recovery, child: child);

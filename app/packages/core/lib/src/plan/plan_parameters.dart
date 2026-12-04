@@ -26,11 +26,14 @@ const String planMethod = 'weekly-time-course';
 /// 8: Eine andere Sportart, die eine lockere Einheit ersetzt (PAR-233), zählt
 /// mit Bewegungszeit und RPE für die Wochenprüfung (PAR-201); eine intensive
 /// andere Sportart zählt für den Abstand zu harten Einheiten (PAR-059).
-const int planMethodVersion = 8;
+/// 9: Abstandstage nach Beintraining (PAR-239): bei „adaptiv“ wird die harte
+/// Einheit an jedem Abstandstag ab heute locker (PAR-241, Ursache
+/// `legTraining`), bei jeder Rechnung neu bestimmt statt gehalten.
+const int planMethodVersion = 9;
 
 /// Stand der Parameter (ADR-0010 Punkt 1: `parameter_version`). Steigt, wenn
 /// sich ein Wert in [PlanParameters] ändert.
-const int planParameterVersion = 4;
+const int planParameterVersion = 5;
 
 /// Alle Zahlen des Wochenzeit-Verlaufs, jede mit ihrer Regel. Nichts davon
 /// steht außerhalb dieser Klasse. Voreinstellung sind die Werte aus
@@ -118,6 +121,8 @@ class PlanParameters {
     this.pauseLongNoHardWeeks = 2,
     this.walkRunRepeatRpe = 6,
     this.walkRunRepeatMinDone = 2,
+    this.legRestModerateDays = 1,
+    this.legRestHardDays = 2,
   });
 
   /// PAR-193: Steigerung je Woche unter [midThresholdMinutes] (+10 %).
@@ -227,6 +232,13 @@ class PlanParameters {
   /// PAR-235: „Deutlich mehr“ ab so vielen RPE-Stufen über der Obergrenze der
   /// Vorgabe der Einheit (PAR-105), 3.
   final int deviationRpeSteps;
+
+  /// PAR-239: Abstandstage nach einem Beintraining der Stufe „mittel“
+  /// (Kalendertage nach dem Tag des Nachtrags), 1.
+  final int legRestModerateDays;
+
+  /// PAR-239: Abstandstage nach einem Beintraining der Stufe „hart“, 2.
+  final int legRestHardDays;
 
   /// PAR-058 für einen absolvierten Lauf: intensiv bei mindestens
   /// [completedIntensiveMinHighHrMinutes] Minuten bei mindestens 80 % HFmax
