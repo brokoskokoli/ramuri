@@ -927,6 +927,7 @@ void main() {
       await _pumpSettle(tester);
       expect(key('home_recovery_easy'), findsNothing);
       await tapLevel(tester, 5);
+      expect(key('home_recovery_text'), findsOne);
       expect(text('home_recovery_text'), text2);
       expect(key('home_recovery_easy'), findsOne);
       await tapLevel(tester, 4);
