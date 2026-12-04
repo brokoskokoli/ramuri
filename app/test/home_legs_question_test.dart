@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:typed_data';
+import 'dart:ui' show Tristate;
 
 import 'package:core/core.dart';
 import 'package:core/fakes.dart';
@@ -187,6 +189,72 @@ Future<_CountingTrigger> _pumpHome(
   );
   await tester.pumpAndSettle();
   return trigger;
+}
+
+/// Legt sich um den Speicher der Sitzung; mit [fail] wirft `setLegFeeling`,
+/// mit [pending] wartet es auf diesen Abschluss.
+class _FlakyLegStore implements LegFeelingStore {
+  _FlakyLegStore(this._inner);
+
+  final LegFeelingStore _inner;
+  bool fail = false;
+  Completer<void>? pending;
+  int writes = 0;
+
+  @override
+  Future<LegFeeling?> legFeeling(DateTime day) => _inner.legFeeling(day);
+
+  @override
+  Future<void> setLegFeeling(DateTime day, LegFeeling? value) async {
+    writes++;
+    final wait = pending;
+    if (wait != null) await wait.future;
+    if (fail) throw StateError('Speicher nicht erreichbar');
+    await _inner.setLegFeeling(day, value);
+  }
+
+  @override
+  Future<List<(DateTime, LegFeeling)>> legFeelings() => _inner.legFeelings();
+}
+
+/// Karte allein auf einem Scaffold (mit ScaffoldMessenger).
+Widget _cardApp(
+  LegFeelingStore store,
+  Clock clock, {
+  required VoidCallback onChanged,
+  Locale locale = const Locale('de'),
+}) => MaterialApp(
+  theme: RamuriTheme.light,
+  locale: locale,
+  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  supportedLocales: AppLocalizations.supportedLocales,
+  home: Scaffold(
+    body: SingleChildScrollView(
+      child: LegsQuestionCard(
+        store: store,
+        clock: clock,
+        onChanged: onChanged,
+        onReport: () {},
+      ),
+    ),
+  ),
+);
+
+/// Ob Stufe [n] laut Semantics ausgewählt ist.
+bool _semanticsSelected(WidgetTester tester, int n) =>
+    tester
+        .getSemantics(_key('home_legs_level_$n'))
+        .getSemanticsData()
+        .flagsCollection
+        .isSelected ==
+    Tristate.isTrue;
+
+/// Entfernt einen sichtbaren Hinweis, damit ein neuer erkennbar ist.
+Future<void> _clearSnack(WidgetTester tester) async {
+  tester
+      .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
+      .removeCurrentSnackBar();
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -655,6 +723,172 @@ void main() {
 
   // FR-0225, PAR-243: Wortlaut der Frage und der Stufen; keine Wörter aus
   // PAR-174 und keine Diagnose (FR-0118, FR-0163).
+  group('Speicherfehler', () {
+    const failedDe = 'Die Angabe konnte nicht gespeichert werden.';
+
+    testWidgets('ohne Angabe: Stufe 4 scheitert, Hinweis, keine Auswahl', (
+      tester,
+    ) async {
+      final clock = FakeClock(_at(11, 0));
+      final s = await FakeStorage().open(_appKey);
+      final store = _FlakyLegStore(_legs(s))..fail = true;
+      var changes = 0;
+      await tester.pumpWidget(
+        _cardApp(store, clock, onChanged: () => changes++),
+      );
+      await tester.pumpAndSettle();
+      await _tapLevel(tester, 4);
+      expect(store.writes, 1);
+      expect(_key('home_legs_save_failed'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: _key('home_legs_save_failed'),
+          matching: find.text(failedDe),
+        ),
+        findsOneWidget,
+      );
+      for (var n = 1; n <= 5; n++) {
+        expect(_semanticsSelected(tester, n), isFalse, reason: 'Stufe $n');
+      }
+      expect(_selected(tester), isNull);
+      expect(changes, 0);
+      expect(await _legs(s).legFeeling(_day), isNull);
+    });
+
+    testWidgets('gespeicherte Stufe 2: Abwählen und Ersetzen scheitern, '
+        'je ein Hinweis, Stufe 2 bleibt', (tester) async {
+      final clock = FakeClock(_at(11, 0));
+      final s = await FakeStorage().open(_appKey);
+      await _legs(s).setLegFeeling(_day, LegFeeling.better);
+      final store = _FlakyLegStore(_legs(s))..fail = true;
+      var changes = 0;
+      await tester.pumpWidget(
+        _cardApp(store, clock, onChanged: () => changes++),
+      );
+      await tester.pumpAndSettle();
+      expect(_semanticsSelected(tester, 2), isTrue);
+
+      // Abwählen.
+      await _tapLevel(tester, 2);
+      expect(_key('home_legs_save_failed'), findsOneWidget);
+      expect(_semanticsSelected(tester, 2), isTrue);
+      expect(_selected(tester), 2);
+      await _clearSnack(tester);
+      expect(_key('home_legs_save_failed'), findsNothing);
+
+      // Ersetzen.
+      await _tapLevel(tester, 5);
+      expect(_key('home_legs_save_failed'), findsOneWidget);
+      expect(_semanticsSelected(tester, 2), isTrue);
+      expect(_semanticsSelected(tester, 5), isFalse);
+      expect(_selected(tester), 2);
+      expect(store.writes, 2);
+      expect(changes, 0);
+      expect(await _legs(s).legFeeling(_day), LegFeeling.better);
+    });
+
+    testWidgets('nach dem Fehler kein onChanged; danach speichert ein Tippen, '
+        'ruft onChanged einmal und zeigt keinen neuen Hinweis', (tester) async {
+      final clock = FakeClock(_at(11, 0));
+      final s = await FakeStorage().open(_appKey);
+      final store = _FlakyLegStore(_legs(s))..fail = true;
+      var changes = 0;
+      await tester.pumpWidget(
+        _cardApp(store, clock, onChanged: () => changes++),
+      );
+      await tester.pumpAndSettle();
+      await _tapLevel(tester, 4);
+      expect(_key('home_legs_save_failed'), findsOneWidget);
+      expect(changes, 0);
+      await _clearSnack(tester);
+
+      store.fail = false;
+      await _tapLevel(tester, 4);
+      expect(await _legs(s).legFeeling(_day), LegFeeling.worse);
+      expect(_semanticsSelected(tester, 4), isTrue);
+      expect(changes, 1);
+      expect(_key('home_legs_save_failed'), findsNothing);
+    });
+
+    testWidgets('gelingt das Speichern, gibt es keinen Hinweis', (
+      tester,
+    ) async {
+      final clock = FakeClock(_at(11, 0));
+      final s = await FakeStorage().open(_appKey);
+      final store = _FlakyLegStore(_legs(s));
+      var changes = 0;
+      await tester.pumpWidget(
+        _cardApp(store, clock, onChanged: () => changes++),
+      );
+      await tester.pumpAndSettle();
+      await _tapLevel(tester, 1);
+      await _tapLevel(tester, 1);
+      await _tapLevel(tester, 3);
+      expect(store.writes, 3);
+      expect(changes, 3);
+      expect(_key('home_legs_save_failed'), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('scheitert das Speichern erst nach dem Entfernen der Karte, '
+        'kein Hinweis und keine Ausnahme', (tester) async {
+      final clock = FakeClock(_at(11, 0));
+      final s = await FakeStorage().open(_appKey);
+      final store = _FlakyLegStore(_legs(s))
+        ..fail = true
+        ..pending = Completer<void>();
+      var changes = 0;
+      await tester.pumpWidget(
+        _cardApp(store, clock, onChanged: () => changes++),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(_key('home_legs_level_4'));
+      await tester.tap(_key('home_legs_level_4'));
+      await tester.pump();
+      expect(store.writes, 1);
+      // Karte aushängen, der ScaffoldMessenger bleibt.
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: RamuriTheme.light,
+          locale: const Locale('de'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const Scaffold(body: SizedBox()),
+        ),
+      );
+      expect(find.byType(LegsQuestionCard), findsNothing);
+      store.pending!.complete();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(_key('home_legs_save_failed'), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(changes, 0);
+    });
+
+    testWidgets('englischer Hinweis', (tester) async {
+      final clock = FakeClock(_at(11, 0));
+      final s = await FakeStorage().open(_appKey);
+      final store = _FlakyLegStore(_legs(s))..fail = true;
+      await tester.pumpWidget(
+        _cardApp(store, clock, onChanged: () {}, locale: const Locale('en')),
+      );
+      await tester.pumpAndSettle();
+      await _tapLevel(tester, 4);
+      expect(
+        find.descendant(
+          of: _key('home_legs_save_failed'),
+          matching: find.text('Your answer could not be saved.'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        AppLocalizationsEn().homeLegsSaveFailed,
+        'Your answer could not be saved.',
+      );
+      expect(AppLocalizationsDe().homeLegsSaveFailed, failedDe);
+    });
+  });
+
   group('Texte', () {
     final forbidden = RegExp(
       r'erholt|ermüdet|erholungszustand|sicher|verletz|überlastung|'

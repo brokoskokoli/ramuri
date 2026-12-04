@@ -2977,6 +2977,8 @@
   "@homeLegsLevelSemantics": {"description": "FR-0225, Screenreader-Label je Stufe", "placeholders": {"n": {"type": "int"}, "label": {"type": "String"}}},
   "homeLegsComplaints": "Sind es Schmerzen, die nicht wie Muskelkater sind? Dann kannst du sie als Beschwerden melden.",
   "@homeLegsComplaints": {"description": "FR-0225, Weg zu Beschwerden melden (FR-0203) unter der Morgenfrage Beine"},
+  "homeLegsSaveFailed": "Die Angabe konnte nicht gespeichert werden.",
+  "@homeLegsSaveFailed": {"description": "Morgenfrage Beine (FR-0225)"},
   "homePauseTitle": "Pause?",
   "@homePauseTitle": {"description": "WP23 Teil D2, Heute: Pausenfrage PAR-202"},
   "homePauseText": "Dein letztes erfasstes Training liegt {n} Tage zurück. Hattest du eine Pause?",
