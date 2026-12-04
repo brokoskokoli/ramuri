@@ -8,6 +8,9 @@ import 'package:running_app/features/health/imported_exercise_screen.dart';
 import 'package:running_app/features/history/manual_training_screen.dart';
 import 'package:running_app/features/summary/subjective_section.dart'
     show SubjectiveChoice;
+import 'package:running_app/l10n/app_localizations.dart';
+import 'package:running_app/l10n/app_localizations_de.dart';
+import 'package:running_app/l10n/app_localizations_en.dart';
 import 'package:running_app/ui/ui.dart';
 
 import 'app_harness.dart';
@@ -909,6 +912,48 @@ void main() {
       );
       expect(text('manual_kind_${upper.id}'), 'Kraft Oberkörper/Rumpf');
     });
+  });
+
+  // PAR-174: keine Zustands-, Risiko- oder Sicherheitswörter in den neuen
+  // Texten zu Kraftarten, Stufe und Pausenhinweis (DEC-0077, PAR-238).
+  group('Texte ohne Wörter aus PAR-174', () {
+    final forbidden = RegExp(
+      r'erholt|ermüdet|erholungszustand|sicher|verletzungsrisiko|überlastung|'
+      r'recovered|rested|fatigued|\bsafe|injury|overload|\bfit\b',
+      caseSensitive: false,
+    );
+    for (final l in <AppLocalizations>[
+      AppLocalizationsDe(),
+      AppLocalizationsEn(),
+    ]) {
+      test(l.localeName, () {
+        final texts = [
+          for (final k in ManualTrainingKind.values) manualKindLabel(l, k),
+          for (final v in LegTrainingLevel.values) legLevelLabel(l, v),
+          for (final v in LegTrainingLevel.values)
+            manualKindText(
+              l,
+              ManualTraining(
+                day: DateTime.utc(2026, 6, 16),
+                kind: ManualTrainingKind.strengthLegs,
+                legLevel: v,
+                duration: const Duration(minutes: 30),
+                rpe: 5,
+              ),
+            ),
+          l.manualLegLevel,
+          l.manualLegLevelHardHelp,
+          l.recoveryStrengthNotCounted,
+        ];
+        expect(texts, hasLength(13));
+        for (final t in texts) {
+          expect(forbidden.hasMatch(t), isFalse, reason: t);
+        }
+        // Die Prüfung greift.
+        expect(forbidden.hasMatch('Du bist erholt.'), isTrue);
+        expect(forbidden.hasMatch('Overload ahead.'), isTrue);
+      });
+    }
   });
 
   group('Statistik, VO₂max, Bestwerte unverändert', () {
