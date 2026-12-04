@@ -338,6 +338,36 @@ class _FailingDiagnosticsStore implements PpgCameraDiagnosticsStore {
     setCalls++;
     throw const StorageException(StorageFailure.failed);
   }
+
+  @override
+  Future<void> reset() async {
+    resetCalls++;
+    throw const StorageException(StorageFailure.failed);
+  }
+
+  int resetCalls = 0;
+}
+
+/// Diagnose-Schalter, deren Zurücksetzen scheitert; alles andere geht an
+/// [_inner].
+class _FailingResetStore implements PpgCameraDiagnosticsStore {
+  _FailingResetStore(this._inner);
+
+  final PpgCameraDiagnosticsStore _inner;
+  int resetCalls = 0;
+
+  @override
+  Future<Set<PpgCameraDiagnostic>> read() => _inner.read();
+
+  @override
+  Future<void> set(PpgCameraDiagnostic diagnostic, {required bool on}) =>
+      _inner.set(diagnostic, on: on);
+
+  @override
+  Future<void> reset() async {
+    resetCalls++;
+    throw const StorageException(StorageFailure.failed);
+  }
 }
 
 _CameraSetup _withStores(
@@ -622,6 +652,30 @@ Finder _diag(PpgCameraDiagnostic d) =>
 bool _diagOn(WidgetTester tester, PpgCameraDiagnostic d) =>
     tester.widget<SwitchListTile>(_diag(d)).value;
 
+Finder _differs(PpgCameraDiagnostic d) =>
+    find.byKey(PpgCameraDiagnosticsSection.differsKey(d));
+
+bool _resetEnabled(WidgetTester tester) =>
+    tester
+        .widget<TextButton>(find.byKey(PpgCameraDiagnosticsSection.resetKey))
+        .onPressed !=
+    null;
+
+/// Anzeige = Standard: vier Schalter an, „Weißabgleich fest“ aus, kein
+/// Hinweis, Zurücksetzen inaktiv.
+void _expectStandardShown(WidgetTester tester) {
+  for (final d in PpgCameraDiagnostic.values) {
+    expect(
+      _diagOn(tester, d),
+      d != PpgCameraDiagnostic.awbFixed,
+      reason: d.wire,
+    );
+    expect(_differs(d), findsNothing, reason: d.wire);
+  }
+  expect(find.text('Abweicht vom Standard'), findsNothing);
+  expect(_resetEnabled(tester), isFalse);
+}
+
 void diagnosticsTests() {
   const titles = {
     PpgCameraDiagnostic.noiseReductionOff: 'Rauschunterdrückung aus',
@@ -630,10 +684,15 @@ void diagnosticsTests() {
     PpgCameraDiagnostic.tonemapLinear: 'Tonwertkurve linear',
     PpgCameraDiagnostic.shadingOff: 'Linsenschattierung fest',
   };
+  const standard = {
+    PpgCameraDiagnostic.noiseReductionOff,
+    PpgCameraDiagnostic.edgeOff,
+    PpgCameraDiagnostic.tonemapLinear,
+    PpgCameraDiagnostic.shadingOff,
+  };
 
-  testWidgets('Diagnose: Abschnitt mit fünf Schaltern, Vorgabe aus, Hinweis', (
-    tester,
-  ) async {
+  testWidgets('Diagnose: fünf Schalter auf dem Standard, kein Hinweis '
+      '„Abweicht“, Zurücksetzen inaktiv, Hinweis', (tester) async {
     final s = await _cameraSetup();
     await _pumpCamera(tester, s);
     expect(find.text('Kamera-Bildverarbeitung (Diagnose)'), findsOneWidget);
@@ -650,69 +709,127 @@ void diagnosticsTests() {
         findsOneWidget,
         reason: d.wire,
       );
-      expect(_diagOn(tester, d), isFalse, reason: d.wire);
     }
+    _expectStandardShown(tester);
+    expect(find.text('Auf Standard zurücksetzen'), findsOneWidget);
     expect(
       find.text(
-        'Nur für die Fehlersuche. Gilt für die Tagesmessung im '
-        'Entwicklermodus; die Einstellung wird mit der Messung gespeichert. '
+        'Standard ist die reduzierte Bildverarbeitung. Die Schalter gelten '
+        'im Entwicklermodus für Tagesmessung, Ruhepulsmessung und '
+        'Kamerasuche; die Einstellung wird mit der Tagesmessung gespeichert. '
         'Was die Kamera nicht anbietet, bleibt unverändert.',
       ),
       findsOneWidget,
     );
-    expect(await s.diagnostics.read(), isEmpty);
+    expect(await s.diagnostics.read(), standard);
   });
 
-  testWidgets('Diagnose: jeder Schalter übersteht das Neuöffnen', (
-    tester,
-  ) async {
-    final s = await _cameraSetup();
-    await _pumpCamera(tester, s);
-    await tester.ensureVisible(_diag(PpgCameraDiagnostic.edgeOff));
-    await tester.tap(_diag(PpgCameraDiagnostic.edgeOff));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(_diag(PpgCameraDiagnostic.shadingOff));
-    await tester.tap(_diag(PpgCameraDiagnostic.shadingOff));
-    await tester.pumpAndSettle();
-    expect(await s.diagnostics.read(), {
-      PpgCameraDiagnostic.edgeOff,
-      PpgCameraDiagnostic.shadingOff,
-    });
-    expect(await s.settings.get(SettingKeys.ppgDiagEdgeOff), '1');
-
-    await _pumpCamera(tester, s);
+  testWidgets('Diagnose: umgestellter Schalter zeigt „Abweicht vom Standard“ '
+      'genau unter sich, Zurücksetzen stellt den Standard her', (tester) async {
     for (final d in PpgCameraDiagnostic.values) {
-      expect(
-        _diagOn(tester, d),
-        d == PpgCameraDiagnostic.edgeOff || d == PpgCameraDiagnostic.shadingOff,
-        reason: d.wire,
-      );
-    }
-
-    // Wieder aus: nach dem Neuöffnen aus, die übrigen bleiben.
-    await tester.ensureVisible(_diag(PpgCameraDiagnostic.edgeOff));
-    await tester.tap(_diag(PpgCameraDiagnostic.edgeOff));
-    await tester.pumpAndSettle();
-    await _pumpCamera(tester, s);
-    expect(_diagOn(tester, PpgCameraDiagnostic.edgeOff), isFalse);
-    expect(_diagOn(tester, PpgCameraDiagnostic.shadingOff), isTrue);
-    expect(await s.diagnostics.read(), {PpgCameraDiagnostic.shadingOff});
-
-    // Die übrigen drei einzeln an.
-    for (final d in [
-      PpgCameraDiagnostic.noiseReductionOff,
-      PpgCameraDiagnostic.awbFixed,
-      PpgCameraDiagnostic.tonemapLinear,
-    ]) {
+      final s = await _cameraSetup();
+      await _pumpCamera(tester, s);
       await tester.ensureVisible(_diag(d));
       await tester.tap(_diag(d));
       await tester.pumpAndSettle();
-    }
-    await _pumpCamera(tester, s);
-    for (final d in PpgCameraDiagnostic.values) {
-      expect(_diagOn(tester, d), d != PpgCameraDiagnostic.edgeOff);
+      expect(_diagOn(tester, d), !standard.contains(d), reason: d.wire);
+      expect(
+        find.descendant(
+          of: _diag(d),
+          matching: find.text('Abweicht vom Standard'),
+        ),
+        findsOneWidget,
+        reason: d.wire,
+      );
+      expect(find.text('Abweicht vom Standard'), findsOneWidget);
+      expect(_resetEnabled(tester), isTrue, reason: d.wire);
+
+      // Bleibt nach dem Neuöffnen.
+      await _pumpCamera(tester, s);
+      expect(_differs(d), findsOneWidget, reason: d.wire);
+      expect(_resetEnabled(tester), isTrue);
+
+      await tester.ensureVisible(
+        find.byKey(PpgCameraDiagnosticsSection.resetKey),
+      );
+      await tester.tap(find.byKey(PpgCameraDiagnosticsSection.resetKey));
+      await tester.pumpAndSettle();
+      _expectStandardShown(tester);
+      expect(await s.diagnostics.read(), standard);
+      await _pumpCamera(tester, s);
+      _expectStandardShown(tester);
     }
   });
+
+  testWidgets(
+    'Diagnose: zwei Schalter umgestellt, zwei Hinweise; Zurückstellen '
+    'eines Schalters von Hand nimmt seinen Hinweis weg',
+    (tester) async {
+      final s = await _cameraSetup();
+      await _pumpCamera(tester, s);
+      for (final d in [
+        PpgCameraDiagnostic.edgeOff,
+        PpgCameraDiagnostic.awbFixed,
+      ]) {
+        await tester.ensureVisible(_diag(d));
+        await tester.tap(_diag(d));
+        await tester.pumpAndSettle();
+      }
+      expect(await s.diagnostics.read(), {
+        PpgCameraDiagnostic.noiseReductionOff,
+        PpgCameraDiagnostic.awbFixed,
+        PpgCameraDiagnostic.tonemapLinear,
+        PpgCameraDiagnostic.shadingOff,
+      });
+      expect(await s.settings.get(SettingKeys.ppgDiagEdgeOff), '0');
+      expect(await s.settings.get(SettingKeys.ppgDiagAwbFixed), '1');
+      expect(find.text('Abweicht vom Standard'), findsNWidgets(2));
+      expect(_differs(PpgCameraDiagnostic.edgeOff), findsOneWidget);
+      expect(_differs(PpgCameraDiagnostic.awbFixed), findsOneWidget);
+
+      await tester.ensureVisible(_diag(PpgCameraDiagnostic.edgeOff));
+      await tester.tap(_diag(PpgCameraDiagnostic.edgeOff));
+      await tester.pumpAndSettle();
+      expect(_differs(PpgCameraDiagnostic.edgeOff), findsNothing);
+      expect(_differs(PpgCameraDiagnostic.awbFixed), findsOneWidget);
+      expect(_resetEnabled(tester), isTrue);
+
+      await tester.ensureVisible(_diag(PpgCameraDiagnostic.awbFixed));
+      await tester.tap(_diag(PpgCameraDiagnostic.awbFixed));
+      await tester.pumpAndSettle();
+      _expectStandardShown(tester);
+    },
+  );
+
+  testWidgets(
+    'Diagnose: Zurücksetzen scheitert, Snackbar, Anzeige unverändert',
+    (tester) async {
+      const d = PpgCameraDiagnostic.tonemapLinear;
+      final base = await _cameraSetup();
+      await base.diagnostics.set(d, on: false);
+      final failing = _FailingResetStore(base.diagnostics);
+      final s = _withStores(base, diagnostics: failing);
+      await _pumpCamera(tester, s);
+      expect(_diagOn(tester, d), isFalse);
+      expect(_differs(d), findsOneWidget);
+
+      await tester.ensureVisible(
+        find.byKey(PpgCameraDiagnosticsSection.resetKey),
+      );
+      await tester.tap(find.byKey(PpgCameraDiagnosticsSection.resetKey));
+      await tester.pumpAndSettle();
+      expect(failing.resetCalls, 1);
+      expect(
+        find.text('Die Einstellung konnte nicht gespeichert werden.'),
+        findsOneWidget,
+      );
+      expect(_diagOn(tester, d), isFalse);
+      expect(_differs(d), findsOneWidget);
+      expect(_resetEnabled(tester), isTrue);
+      expect(tester.takeException(), isNull);
+      expect(await base.diagnostics.read(), {...standard}..remove(d));
+    },
+  );
 
   testWidgets('Diagnose: Speichern scheitert', (tester) async {
     const d = PpgCameraDiagnostic.noiseReductionOff;
@@ -720,7 +837,7 @@ void diagnosticsTests() {
     final failing = _FailingDiagnosticsStore(base.diagnostics);
     final s = _withStores(base, diagnostics: failing);
     await _pumpCamera(tester, s);
-    expect(_diagOn(tester, d), isFalse);
+    expect(_diagOn(tester, d), isTrue);
 
     await tester.ensureVisible(
       find.descendant(of: _diag(d), matching: find.text(titles[d]!)),
@@ -732,36 +849,36 @@ void diagnosticsTests() {
       find.text('Die Einstellung konnte nicht gespeichert werden.'),
       findsOneWidget,
     );
-    expect(_diagOn(tester, d), isFalse);
+    expect(_diagOn(tester, d), isTrue);
+    expect(_differs(d), findsNothing);
     expect(tester.takeException(), isNull);
 
     await _pumpCamera(tester, s);
-    expect(_diagOn(tester, d), isFalse);
-    expect(await base.diagnostics.read(), isEmpty);
+    expect(_diagOn(tester, d), isTrue);
+    expect(await base.diagnostics.read(), standard);
   });
 
-  testWidgets('Diagnose: Ausschalten scheitert, Schalter bleibt an', (
+  testWidgets('Diagnose: Einschalten scheitert, Schalter bleibt aus', (
     tester,
   ) async {
-    const d = PpgCameraDiagnostic.edgeOff;
+    const d = PpgCameraDiagnostic.awbFixed;
     final base = await _cameraSetup();
-    await base.diagnostics.set(d, on: true);
     final failing = _FailingDiagnosticsStore(base.diagnostics);
     final s = _withStores(base, diagnostics: failing);
     await _pumpCamera(tester, s);
-    expect(_diagOn(tester, d), isTrue);
+    expect(_diagOn(tester, d), isFalse);
 
     await tester.ensureVisible(_diag(d));
     await tester.tap(_diag(d));
     await tester.pumpAndSettle();
     expect(failing.setCalls, 1);
-    expect(_diagOn(tester, d), isTrue);
+    expect(_diagOn(tester, d), isFalse);
     expect(
       find.text('Die Einstellung konnte nicht gespeichert werden.'),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
-    expect(await base.diagnostics.read(), {d});
+    expect(await base.diagnostics.read(), standard);
   });
 
   testWidgets('Diagnose: Speichern scheitert, Englisch', (tester) async {
@@ -776,7 +893,7 @@ void diagnosticsTests() {
     await tester.tap(_diag(d));
     await tester.pumpAndSettle();
     expect(find.text('The setting could not be saved.'), findsOneWidget);
-    expect(_diagOn(tester, d), isFalse);
+    expect(_diagOn(tester, d), isTrue);
     expect(tester.takeException(), isNull);
   });
 
@@ -790,6 +907,7 @@ void diagnosticsTests() {
 
   testWidgets('Diagnose: Englisch', (tester) async {
     final s = await _cameraSetup();
+    await s.diagnostics.set(PpgCameraDiagnostic.awbFixed, on: true);
     await _pumpCamera(tester, s, locale: 'en');
     for (final t in [
       'Camera image processing (diagnostics)',
@@ -798,9 +916,13 @@ void diagnosticsTests() {
       'White balance fixed from start',
       'Linear tone curve',
       'Lens shading fixed',
-      'For troubleshooting only. Applies to the daily measurement in '
-          'developer mode; the setting is saved with the measurement. '
-          'Anything the camera does not offer stays unchanged.',
+      'Differs from default',
+      'Reset to default',
+      'The default is reduced image processing. In developer mode the '
+          'switches apply to the daily measurement, the resting heart rate '
+          'measurement and the camera search; the setting is saved with the '
+          'daily measurement. Anything the camera does not offer stays '
+          'unchanged.',
     ]) {
       expect(find.text(t), findsOneWidget, reason: t);
     }

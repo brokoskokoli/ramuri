@@ -119,6 +119,16 @@ class _RestingMeasureHostState extends State<RestingMeasureHost> {
         ).read,
         choice: SettingsPpgCameraChoiceStore(widget.settings, widget.clock),
       ),
+      // Standard der Bildverarbeitung, im Entwicklermodus die Schalter; keine
+      // Werte je Bild, nichts zusätzlich gespeichert (FR-0217).
+      cameraDiagnostics: () => ppgCameraDiagnosticsFor(
+        developerMode: SettingsDeveloperModeStore(
+          widget.settings,
+          widget.clock,
+        ).read,
+        store: SettingsPpgCameraDiagnosticsStore(widget.settings, widget.clock),
+        ispFrames: false,
+      ),
     );
   }
 

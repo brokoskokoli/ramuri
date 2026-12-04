@@ -266,8 +266,8 @@ class RestingMeasureController extends ChangeNotifier {
   final Future<PpgCameraRef?> Function()? cameraChoice;
 
   /// Diagnose-Schalter und Werte der Bildverarbeitung je Bild, die die Messung
-  /// anfordert (nur Morgenmessung im Entwicklermodus, FR-0217,
-  /// [morningCameraDiagnostics]); ohne Angabe oder bei einem Fehler nichts.
+  /// anfordert (FR-0217, [ppgCameraDiagnosticsFor]); ohne Angabe oder bei einem
+  /// Fehler der Standard ([ppgCameraDiagnosticsDefault]) ohne Werte je Bild.
   final Future<({Set<PpgCameraDiagnostic> diagnostics, bool ispFrames})>
   Function()?
   cameraDiagnostics;
@@ -651,15 +651,15 @@ class RestingMeasureController extends ChangeNotifier {
         return;
       }
     }
-    var requested = const <PpgCameraDiagnostic>{};
+    var requested = ppgCameraDiagnosticsDefault;
     var ispFrames = false;
     final diag = cameraDiagnostics;
     if (diag != null) {
       try {
         (diagnostics: requested, :ispFrames) = await diag();
       } catch (_) {
-        // Rückfall auf die Vorgabe: keine Schalter, keine Werte je Bild.
-        requested = const {};
+        // Rückfall auf den Standard, keine Werte je Bild (FR-0217).
+        requested = ppgCameraDiagnosticsDefault;
         ispFrames = false;
       }
       if (run != _run) return;

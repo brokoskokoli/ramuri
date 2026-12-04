@@ -176,8 +176,12 @@ class _Rig {
       await SettingsDeveloperModeStore(s.settings, clock).set(true);
     }
     final diagStore = SettingsPpgCameraDiagnosticsStore(s.settings, clock);
-    for (final d in diagnostics ?? const <PpgCameraDiagnostic>{}) {
-      await diagStore.set(d, on: true);
+    // [diagnostics]: genau diese Schalter an, die übrigen aus; `null` = nichts
+    // gespeichert (Standard).
+    if (diagnostics != null) {
+      for (final d in PpgCameraDiagnostic.values) {
+        await diagStore.set(d, on: diagnostics.contains(d));
+      }
     }
     if (withBelt) {
       await SettingsDeveloperModeStore(s.settings, clock).set(developerMode);
@@ -198,13 +202,12 @@ class _Rig {
       },
       belt: belt,
       cameraChoice: cameraChoice,
-      // Wie der Startweg (`MorningMeasureHost`): nur mit [diagnostics].
-      cameraDiagnostics: diagnostics == null
-          ? null
-          : () => morningCameraDiagnostics(
-              developerMode: SettingsDeveloperModeStore(s.settings, clock).read,
-              store: diagStore,
-            ),
+      // Wie der Startweg (`MorningMeasureHost`).
+      cameraDiagnostics: () => ppgCameraDiagnosticsFor(
+        developerMode: SettingsDeveloperModeStore(s.settings, clock).read,
+        store: diagStore,
+        ispFrames: true,
+      ),
       hooks: MorningMeasureHooks(
         onRestStarted: (t) => rig.restStarts.add(t),
         onMeasurementEnded: (t) => rig.measureEnds.add(t),
@@ -1519,11 +1522,12 @@ void main() {
 /// Startet über den echten Startweg [MorningMeasureHost] (Morgenmessung) bzw.
 /// `RestingMeasureHost` (Ruhepuls) bis die Kamera läuft und gibt sie zurück.
 /// Entwicklermodus und Diagnose-Schalter stehen vorher in den Einstellungen.
+
 Future<FakePpgCamera> _startViaHost(
   WidgetTester tester, {
   required bool morning,
   required bool developerMode,
-  required Set<PpgCameraDiagnostic> on,
+  Set<PpgCameraDiagnostic>? on,
 }) async {
   tester.view.physicalSize = const Size(390, 2400);
   tester.view.devicePixelRatio = 1;
@@ -1536,8 +1540,12 @@ Future<FakePpgCamera> _startViaHost(
       clock,
     ).set(developerMode);
     final store = SettingsPpgCameraDiagnosticsStore(session.settings, clock);
-    for (final d in on) {
-      await store.set(d, on: true);
+    // [on]: genau diese Schalter an, die übrigen aus; `null` = nichts
+    // gespeichert (Standard).
+    if (on != null) {
+      for (final d in PpgCameraDiagnostic.values) {
+        await store.set(d, on: on.contains(d));
+      }
     }
   });
   final cam = FakePpgCamera();
@@ -1602,9 +1610,63 @@ Future<FakePpgCamera> _startViaHost(
   return cam;
 }
 
+const _standard = {
+  PpgCameraDiagnostic.noiseReductionOff,
+  PpgCameraDiagnostic.edgeOff,
+  PpgCameraDiagnostic.tonemapLinear,
+  PpgCameraDiagnostic.shadingOff,
+};
+
 void diagnosticsTests() {
   group('Diagnose der Kamera-Bildverarbeitung (FR-0217)', () {
-    testWidgets('Startweg Morgenmessung, Entwicklermodus: eingeschaltete '
+    Future<void> cancel(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('measure_cancel')));
+      await tester.pump();
+    }
+
+    testWidgets('Startweg Tagesmessung ohne Entwicklermodus: Standard, keine '
+        'ISP-Werte', (tester) async {
+      final cam = await _startViaHost(
+        tester,
+        morning: true,
+        developerMode: false,
+      );
+      expect(cam.diagnosticsWith, [_standard]);
+      expect(cam.ispFramesWith, [false]);
+      await cancel(tester);
+    });
+
+    for (final (name, on) in [
+      ('alle an', PpgCameraDiagnostic.values.toSet()),
+      ('alle aus', <PpgCameraDiagnostic>{}),
+    ]) {
+      testWidgets('Startweg Tagesmessung ohne Entwicklermodus: gespeicherte '
+          'Schalter ($name) wirken nicht', (tester) async {
+        final cam = await _startViaHost(
+          tester,
+          morning: true,
+          developerMode: false,
+          on: on,
+        );
+        expect(cam.diagnosticsWith, [_standard]);
+        expect(cam.ispFramesWith, [false]);
+        await cancel(tester);
+      });
+    }
+
+    testWidgets('Startweg Tagesmessung, Entwicklermodus ohne Änderung: '
+        'Standard und ISP-Werte', (tester) async {
+      final cam = await _startViaHost(
+        tester,
+        morning: true,
+        developerMode: true,
+      );
+      expect(cam.diagnosticsWith, [_standard]);
+      expect(cam.ispFramesWith, [true]);
+      await cancel(tester);
+    });
+
+    testWidgets('Startweg Tagesmessung, Entwicklermodus: gespeicherte '
         'Schalter und ISP-Werte gehen an die Kamera', (tester) async {
       final cam = await _startViaHost(
         tester,
@@ -1616,12 +1678,11 @@ void diagnosticsTests() {
         {PpgCameraDiagnostic.noiseReductionOff},
       ]);
       expect(cam.ispFramesWith, [true]);
-      await tester.tap(find.byKey(const Key('measure_cancel')));
-      await tester.pump();
+      await cancel(tester);
     });
 
-    testWidgets('Startweg Morgenmessung, Entwicklermodus ohne Schalter: '
-        'ISP-Werte, keine Schalter', (tester) async {
+    testWidgets('Startweg Tagesmessung, Entwicklermodus, alle Schalter aus: '
+        'leer, ISP-Werte', (tester) async {
       final cam = await _startViaHost(
         tester,
         morning: true,
@@ -1630,68 +1691,116 @@ void diagnosticsTests() {
       );
       expect(cam.diagnosticsWith, [<PpgCameraDiagnostic>{}]);
       expect(cam.ispFramesWith, [true]);
-      await tester.tap(find.byKey(const Key('measure_cancel')));
-      await tester.pump();
+      await cancel(tester);
     });
 
-    testWidgets('Startweg Morgenmessung ohne Entwicklermodus: gespeicherte '
-        'Schalter wirken nicht, keine ISP-Werte', (tester) async {
+    testWidgets('Startweg Ruhepuls (FR-0214) ohne Entwicklermodus: Standard, '
+        'keine ISP-Werte', (tester) async {
       final cam = await _startViaHost(
         tester,
-        morning: true,
+        morning: false,
         developerMode: false,
         on: PpgCameraDiagnostic.values.toSet(),
       );
-      expect(cam.diagnosticsWith, [<PpgCameraDiagnostic>{}]);
+      expect(cam.diagnosticsWith, [_standard]);
       expect(cam.ispFramesWith, [false]);
-      await tester.tap(find.byKey(const Key('measure_cancel')));
-      await tester.pump();
+      await cancel(tester);
     });
 
     testWidgets('Startweg Ruhepuls (FR-0214), Entwicklermodus, alle Schalter '
-        'an: fordert weder Schalter noch ISP-Werte an', (tester) async {
+        'an: Schalter, aber keine ISP-Werte', (tester) async {
       final cam = await _startViaHost(
         tester,
         morning: false,
         developerMode: true,
         on: PpgCameraDiagnostic.values.toSet(),
       );
-      expect(cam.diagnosticsWith, [<PpgCameraDiagnostic>{}]);
+      expect(cam.diagnosticsWith, [PpgCameraDiagnostic.values.toSet()]);
       expect(cam.ispFramesWith, [false]);
-      await tester.tap(find.byKey(const Key('measure_cancel')));
-      await tester.pump();
+      await cancel(tester);
+    });
+
+    Future<({MorningMeasurement m, MorningRawSignal raw})> run(
+      WidgetTester tester, {
+      required Set<PpgCameraDiagnostic>? on,
+      Set<PpgCameraDiagnostic>? offered,
+      PpgAwbVariant awb = PpgAwbVariant.lock,
+    }) async {
+      final r = await _Rig.make(developerMode: true, diagnostics: on);
+      if (offered != null) r.cam.offeredDiagnostics = offered;
+      r.cam.awbVariant = awb;
+      await r.show(tester, dark: false);
+      await _startMeasurement(tester, r);
+      await r.feed(tester, 80);
+      final e = (await tester.runAsync(() => r.store.list()))!.single;
+      final raw = (await tester.runAsync(() => r.store.rawSignal(e.id)))!;
+      expect(e.value.methodVersion, ppgMethodVersion);
+      expect(ppgMethodVersion, 7);
+      return (m: e.value, raw: raw);
+    }
+
+    testWidgets('Merkmal „mit Diagnose-Einstellung“: gleich Standard nein, '
+        'abweichend ja, Kamera ohne einen Schalter des Standards ja', (
+      tester,
+    ) async {
+      final standard = await run(tester, on: null);
+      expect(standard.raw.diagnostics, _standard);
+      expect(standard.raw.withCameraDiagnostics, isFalse);
+
+      final awb = await run(
+        tester,
+        on: {..._standard, PpgCameraDiagnostic.awbFixed},
+      );
+      expect(awb.raw.diagnostics, {..._standard, PpgCameraDiagnostic.awbFixed});
+      expect(awb.raw.withCameraDiagnostics, isTrue);
+
+      final none = await run(tester, on: const {});
+      expect(none.raw.diagnostics, isEmpty);
+      expect(none.raw.withCameraDiagnostics, isTrue);
+
+      // Kamera bietet die Linsenschattierung nicht an: gesetzt nur drei.
+      final three = await run(
+        tester,
+        on: null,
+        offered: PpgCameraDiagnostic.values.toSet()
+          ..remove(PpgCameraDiagnostic.shadingOff),
+      );
+      expect(three.raw.diagnostics, {
+        PpgCameraDiagnostic.noiseReductionOff,
+        PpgCameraDiagnostic.edgeOff,
+        PpgCameraDiagnostic.tonemapLinear,
+      });
+      expect(three.raw.withCameraDiagnostics, isTrue);
+
+      // Zählt wie jede Messung im Entwicklermodus.
+      for (final b in [awb, none, three]) {
+        expect(b.m.restingHrBpm, standard.m.restingHrBpm);
+        expect(b.m.rmssdMs, standard.m.rmssdMs);
+        expect(b.m.quality, standard.m.quality);
+        expect(b.m.windowStartS, standard.m.windowStartS);
+      }
     });
 
     testWidgets('Entwicklermodus mit Schalter: Rohsignal trägt ISP-Werte je '
         'Bild und die gesetzten Schalter, die Messung zählt wie ohne', (
       tester,
     ) async {
-      Future<({MorningMeasurement m, MorningRawSignal raw})> run(
-        Set<PpgCameraDiagnostic>? on,
-      ) async {
-        final r = await _Rig.make(developerMode: true, diagnostics: on);
-        // Kamera bietet Rauschunterdrückung und Weißabgleich, aber keine Kanten an.
-        r.cam.offeredDiagnostics = {
-          PpgCameraDiagnostic.noiseReductionOff,
-          PpgCameraDiagnostic.awbFixed,
-        };
-        r.cam.awbVariant = PpgAwbVariant.lock;
-        await r.show(tester, dark: false);
-        await _startMeasurement(tester, r);
-        await r.feed(tester, 80);
-        final e = (await tester.runAsync(() => r.store.list()))!.single;
-        final raw = (await tester.runAsync(() => r.store.rawSignal(e.id)))!;
-        return (m: e.value, raw: raw);
-      }
-
-      final plain = await run(null);
-      expect(plain.raw.ispFrames, isNull);
+      final plain = await run(tester, on: null);
+      expect(plain.raw.ispFrames, isNotNull);
       expect(plain.raw.withCameraDiagnostics, isFalse);
 
-      final diag = await run({
-        PpgCameraDiagnostic.noiseReductionOff,
-        PpgCameraDiagnostic.edgeOff,
-      });
+      // Kamera bietet Rauschunterdrückung und Weißabgleich, aber keine Kanten an.
+      final diag = await run(
+        tester,
+        on: {
+          PpgCameraDiagnostic.noiseReductionOff,
+          PpgCameraDiagnostic.edgeOff,
+        },
+        offered: {
+          PpgCameraDiagnostic.noiseReductionOff,
+          PpgCameraDiagnostic.awbFixed,
+        },
+      );
       expect(diag.raw.diagnostics, {PpgCameraDiagnostic.noiseReductionOff});
       expect(diag.raw.withCameraDiagnostics, isTrue);
       expect(diag.raw.awbVariant, isNull, reason: 'Weißabgleich nicht gesetzt');
@@ -1705,7 +1814,7 @@ void diagnosticsTests() {
       }
 
       // Zählt wie jede Messung im Entwicklermodus: gleiche Werte, Stufe,
-      // Fenster und Vermerke wie ohne Diagnose.
+      // Fenster und Vermerke wie mit dem Standard.
       for (final (a, b) in [(plain.m, diag.m)]) {
         expect(b.restingHrBpm, a.restingHrBpm);
         expect(b.rmssdMs, a.rmssdMs);
@@ -1723,26 +1832,18 @@ void diagnosticsTests() {
     testWidgets('Entwicklermodus mit „Weißabgleich fest“: Rohsignal trägt den '
         'Schalter und die gemeldete Variante', (tester) async {
       for (final variant in PpgAwbVariant.values) {
-        final r = await _Rig.make(
-          developerMode: true,
-          diagnostics: {
-            PpgCameraDiagnostic.awbFixed,
-            PpgCameraDiagnostic.edgeOff,
-          },
-        );
         // Kamera bietet nur den Weißabgleich an.
-        r.cam.offeredDiagnostics = {PpgCameraDiagnostic.awbFixed};
-        r.cam.awbVariant = variant;
-        await r.show(tester, dark: false);
-        await _startMeasurement(tester, r);
-        await r.feed(tester, 80);
-        final e = (await tester.runAsync(() => r.store.list()))!.single;
-        final raw = (await tester.runAsync(() => r.store.rawSignal(e.id)))!;
-        expect(raw.diagnostics, {
+        final r = await run(
+          tester,
+          on: {PpgCameraDiagnostic.awbFixed, PpgCameraDiagnostic.edgeOff},
+          offered: {PpgCameraDiagnostic.awbFixed},
+          awb: variant,
+        );
+        expect(r.raw.diagnostics, {
           PpgCameraDiagnostic.awbFixed,
         }, reason: variant.wire);
-        expect(raw.awbVariant, variant, reason: variant.wire);
-        expect(raw.withCameraDiagnostics, isTrue, reason: variant.wire);
+        expect(r.raw.awbVariant, variant, reason: variant.wire);
+        expect(r.raw.withCameraDiagnostics, isTrue, reason: variant.wire);
       }
     });
   });

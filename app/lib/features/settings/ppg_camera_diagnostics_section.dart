@@ -5,10 +5,12 @@ import '../../l10n/app_localizations.dart';
 import '../../ui/ui.dart';
 
 /// Karte „Kamera-Bildverarbeitung (Diagnose)“ auf den Entwicklereinstellungen
-/// (FR-0217, nur Entwicklermodus): fünf Diagnose-Schalter, Vorgabe jeweils aus,
-/// darunter der Hinweis. Sie wirken nur auf die Morgenmessung im
-/// Entwicklermodus ([morningCameraDiagnostics]) und nur, soweit die Kamera sie
-/// anbietet (ADR-0011). Geräteeinstellung wie die Kamerawahl.
+/// (FR-0217, nur Entwicklermodus): fünf Diagnose-Schalter, ohne gespeicherte
+/// Einstellung auf dem Standard ([ppgCameraDiagnosticsDefault]); unter einem
+/// abweichenden Schalter der Hinweis „Abweicht vom Standard“, darunter
+/// „Auf Standard zurücksetzen“ und der Hinweis. Sie wirken im Entwicklermodus
+/// auf Tages- und Ruhepulsmessung ([ppgCameraDiagnosticsFor]), nur soweit die
+/// Kamera sie anbietet (ADR-0011). Geräteeinstellung wie die Kamerawahl.
 class PpgCameraDiagnosticsSection extends StatefulWidget {
   const PpgCameraDiagnosticsSection({super.key, required this.store});
 
@@ -16,6 +18,13 @@ class PpgCameraDiagnosticsSection extends StatefulWidget {
 
   /// Schlüssel eines Schalters (Tests, E2E).
   static Key switchKey(PpgCameraDiagnostic d) => Key('dev_ppg_diag_${d.wire}');
+
+  /// Schlüssel des Hinweises „Abweicht vom Standard“ unter einem Schalter.
+  static Key differsKey(PpgCameraDiagnostic d) =>
+      Key('dev_ppg_diag_differs_${d.wire}');
+
+  /// Schlüssel der Schaltfläche „Auf Standard zurücksetzen“.
+  static const resetKey = Key('dev_ppg_diag_reset');
 
   @override
   State<PpgCameraDiagnosticsSection> createState() =>
@@ -38,7 +47,7 @@ class _PpgCameraDiagnosticsSectionState
     try {
       on = await widget.store.read();
     } catch (_) {
-      on = const {}; // Nicht lesbar: wie die Vorgabe (alle aus).
+      on = ppgCameraDiagnosticsDefault; // Nicht lesbar: wie der Standard.
     }
     if (!mounted) return;
     setState(() => _on = on);
@@ -64,6 +73,22 @@ class _PpgCameraDiagnosticsSectionState
     );
   }
 
+  /// Setzt alle Schalter auf den Standard zurück. Scheitert das Speichern,
+  /// erscheint `settingsSaveFailed` (ohne Werte, SEC-0009) und die Anzeige
+  /// bleibt unverändert.
+  Future<void> _reset() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final failed = AppLocalizations.of(context).settingsSaveFailed;
+    try {
+      await widget.store.reset();
+    } on StorageException {
+      messenger.showSnackBar(SnackBar(content: Text(failed)));
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _on = ppgCameraDiagnosticsDefault);
+  }
+
   String _title(AppLocalizations l10n, PpgCameraDiagnostic d) => switch (d) {
     PpgCameraDiagnostic.noiseReductionOff => l10n.devDiagNoiseReductionOff,
     PpgCameraDiagnostic.edgeOff => l10n.devDiagEdgeOff,
@@ -78,6 +103,9 @@ class _PpgCameraDiagnosticsSectionState
     final c = RamuriColors.of(context);
     final theme = Theme.of(context).textTheme;
     final on = _on;
+    bool differs(PpgCameraDiagnostic d) =>
+        on != null && on.contains(d) != ppgCameraDiagnosticsDefault.contains(d);
+    final anyDiffers = PpgCameraDiagnostic.values.any(differs);
     return Column(
       key: const Key('dev_ppg_diag'),
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -91,9 +119,23 @@ class _PpgCameraDiagnosticsSectionState
             key: PpgCameraDiagnosticsSection.switchKey(d),
             contentPadding: EdgeInsets.zero,
             title: Text(_title(l10n, d)),
-            value: on?.contains(d) ?? false,
+            subtitle: differs(d)
+                ? Text(
+                    l10n.devDiagDiffers,
+                    key: PpgCameraDiagnosticsSection.differsKey(d),
+                  )
+                : null,
+            value: on?.contains(d) ?? ppgCameraDiagnosticsDefault.contains(d),
             onChanged: on == null ? null : (v) => _set(d, v),
           ),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton(
+            key: PpgCameraDiagnosticsSection.resetKey,
+            onPressed: anyDiffers ? _reset : null,
+            child: Text(l10n.devDiagReset),
+          ),
+        ),
         Padding(
           padding: const EdgeInsets.only(top: 4, bottom: 12),
           child: Text(
