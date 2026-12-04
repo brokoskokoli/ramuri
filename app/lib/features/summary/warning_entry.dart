@@ -38,6 +38,10 @@ Future<void> Function(bool yes)? warningEntry({
     manualTrainings: () async => [
       for (final m in await session.manualTrainings.list()) m.training,
     ],
+    // Ebenso die Lockerung nach der Morgenfrage „Beine“ (PAR-244).
+    legFeeling: (today) async => session is LegFeelingStorage
+        ? await (session as LegFeelingStorage).legFeelings.legFeeling(today)
+        : null,
   );
   final writes = PlanWriteQueue.of(session);
   return (yes) => writes.run(() async {

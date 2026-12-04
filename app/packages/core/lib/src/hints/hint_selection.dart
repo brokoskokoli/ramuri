@@ -1,9 +1,15 @@
 import '../../ports/storage_warning.dart' show PauseAnswer, warningDay;
 import '../plan/plan_adjust.dart' show pauseBaseWeek;
 import '../plan/leg_rest.dart';
+import '../subjective/leg_feeling.dart' show LegFeeling;
 import '../subjective/manual_training.dart' show LegTrainingLevel;
 import '../plan/plan_pause.dart';
-import '../plan/plan_recovery.dart' show PlanAdaptationMode, recoveryEasable;
+import '../plan/plan_recovery.dart'
+    show
+        PlanAdaptationMode,
+        legFeelingEases,
+        legFeelingHintLevel,
+        recoveryEasable;
 import '../plan/plan_unit.dart';
 
 /// Hinweise der Basisstufe (PAR-174 bis PAR-184). Die Auswahl liefert nur
@@ -19,6 +25,10 @@ enum HintCode {
   /// PAR-241: Abstandstag nach Beintraining mit harter Einheit (bei „fix“)
   /// oder langem Lauf.
   legTraining,
+
+  /// PAR-244: Morgenfrage „Beine“ mit Stufe 4 oder 5 für heute und heute
+  /// eine offene harte Einheit (Stufe 5 nur bei „fix“) oder der lange Lauf.
+  legFeeling,
 
   /// PAR-240: lockerer Lauf am ersten Tag nach einem harten Beintraining.
   legTrainingEasyRun,
@@ -76,6 +86,9 @@ enum EvidenceKey {
 
   /// Tage vom Beintraining bis heute (1 = gestern).
   legTrainingDaysAgo,
+
+  /// Stufe der Morgenfrage „Beine“ für heute (`LegFeeling.level`, PAR-244).
+  legFeelingLevel,
   easyRunsConsidered,
   easyRunsAboveRpe,
   wellbeing,
@@ -220,6 +233,7 @@ class HintInputs {
     this.shown = const [],
     this.legRest = const {},
     this.adaptation = PlanAdaptationMode.fixed,
+    this.legFeeling,
   }) : today = warningDay(today);
 
   final DateTime today;
@@ -248,6 +262,10 @@ class HintInputs {
   /// Plananpassung (FR-0216): Bei „adaptiv“ ist die harte Einheit an einem
   /// Abstandstag schon locker (PAR-241), der Hinweis dazu entfällt.
   final PlanAdaptationMode adaptation;
+
+  /// Angabe der Morgenfrage „Beine“ für [today] (PAR-243); `null` ohne
+  /// Angabe.
+  final LegFeeling? legFeeling;
 }
 
 /// Ergebnis: der Hinweis des Tages oder keiner; [locked] nennt Hinweise,
@@ -366,7 +384,7 @@ PauseQuestion? _pauseSpan(HintInputs input, HintParameters parameters) {
 }
 
 /// Wählt den Hinweis des Tages (PAR-175): höchstens einer, Vorrang Warnsignal,
-/// PAR-179, PAR-241, PAR-240, PAR-178, PAR-180, PAR-181, PAR-182, PAR-183. Derselbe Hinweis wird
+/// PAR-179, PAR-241, PAR-244, PAR-240, PAR-178, PAR-180, PAR-181, PAR-182, PAR-183. Derselbe Hinweis wird
 /// nicht gezeigt, wenn er an den [HintParameters.maxDaysInRow] Tagen davor
 /// gezeigt wurde; das Warnsignal ist ausgenommen und unterdrückt alle anderen.
 /// Ohne Auslöser kein Hinweis (PAR-184), nie eine positive Meldung. Reine
@@ -387,6 +405,7 @@ HintSelection selectHint(
   final candidates = <Hint?>[
     _shortInterval(input, parameters),
     _legTraining(input),
+    _legFeeling(input),
     _legTrainingEasyRun(input),
     _steepIncrease(input, parameters),
     _pause(input, parameters),
@@ -411,6 +430,7 @@ const List<HintCode> hintPriority = [
   HintCode.warning,
   HintCode.shortInterval,
   HintCode.legTraining,
+  HintCode.legFeeling,
   HintCode.legTrainingEasyRun,
   HintCode.steepIncrease,
   HintCode.pause,
@@ -490,6 +510,29 @@ Hint? _legTraining(HintInputs i) {
       Evidence(EvidenceKey.plannedKind, u.kind.name),
       ..._legEvidence(rest.cause, i.today),
     ],
+  );
+}
+
+/// PAR-244: Für heute ist die Morgenfrage „Beine“ mit Stufe 4 oder 5
+/// beantwortet, und offen geplant ist eine harte Einheit ([recoveryEasable])
+/// oder der lange Lauf. Harte Einheit: Stufe 4 in beiden Modi, Stufe 5 nur
+/// bei „fix“ (bei „adaptiv“ ist sie schon locker), jeweils mit „Locker
+/// laufen“. Langer Lauf: in beiden Modi ohne Knopf. Beleg ist nur die Stufe.
+Hint? _legFeeling(HintInputs i) {
+  final u = _openUnit(i);
+  final f = i.legFeeling;
+  if (u == null || f == null || f.level < legFeelingHintLevel) return null;
+  final long = u.kind == PlanUnitKind.long;
+  if (!long) {
+    if (!recoveryEasable(u)) return null;
+    if (legFeelingEases(f) && i.adaptation != PlanAdaptationMode.fixed) {
+      return null;
+    }
+  }
+  return Hint(
+    code: HintCode.legFeeling,
+    action: long ? null : HintAction.easyRun,
+    evidence: [Evidence(EvidenceKey.legFeelingLevel, f.level)],
   );
 }
 

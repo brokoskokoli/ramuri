@@ -3,6 +3,7 @@ import '../../ports/storage_settings.dart';
 import '../readiness/readiness_explanation.dart' show ReadinessDirection;
 import '../readiness/readiness_model.dart' show readinessBandOf;
 import '../readiness/readiness_result.dart';
+import '../subjective/leg_feeling.dart';
 import '../subjective/manual_training.dart' show LegTrainingLevel;
 import 'leg_rest.dart';
 import 'plan_unit.dart';
@@ -70,6 +71,23 @@ const String planReasonAdaptationFixed = 'adaptationFixed';
 /// nach Beintraining locker wurde oder zurückkam (PAR-241, FR-0224).
 const String planReasonLegTraining = 'legTraining';
 
+/// Grund-Code einer Fassung, in der die harte Einheit von heute nach der
+/// Morgenfrage „Beine“ locker wurde oder zurückkam (PAR-244, FR-0225).
+const String planReasonLegFeeling = 'legFeeling';
+
+/// PAR-244: Ab dieser Stufe der Morgenfrage „Beine“ (PAR-243) erscheint ein
+/// Hinweis (4, „schlechter als sonst“).
+const int legFeelingHintLevel = 4;
+
+/// PAR-244: Ab dieser Stufe wird bei „adaptiv“ die harte Einheit des Tages
+/// locker (5, „viel schlechter als sonst“).
+const int legFeelingEaseLevel = 5;
+
+/// Lockert die Angabe [f] der Morgenfrage „Beine“ die harte Einheit ihres
+/// Tages (PAR-244, Stufe 5)? Ohne Angabe nie.
+bool legFeelingEases(LegFeeling? f) =>
+    f != null && f.level >= legFeelingEaseLevel;
+
 /// Schlüssel im `summary` einer Fassung: die Einheiten, die die Lockerung
 /// nach PAR-173 ersetzt hat ([RecoveryEased]), ab dem Montag der Woche von
 /// „heute“. Fehlt er, hat die Fassung nichts gelockert.
@@ -126,20 +144,26 @@ enum RecoveryEaseCause {
   /// Abstandstag nach Beintraining (PAR-241); wird bei jeder Rechnung aus
   /// den Nachträgen neu bestimmt, nicht gehalten.
   legTraining,
+
+  /// Morgenfrage „Beine“ mit Stufe 5 für heute (PAR-244); wird wie
+  /// [legTraining] bei jeder Rechnung neu bestimmt, nicht gehalten.
+  legFeeling,
 }
 
 /// Eine gelockerte Einheit: ihr Stand vor der Lockerung ([unit], gleiche
 /// Felder wie beim Warnsignal), die Ursache und die Begründung: bei
 /// [RecoveryEaseCause.readiness] Band und Faktoren (FR-0117), bei
 /// [RecoveryEaseCause.legTraining] Tag und Stufe des Beintrainings
-/// ([leg], keine Messwerte).
+/// ([leg], keine Messwerte), bei [RecoveryEaseCause.legFeeling] nur die
+/// angegebene Stufe ([feeling]).
 class RecoveryEased {
   const RecoveryEased({
     required this.unit,
     required ReadinessBand this.band,
     this.drivers = const [],
   }) : cause = RecoveryEaseCause.readiness,
-       leg = null;
+       leg = null,
+       feeling = null;
 
   /// Lockerung nach PAR-241 an einem Abstandstag (PAR-239).
   const RecoveryEased.legTraining({
@@ -147,7 +171,18 @@ class RecoveryEased {
     required LegRestCause this.leg,
   }) : cause = RecoveryEaseCause.legTraining,
        band = null,
-       drivers = const [];
+       drivers = const [],
+       feeling = null;
+
+  /// Lockerung nach PAR-244: Morgenfrage „Beine“ mit Stufe 5 am Tag der
+  /// Einheit.
+  const RecoveryEased.legFeeling({
+    required this.unit,
+    required LegFeeling this.feeling,
+  }) : cause = RecoveryEaseCause.legFeeling,
+       band = null,
+       drivers = const [],
+       leg = null;
 
   final WarningHeld unit;
   final RecoveryEaseCause cause;
@@ -158,6 +193,9 @@ class RecoveryEased {
 
   /// Nur bei [RecoveryEaseCause.legTraining].
   final LegRestCause? leg;
+
+  /// Nur bei [RecoveryEaseCause.legFeeling].
+  final LegFeeling? feeling;
 
   DateTime get day => unit.day;
 
@@ -171,6 +209,7 @@ class RecoveryEased {
       'legDay': _isoDay(l.trainingDay),
       'legLevel': l.level.wire,
     },
+    if (feeling case final f?) 'legFeeling': f.level,
   };
 
   /// Fehlt `cause` (ältere Fassungen), gilt [RecoveryEaseCause.readiness].
@@ -192,6 +231,11 @@ class RecoveryEased {
           unit: unit,
           leg: LegRestCause(trainingDay: day, level: level),
         );
+      case RecoveryEaseCause.legFeeling:
+        final raw = json['legFeeling'];
+        final feeling = LegFeeling.fromLevel(raw is int ? raw : null);
+        if (feeling == null) return null;
+        return RecoveryEased.legFeeling(unit: unit, feeling: feeling);
       case RecoveryEaseCause.readiness:
         final band = ReadinessBand.values.asNameMap()[json['band']];
         if (band == null) return null;
@@ -283,8 +327,16 @@ class RecoveryEaseResult {
 /// * PAR-241: Ist ihr Tag ein Abstandstag in [legRest] ([legRestDays]), wird
 ///   sie ebenso locker, Ursache [RecoveryEaseCause.legTraining]. Diese
 ///   Lockerung wird nicht gehalten: Der Aufrufer bestimmt [legRest] bei jeder
-///   Rechnung neu. Fällt ein Tag unter beide Ursachen, wird einmal gelockert,
-///   mit der Ursache Readiness.
+///   Rechnung neu.
+/// * PAR-244: Ist [legFeeling] die Angabe der Morgenfrage „Beine“ für
+///   [today] mit Stufe 5 ([legFeelingEases]), wird die Einheit von heute
+///   ebenso locker, Ursache [RecoveryEaseCause.legFeeling]. Nur der Tag der
+///   Angabe zählt; nicht gehalten, der Aufrufer liest die Angabe bei jeder
+///   Rechnung neu.
+///
+/// Fallen mehrere Ursachen auf denselben Tag, wird einmal gelockert. Vorrang
+/// hat die Readiness (gehalten oder fällig), dann das Beintraining, dann die
+/// Morgenfrage.
 ///
 /// Das Warnsignal legt der Aufrufer danach darüber (Vorrang, K58).
 RecoveryEaseResult applyRecoveryEase({
@@ -295,6 +347,7 @@ RecoveryEaseResult applyRecoveryEase({
   Iterable<PlanReadinessDay> readiness = const [],
   List<RecoveryEased> held = const [],
   Map<DateTime, LegRestDay> legRest = const {},
+  LegFeeling? legFeeling,
 }) {
   if (mode != PlanAdaptationMode.adaptive) {
     return RecoveryEaseResult(units, const []);
@@ -339,6 +392,8 @@ RecoveryEaseResult applyRecoveryEase({
       );
     } else if (leg != null) {
       entry = RecoveryEased.legTraining(unit: before, leg: leg.cause);
+    } else if (day == todayDay && legFeelingEases(legFeeling)) {
+      entry = RecoveryEased.legFeeling(unit: before, feeling: legFeeling!);
     } else {
       out.add(u);
       continue;
@@ -383,27 +438,36 @@ List<PlanUnit> restoreRecoveryEased(
   ];
 }
 
-/// Ändern sich die Lockerungen nach Beintraining (PAR-241) ab [today]?
-/// Vergleicht die Tage der Lockerungen mit Ursache
-/// [RecoveryEaseCause.legTraining] in [eased] (neueste Fassung) mit den
-/// Tagen, die nach [legRest] gelockert sein müssten: offene harte Einheit
-/// ([recoveryEasable]) nach dem Wiederherstellen ([restoreRecoveryEased]),
-/// ohne Lockerung nach PAR-173 am selben Tag. [units] ist der gespeicherte
-/// Plan.
-bool legEaseChanged({
+/// Ändern sich die nicht gehaltenen Lockerungen (Beintraining PAR-241,
+/// Morgenfrage „Beine“ PAR-244) ab [today]? Vergleicht Tag und Ursache der
+/// Lockerungen mit Ursache [RecoveryEaseCause.legTraining] oder
+/// [RecoveryEaseCause.legFeeling] in [eased] (neueste Fassung) mit denen, die
+/// nach [legRest] und [legFeeling] (Angabe für [today]) gelten müssten:
+/// offene harte Einheit ([recoveryEasable]) nach dem Wiederherstellen
+/// ([restoreRecoveryEased]), ohne Lockerung nach PAR-173 am selben Tag; am
+/// selben Tag geht das Beintraining der Morgenfrage vor. [units] ist der
+/// gespeicherte Plan.
+///
+/// Ergebnis: die Ursache, deren Tage sich ändern, bei beiden
+/// [RecoveryEaseCause.legTraining]; `null`, wenn alles passt.
+RecoveryEaseCause? selfReportEaseChange({
   required List<PlanUnit> units,
   required List<RecoveryEased> eased,
   required Map<DateTime, LegRestDay> legRest,
+  LegFeeling? legFeeling,
   required DateTime today,
 }) {
   final todayDay = planDay(today);
+  bool selfReport(RecoveryEased e) =>
+      e.cause == RecoveryEaseCause.legTraining ||
+      e.cause == RecoveryEaseCause.legFeeling;
   final fromToday = [
     for (final e in eased)
       if (!e.day.isBefore(todayDay)) e,
   ];
   final current = {
     for (final e in fromToday)
-      if (e.cause == RecoveryEaseCause.legTraining) e.day,
+      if (selfReport(e)) (e.day, e.cause),
   };
   final readinessDays = {
     for (final e in fromToday)
@@ -416,18 +480,46 @@ bool legEaseChanged({
     ],
     [
       for (final e in fromToday)
-        if (e.cause == RecoveryEaseCause.legTraining) e,
+        if (selfReport(e)) e,
     ],
   );
-  final wanted = {
-    for (final u in restored)
-      if (legRest.containsKey(planDay(u.day)) &&
-          !readinessDays.contains(planDay(u.day)) &&
-          recoveryEasable(u))
-        planDay(u.day),
+  final wanted = <(DateTime, RecoveryEaseCause)>{};
+  for (final u in restored) {
+    final day = planDay(u.day);
+    if (readinessDays.contains(day) || !recoveryEasable(u)) continue;
+    if (legRest.containsKey(day)) {
+      wanted.add((day, RecoveryEaseCause.legTraining));
+    } else if (day == todayDay && legFeelingEases(legFeeling)) {
+      wanted.add((day, RecoveryEaseCause.legFeeling));
+    }
+  }
+  final changed = {
+    ...current.difference(wanted),
+    ...wanted.difference(current),
   };
-  return current.length != wanted.length || !current.containsAll(wanted);
+  if (changed.isEmpty) return null;
+  return changed.any((c) => c.$2 == RecoveryEaseCause.legTraining)
+      ? RecoveryEaseCause.legTraining
+      : RecoveryEaseCause.legFeeling;
 }
+
+/// Ändern sich die nicht gehaltenen Lockerungen ab [today]
+/// ([selfReportEaseChange])?
+bool legEaseChanged({
+  required List<PlanUnit> units,
+  required List<RecoveryEased> eased,
+  required Map<DateTime, LegRestDay> legRest,
+  LegFeeling? legFeeling,
+  required DateTime today,
+}) =>
+    selfReportEaseChange(
+      units: units,
+      eased: eased,
+      legRest: legRest,
+      legFeeling: legFeeling,
+      today: today,
+    ) !=
+    null;
 
 /// Empfehlung bei „fix“ (FR-0216, PAR-173): Der Plan bleibt, aber die App
 /// empfiehlt für heute einen lockeren Lauf, wenn bei „adaptiv“ genau diese

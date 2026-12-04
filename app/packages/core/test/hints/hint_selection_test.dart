@@ -1366,12 +1366,13 @@ void legTrainingTests() {
   });
 
   group('Vorrang (PAR-175)', () {
-    test('Reihenfolge: Warnsignal, PAR-179, PAR-241, PAR-240, PAR-178, '
-        'PAR-180, PAR-181, PAR-182, PAR-183', () {
+    test('Reihenfolge: Warnsignal, PAR-179, PAR-241, PAR-244, PAR-240, '
+        'PAR-178, PAR-180, PAR-181, PAR-182, PAR-183', () {
       expect(hintPriority, [
         HintCode.warning,
         HintCode.shortInterval,
         HintCode.legTraining,
+        HintCode.legFeeling,
         HintCode.legTrainingEasyRun,
         HintCode.steepIncrease,
         HintCode.pause,

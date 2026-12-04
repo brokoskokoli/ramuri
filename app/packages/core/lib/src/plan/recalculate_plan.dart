@@ -3,6 +3,7 @@ import '../../ports/storage_plan.dart';
 import '../../ports/storage_settings.dart';
 import '../../ports/storage_warning.dart';
 import '../goals/training_goal.dart';
+import '../subjective/leg_feeling.dart' show LegFeeling;
 import '../subjective/manual_training.dart' show ManualTraining;
 import 'generate_plan.dart';
 import 'leg_rest.dart';
@@ -107,6 +108,12 @@ class PlanRecalculation {
 /// den aktuellen Nachträgen neu. Aufrufer, die Nachträge führen, müssen sie
 /// übergeben, sonst entfällt die Lockerung.
 ///
+/// Morgenfrage „Beine“ (PAR-244, FR-0225): [legFeeling] ist die Angabe für
+/// [today]. Bei „adaptiv“ und Stufe 5 wird eine offene harte Einheit von
+/// heute locker, sonst nichts; wie nach Beintraining wird die Lockerung bei
+/// jeder Rechnung neu bestimmt. Aufrufer, die die Angabe führen, müssen sie
+/// übergeben, sonst entfällt die Lockerung.
+///
 /// Abweichung von der Einheit (PAR-235, FR-0216): [runs] sind die beendeten
 /// Läufe ab dem Sonntag vor der Woche von [today] ([PlanRunFacts]). Bei
 /// „adaptiv“ zählt eine erledigte Einheit dieser Woche mit „deutlich mehr“
@@ -130,6 +137,7 @@ Future<PlanRecalculation> recalculatePlan({
   Iterable<PlanReadinessDay> readiness = const [],
   Iterable<PlanRunFacts> runs = const [],
   Iterable<ManualTraining> manualTrainings = const [],
+  LegFeeling? legFeeling,
   bool retryRejected = true,
 }) async {
   Future<PlanRecalculation> once() => _recalculateOnce(
@@ -146,6 +154,7 @@ Future<PlanRecalculation> recalculatePlan({
     readiness: readiness,
     runs: runs,
     manualTrainings: manualTrainings,
+    legFeeling: legFeeling,
   );
   try {
     return await once();
@@ -169,6 +178,7 @@ Future<PlanRecalculation> _recalculateOnce({
   Iterable<PlanReadinessDay> readiness = const [],
   Iterable<PlanRunFacts> runs = const [],
   Iterable<ManualTraining> manualTrainings = const [],
+  LegFeeling? legFeeling,
 }) async {
   final todayDay = planDay(today);
   final goal = await plans.currentGoal();
@@ -207,9 +217,9 @@ Future<PlanRecalculation> _recalculateOnce({
   final unwarned = lastHeld == null
       ? oldFuture
       : restoreWarningHeld(oldFuture, lastHeld);
-  // Erholung (PAR-173, PAR-241): ebenso von der Fassung ohne Lockerung
+  // Erholung (PAR-173, PAR-241, PAR-244): ebenso von der Fassung ohne Lockerung
   // ausgehen; die Lockerung von heute legt [applyRecoveryEase] danach wieder
-  // darüber (nach PAR-173 gehalten, nach PAR-241 neu bestimmt).
+  // darüber (nach PAR-173 gehalten, nach PAR-241 und PAR-244 neu bestimmt).
   final mode = PlanAdaptationMode.fromStorage(
     await settings.get(planAdaptationKey),
   );
@@ -337,6 +347,7 @@ Future<PlanRecalculation> _recalculateOnce({
     readiness: readiness,
     held: heldEased,
     legRest: legRestDays(manualTrainings, parameters: parameters),
+    legFeeling: legFeeling,
     ease: (u) => _eased(u, goal, use, todayDay, parameters),
   );
   generated = generated.copyWith(units: recovery.units);

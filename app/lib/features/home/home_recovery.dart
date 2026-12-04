@@ -55,6 +55,14 @@ String recoveryHintText(AppLocalizations l, Hint hint) {
               n(EvidenceKey.legTrainingDaysAgo),
               hint.evidenceOf(EvidenceKey.legTrainingLevel)! as String,
             ),
+    // PAR-244: Stufe 4 Text 1; Stufe 5 bei harter Einheit (fix, mit „Locker
+    // laufen“) Text 2, beim langen Lauf (ohne Knopf) Text 3.
+    HintCode.legFeeling =>
+      n(EvidenceKey.legFeelingLevel) < legFeelingEaseLevel
+          ? l.recoveryLegFeeling
+          : hint.action == HintAction.easyRun
+          ? l.recoveryLegFeelingMuchWorse
+          : l.recoveryLegFeelingLong,
     HintCode.legTrainingEasyRun => l.recoveryLegTrainingEasyRun,
     HintCode.steepIncrease => l.recoverySteepIncrease,
     // Ab 8 Wochen bietet der Hinweis die Wahl des Einstiegs an (PAR-181),
@@ -130,6 +138,9 @@ List<String> recoveryBasisLines(
           ev(EvidenceKey.legTrainingLevel)! as String,
         ),
       );
+    case HintCode.legFeeling:
+      // Nur die angegebene Stufe (FR-0181, PAR-244).
+      lines.add(l.recoveryEvLegFeeling(n(EvidenceKey.legFeelingLevel)));
     case HintCode.steepIncrease:
       lines
         ..add(
