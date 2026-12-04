@@ -3,7 +3,7 @@
 
 Baut kleine Beispielbäume (Dart unter app/packages/adapters/lib/, Kotlin im Paketordner, Tabelle in
 docs/contracts/channels.md) und prüft sie mit einer Kopie von check_channels.py und check_architecture.py (Lexer).
-Jeder Fall erwartet grün oder rot mit bestimmten Meldungen. Zuletzt läuft das echte Skript auf dem echten Baum
+Jeder Fall erwartet grün oder rot mit bestimmten Meldungen (und ohne bestimmte andere). Zuletzt läuft das echte Skript auf dem echten Baum
 (grün). Wird eine Prüfung in check_channels.py entfernt oder aufgeweicht, wird der zugehörige Fall grün und dieser
 Test rot."""
 import os, re, shutil, subprocess, sys, tempfile
@@ -136,7 +136,8 @@ def two(*changes):
     return both(TWO, *changes)
 
 CASES = [
-    # (Name, Änderungen am Grundbaum (Pfad → Inhalt, None = entfernen), erwartete Meldungen; [] = grün)
+    # (Name, Änderungen am Grundbaum (Pfad → Inhalt, None = entfernen), erwartete Meldungen; [] = grün;
+    #  "!muster" = diese Meldung darf nicht vorkommen)
     ("Grundbaum", {}, []),
     ("Methode nur auf der Kotlin-Seite umbenannt", sub(KT, '"m", "n"', '"mm", "n"'),
      [r"A\.kt:9: Methode mm \(Kotlin\) auf Kanal ramuri/a fehlt in der Tabelle Methoden für ramuri/a",
@@ -344,6 +345,30 @@ CASES = [
      [r"b\.dart:6: Kanal-Objekt '_method \?\? permissionChannel': links von \?\? steht kein Parameter"]),
     ("Helfer: Kanal-Argument nicht auflösbar", two({DART_B: (ASK_P, "_ask(_nope, 'requestCamera')")}),
      [r"b\.dart:10: Empfänger _nope nicht auflösbar"]),
+    # Öffentliches Kanal-Objekt einer anderen Datei: nur Adapter-Dateien mit Kanal-Konstruktor zählen.
+    ("Kanal-Objekt einer Adapter-Datei mit OptionalMethodChannel",
+     two({DART_C: ("const MethodChannel permissionChannel = MethodChannel(",
+                   "const MethodChannel permissionChannel = OptionalMethodChannel(")}), []),
+    ("Laufvariable als Empfänger, gleichnamige Zuweisung unter app/lib",
+     both(sub(DART, "Stream<dynamic>", "Future<void> z() async { for (final d in [_ch]) { await d.invokeMethod('m'); "
+                                       "} }\nStream<dynamic>"),
+          {"app/lib/x.dart": "class X {}\nvoid f() { var d = 0; d += 1; }\n"}),
+     [r"src/a\.dart:8: Empfänger d nicht auflösbar \(fail-closed\)", r"!app/lib/x\.dart"]),
+    ("Kanal-Objekt unter app/lib ordnet keinen Empfänger zu",
+     both(sub(DART, "Stream<dynamic>", "Future<void> z() => x.invokeMethod('m');\nStream<dynamic>"),
+          {"app/lib/y.dart": "final x = const MethodChannel('ramuri/b');\n"}),
+     [r"src/a\.dart:8: Empfänger x nicht auflösbar \(fail-closed\)", r"!auf Kanal ramuri/b"]),
+    ("Adapter-Datei ohne Kanal-Konstruktor ordnet keinen Empfänger zu",
+     two({"app/packages/adapters/lib/src/d.dart": "import 'c.dart';\nfinal x = permissionChannel;\n",
+          "app/packages/adapters/lib/src/e.dart": "Future<void> s() => x.invokeMethod('requestCamera');\n"}),
+     [r"src/e\.dart:1: Empfänger x nicht auflösbar \(fail-closed\)", r"!auf Kanal ramuri/permissions"]),
+    ("Kanal-Objekt im Suchraum mit Zuweisung in anderer Form",
+     two({DART_C: ("MethodChannel('ramuri/permissions');\n", "MethodChannel('ramuri/permissions');\n"
+                   "void f() { permissionChannel ??= null; }\n"),
+          "app/packages/adapters/lib/src/e.dart":
+              "Future<void> s() => permissionChannel.invokeMethod('requestCamera');\n"}),
+     [r"src/e\.dart:1: Empfänger permissionChannel: Kanal-Objekt in app/packages/adapters/lib/src/c\.dart:3 mit "
+      r"Zuweisung in anderer Form \(fail-closed\)"]),
     ("Kotlin-Handler an keinem auflösbaren Konstruktor",
      two({KT_B: ("perm.setMethodCallHandler", "channelFor(messenger).setMethodCallHandler")}),
      [r"B\.kt:13: setMethodCallHandler hängt an keinem MethodChannel-Konstruktor"]),
@@ -404,7 +429,8 @@ def main():
                 rc, out = run(script, d)
             finally:
                 shutil.rmtree(d)
-            missing = [w for w in want if not re.search(w, out)]
+            missing = [w for w in want if not w.startswith("!") and not re.search(w, out)]
+            missing += [w for w in want if w.startswith("!") and re.search(w[1:], out)]
             ok = (rc == 0) if not want else (rc == 1 and not missing)
             print(("ok  " if ok else "FEHL") + f"  {name}")
             if not ok:

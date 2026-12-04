@@ -14,7 +14,10 @@ Tabelle fehlt oder nur in der Tabelle steht (auch ein Kanal, dessen Name nicht m
 falsche Art, eine Datei, die einen Kanal nutzt, aber nicht in seiner Zeile steht, und eine Dart-Datei außerhalb von
 `app/packages/adapters/lib/` und `app/lib/app_dependencies.dart`. Methoden werden je Kanal-Objekt zugeordnet, nicht je
 Datei: in Dart über den Empfänger des Aufrufs (`_permissions.invokeMethod(…)`, auch über einen Helfer mit Parameter
-`MethodChannel`), in Kotlin über den `MethodChannel`, an dem der Handler hängt. Rot ist eine Methode, die auf ihrem
+`MethodChannel`), in Kotlin über den `MethodChannel`, an dem der Handler hängt. Ein Empfänger ohne Zuweisung in der
+eigenen Datei (öffentlicher Name wie `permissionChannel`) löst nur auf ein Kanal-Objekt einer anderen Datei unter
+`app/packages/adapters/lib/` mit Kanal-Konstruktor auf (Zuweisung außerhalb aller Klassen); andere Dateien zählen
+nicht, die Meldung steht dann beim Aufruf. Rot ist eine Methode, die auf ihrem
 Kanal nicht in der Tabelle steht, eine Methode der Tabelle, die auf einer Seite an keinem Objekt ihres Kanals vorkommt,
 und jeder Empfänger bzw. Handler, den die Prüfung keinem Kanal zuordnen kann. Was die Prüfung als Methode und als
 Kanal-Objekt erkennt, steht im Kopf des Skripts. Argumente und Antworten sind
