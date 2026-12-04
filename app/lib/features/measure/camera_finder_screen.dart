@@ -27,8 +27,10 @@ enum CameraFinderPurpose {
 /// nichts. Zurück, Übernehmen und Hintergrund beenden die Vorschau (Taschenlampe aus).
 /// Für alle Nutzer ([CameraFinderPurpose.settings], [CameraFinderPurpose.measurement]) mit
 /// kurzer Erklärung und, solange es weder Empfehlung noch Tipp gibt (auch nach einem Fehler
-/// der Vorschau), „Standardkamera verwenden“. Zahlen je Kamera (auch die Bildrate) nur mit
-/// [developerMode].
+/// der Vorschau), „Standardkamera verwenden“. Nach Ende der Vorschau mit Fehler, ohne nutzbare
+/// Kamera und bei nicht lesbarer Kameraliste in jedem Zweck „Erneut versuchen“ (liest die
+/// Liste neu und startet wie beim Öffnen, speichert nichts). Zahlen je Kamera (auch die
+/// Bildrate) nur mit [developerMode].
 /// Gibt die gespeicherte Kamera zurück (`Navigator.pop`), sonst `null`.
 class CameraFinderScreen extends StatefulWidget {
   const CameraFinderScreen({
@@ -172,59 +174,84 @@ class _CameraFinderScreenState extends State<CameraFinderScreen>
     final running = _c.phase == CameraFinderPhase.running;
     // Für alle Nutzer: ohne Empfehlung und ohne Tipp die Standardkamera statt „Weiter“.
     final standard = _forUsers && _c.target == null;
-    final bar =
-        running ||
-        (_forUsers &&
-            _c.phase == CameraFinderPhase.stopped &&
-            _c.canApplyDefault);
+    // Nach Ende mit Fehler: für Nutzer zuerst „Standardkamera verwenden“, darunter
+    // „Erneut versuchen“ (FR-0220).
+    final stoppedDefault =
+        _forUsers &&
+        _c.phase == CameraFinderPhase.stopped &&
+        _c.canApplyDefault;
+    final retry = _c.canRetry;
+    Widget? bar;
+    if (running) {
+      bar = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (standard)
+            _defaultButton(l10n)
+          else
+            FilledButton(
+              key: const Key('camera_finder_apply'),
+              onPressed: _c.canApply ? () => _apply(manual: false) : null,
+              child: Text(
+                widget.purpose == CameraFinderPurpose.measurement
+                    ? l10n.cameraFinderContinue
+                    : l10n.cameraFinderApply,
+              ),
+            ),
+          if (widget.allowManual) ...[
+            const SizedBox(height: 8),
+            OutlinedButton(
+              key: const Key('camera_finder_manual'),
+              onPressed: _c.canApply ? () => _apply(manual: true) : null,
+              child: Text(l10n.cameraFinderSetManual),
+            ),
+          ],
+        ],
+      );
+    } else if (retry) {
+      bar = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (stoppedDefault) ...[
+            _defaultButton(l10n),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              key: const Key('camera_finder_retry'),
+              onPressed: _c.retry,
+              child: Text(l10n.cameraFinderRetry),
+            ),
+          ] else
+            FilledButton(
+              key: const Key('camera_finder_retry'),
+              onPressed: _c.retry,
+              child: Text(l10n.cameraFinderRetry),
+            ),
+        ],
+      );
+    }
     return Scaffold(
       appBar: AppBar(title: Text(l10n.cameraFinderTitle)),
       body: body,
-      bottomNavigationBar: bar
-          ? SafeArea(
+      bottomNavigationBar: bar == null
+          ? null
+          : SafeArea(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (standard)
-                      FilledButton(
-                        key: const Key('camera_finder_default'),
-                        onPressed: _c.canApplyDefault
-                            ? () => _apply(manual: false, standard: true)
-                            : null,
-                        child: Text(l10n.cameraFinderUseDefault),
-                      )
-                    else
-                      FilledButton(
-                        key: const Key('camera_finder_apply'),
-                        onPressed: _c.canApply
-                            ? () => _apply(manual: false)
-                            : null,
-                        child: Text(
-                          widget.purpose == CameraFinderPurpose.measurement
-                              ? l10n.cameraFinderContinue
-                              : l10n.cameraFinderApply,
-                        ),
-                      ),
-                    if (widget.allowManual) ...[
-                      const SizedBox(height: 8),
-                      OutlinedButton(
-                        key: const Key('camera_finder_manual'),
-                        onPressed: _c.canApply
-                            ? () => _apply(manual: true)
-                            : null,
-                        child: Text(l10n.cameraFinderSetManual),
-                      ),
-                    ],
-                  ],
-                ),
+                child: bar,
               ),
-            )
-          : null,
+            ),
     );
   }
+
+  Widget _defaultButton(AppLocalizations l10n) => FilledButton(
+    key: const Key('camera_finder_default'),
+    onPressed: _c.canApplyDefault
+        ? () => _apply(manual: false, standard: true)
+        : null,
+    child: Text(l10n.cameraFinderUseDefault),
+  );
 
   Widget _message(Key key, String text, TextTheme theme) => Padding(
     key: key,

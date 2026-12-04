@@ -11,7 +11,9 @@ import '../measure/camera_finder_screen.dart';
 /// je Rückkamera aus [PpgCamera.cameras] ein Eintrag. Nicht nutzbare Kameras sind
 /// sichtbar, aber nicht wählbar, mit Grund. Darunter „Kamera suchen“ öffnet die
 /// Kamerasuche ([CameraFinderScreen]). Die Liste braucht kein Kamera-Recht.
-/// Kennungen und Liste werden nicht geloggt.
+/// Ohne Rückkamera (auch bei nicht lesbarer Liste) „Keine Rückkamera“ mit „Erneut
+/// versuchen“; Liste und Wahl von Hand werden auch bei der Rückkehr der App in den
+/// Vordergrund neu gelesen. Kennungen und Liste werden nicht geloggt.
 class PpgCameraSection extends StatefulWidget {
   const PpgCameraSection({
     super.key,
@@ -30,17 +32,38 @@ class PpgCameraSection extends StatefulWidget {
   State<PpgCameraSection> createState() => _PpgCameraSectionState();
 }
 
-class _PpgCameraSectionState extends State<PpgCameraSection> {
+class _PpgCameraSectionState extends State<PpgCameraSection>
+    with WidgetsBindingObserver {
   List<PpgCameraInfo>? _cameras;
   PpgCameraRef? _manual;
+
+  // Zählt die Lesevorgänge und die gespeicherten Wahlen: Ein älteres Lesen überschreibt
+  // weder ein neueres noch eine Wahl, die währenddessen gespeichert wurde.
+  int _reads = 0;
+  int _choices = 0;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
   }
 
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _load();
+  }
+
+  /// Liest Kameraliste und Wahl von Hand neu; bis dahin bleibt der bisherige Stand stehen.
   Future<void> _load() async {
+    final read = ++_reads;
+    final choices = _choices;
     List<PpgCameraInfo> cameras;
     PpgCameraRef? manual;
     try {
@@ -54,10 +77,10 @@ class _PpgCameraSectionState extends State<PpgCameraSection> {
     } catch (_) {
       manual = null;
     }
-    if (!mounted) return;
+    if (!mounted || read != _reads) return;
     setState(() {
       _cameras = cameras;
-      _manual = manual;
+      if (choices == _choices) _manual = manual;
     });
   }
 
@@ -68,11 +91,16 @@ class _PpgCameraSectionState extends State<PpgCameraSection> {
     final ref = PpgCameraRef.parse(key);
     final messenger = ScaffoldMessenger.of(context);
     final failed = AppLocalizations.of(context).settingsSaveFailed;
+    // Vor und nach dem Speichern zählen: Jedes Lesen, das sich damit überschneidet, lässt
+    // die Wahl stehen.
+    _choices++;
     try {
       await widget.choice.setManual(ref);
     } on StorageException {
       messenger.showSnackBar(SnackBar(content: Text(failed)));
       return;
+    } finally {
+      _choices++;
     }
     if (!mounted) return;
     setState(() => _manual = ref);
@@ -125,13 +153,25 @@ class _PpgCameraSectionState extends State<PpgCameraSection> {
     if (cameras == null) {
       children.add(const SizedBox(height: 48));
     } else if (cameras.isEmpty) {
-      children.add(
-        Padding(
-          key: const Key('about_ppg_camera_none'),
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Text(l10n.devCameraNone, style: muted),
-        ),
-      );
+      children
+        ..add(
+          Padding(
+            key: const Key('about_ppg_camera_none'),
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text(l10n.devCameraNone, style: muted),
+          ),
+        )
+        ..add(
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: OutlinedButton.icon(
+              key: const Key('about_ppg_camera_reload'),
+              icon: const Icon(Icons.refresh),
+              label: Text(l10n.devCameraReload),
+              onPressed: _load,
+            ),
+          ),
+        );
     } else {
       final manual = _manual;
       final missing =
