@@ -36,8 +36,7 @@ class _Sensor extends FakeHeartRateSensor {
 
 /// Sensorverwaltung allein, mit [known] im Speicher (FR-0226).
 class _Screen {
-  _Screen({bool bluetoothOn = true})
-    : bt = FakeBluetoothSwitch(bluetoothOn);
+  _Screen({bool bluetoothOn = true}) : bt = FakeBluetoothSwitch(bluetoothOn);
 
   final FakeBluetoothSwitch bt;
   final sensor = _Sensor();

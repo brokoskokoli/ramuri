@@ -152,10 +152,7 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 50));
     expect(link.bluetoothChecks, 1);
     expect(link.connects, 0);
-    expect(
-      deps.sensors.connectionStatus,
-      SensorConnectionStatus.bluetoothOff,
-    );
+    expect(deps.sensors.connectionStatus, SensorConnectionStatus.bluetoothOff);
   });
 
   test('Test-Sensor: Bluetooth hängt nicht am Typ des Adapters', () {
