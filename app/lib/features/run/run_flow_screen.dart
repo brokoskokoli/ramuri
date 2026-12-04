@@ -143,7 +143,12 @@ class _RunFlowScreenState extends State<RunFlowScreen>
   /// Hinweis Wade/Achillessehne beim Start (1. bis 3. Seilspring-Einheit).
   bool _ropeHint = false;
 
-  bool get _sensorConnected => widget.sensors?.connectedIds.isNotEmpty ?? false;
+  /// Verbindungsstand des Sensordienstes (FR-0226), ohne Dienst „kein“.
+  SensorConnectionStatus get _sensorStatus =>
+      widget.sensors?.connectionStatus ?? SensorConnectionStatus.none;
+
+  bool get _sensorConnected =>
+      _sensorStatus == SensorConnectionStatus.connected;
 
   /// Ein neuer Start einer anderen Sportart ohne Pulssensor ist gesperrt.
   bool get _sportLocked => _preparing && _sportMode && !_sensorConnected;
@@ -418,6 +423,35 @@ class _RunFlowScreenState extends State<RunFlowScreen>
     } catch (_) {
       // Ohne Sensor läuft der Lauf unverändert.
     }
+  }
+
+  /// Knopf rechts in der Zeile „Pulssensor“ nach dem Verbindungsstand
+  /// (FR-0210, FR-0226): „Bluetooth einschalten“, „Erneut versuchen“ (derselbe
+  /// Auslöser wie das Öffnen der Seite) oder „Koppeln“.
+  Widget? _sensorAction(AppLocalizations l10n, SensorConnectionStatus status) {
+    final manager = widget.sensors;
+    if (manager == null) return null;
+    final (key, label, onPressed) = switch (status) {
+      SensorConnectionStatus.bluetoothOff => (
+        'start_sensor_bluetooth',
+        l10n.sensorsBluetoothEnable,
+        manager.enableBluetooth,
+      ),
+      SensorConnectionStatus.notFound => (
+        'start_sensor_retry',
+        l10n.sensorsRetry,
+        _connectSensors,
+      ),
+      _ => ('start_sensor_pair', l10n.startSensorPair, _pairSensors),
+    };
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: TextButton(
+        key: Key(key),
+        onPressed: onPressed,
+        child: Text(label),
+      ),
+    );
   }
 
   /// Die App ist im Hintergrund: `_startGps` bleibt dann untätig.
@@ -1261,24 +1295,29 @@ class _RunFlowScreenState extends State<RunFlowScreen>
                       ListenableBuilder(
                         listenable: widget.sensors ?? _noChange,
                         builder: (context, _) {
-                          final connected = _sensorConnected;
+                          final status = _sensorStatus;
+                          final connected =
+                              status == SensorConnectionStatus.connected;
                           return RamuriReadinessRow(
                             icon: Icons.favorite_border,
                             title: l10n.startSensor,
                             divider: !_sportMode,
-                            subtitle: connected
-                                ? l10n.startSensorConnected
-                                : _sportMode
-                                ? l10n.otherSportSensorRequired
-                                : l10n.startSensorOptional,
+                            subtitle: switch (status) {
+                              SensorConnectionStatus.connected =>
+                                l10n.startSensorConnected,
+                              SensorConnectionStatus.bluetoothOff =>
+                                l10n.startSensorBluetoothOff,
+                              SensorConnectionStatus.connecting =>
+                                l10n.startSensorConnecting,
+                              SensorConnectionStatus.notFound =>
+                                l10n.startSensorNotFound,
+                              SensorConnectionStatus.none =>
+                                _sportMode
+                                    ? l10n.otherSportSensorRequired
+                                    : l10n.startSensorOptional,
+                            },
                             muted: !connected,
-                            trailing: widget.sensors == null
-                                ? null
-                                : TextButton(
-                                    key: const Key('start_sensor_pair'),
-                                    onPressed: _pairSensors,
-                                    child: Text(l10n.startSensorPair),
-                                  ),
+                            trailing: _sensorAction(l10n, status),
                           );
                         },
                       ),

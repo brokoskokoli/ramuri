@@ -18,6 +18,10 @@ enum RunSensorStatus {
 
   /// Keine aktive Quelle mehr, kein Neuverbinden läuft (bewusst getrennt).
   lost,
+
+  /// Keine aktive Quelle, Bluetooth ist aus und ein Versuch wartet auf das
+  /// Einschalten (Verbindungsstand des Sensordienstes, FR-0226).
+  bluetoothOff,
 }
 
 /// Pulsquelle genau eines Laufs (WP07 Teil D): ein eigener
@@ -44,6 +48,8 @@ class RunHeartRate extends ChangeNotifier {
     for (final id in order) {
       _selector.handle(HeartRateConnected(id), now);
     }
+    _lastStatus = status;
+    _manager.addListener(_onManager);
   }
 
   final SensorManager _manager;
@@ -51,6 +57,7 @@ class RunHeartRate extends ChangeNotifier {
   final _readings = StreamController<HeartRateReading>.broadcast();
   bool _closed = false;
   bool _lossSeen = false;
+  late RunSensorStatus _lastStatus;
 
   /// Werte der aktiven Quelle (nur dieses eine Gerät, FR-0019).
   Stream<HeartRateReading> get readings => _readings.stream;
@@ -78,8 +85,15 @@ class RunHeartRate extends ChangeNotifier {
   /// Bewusst manager-weit (WP07-Review D, Befund 6): Ein Gerät, das schon vor
   /// dem Lauf verbunden war und noch neu verbindet, wird bei Erfolg Quelle
   /// dieses Laufs; „verbindet neu“ ist dann wahr, auch ohne Abschnitt.
+  ///
+  /// „Bluetooth aus“ kommt aus dem Verbindungsstand des Dienstes (FR-0226)
+  /// und gilt nur ohne aktive Quelle. Ein bewusst getrenntes Gerät hält
+  /// keinen Versuch zurück; es bleibt [RunSensorStatus.lost].
   RunSensorStatus get status {
     if (_selector.activeId != null) return RunSensorStatus.connected;
+    if (_manager.connectionStatus == SensorConnectionStatus.bluetoothOff) {
+      return RunSensorStatus.bluetoothOff;
+    }
     if (_manager.isRecovering) return RunSensorStatus.reconnecting;
     return _selector.segments.isEmpty
         ? RunSensorStatus.none
@@ -108,6 +122,20 @@ class RunHeartRate extends ChangeNotifier {
     return ok;
   }
 
+  /// „Bluetooth einschalten“ im Lauf (FR-0226): Abfrage des Systems; danach
+  /// verbindet der Dienst das zurückgehaltene Gerät von selbst.
+  Future<void> enableBluetooth() => _manager.enableBluetooth();
+
+  /// Der Stand des Dienstes hat sich geändert (z. B. Bluetooth aus ohne
+  /// Ereignis eines Geräts): melden, wenn sich der Laufstatus ändert.
+  void _onManager() {
+    if (_closed) return;
+    final now = status;
+    if (now == _lastStatus) return;
+    _lastStatus = now;
+    notifyListeners();
+  }
+
   /// Vom [SensorManager] aufgerufen, sonst nicht.
   void handle(HeartRateEvent e) {
     if (_closed) return;
@@ -126,6 +154,7 @@ class RunHeartRate extends ChangeNotifier {
   void close() {
     if (_closed) return;
     _closed = true;
+    _manager.removeListener(_onManager);
     _selector.close(_manager.clock.now());
     _manager.endRun(this);
     unawaited(_readings.close());
