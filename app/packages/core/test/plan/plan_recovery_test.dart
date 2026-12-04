@@ -65,6 +65,7 @@ class _Env {
     PlanInputs? inputs,
     String? reason,
     Iterable<ManualTraining> manual = const [],
+    LegFeeling? legs,
   }) => recalculatePlan(
     plans: plans,
     settings: settings,
@@ -76,6 +77,7 @@ class _Env {
     reason: reason,
     warning: warning,
     manualTrainings: manual,
+    legFeeling: legs,
   );
 
   Future<List<PlanUnit>> all() => plans.unitsBetween(_day(-30), _day(400));
@@ -675,6 +677,436 @@ void main() {
       expect(
         RecoveryEased.fromJson({...leg.toJson()}..remove('legLevel')),
         isNull,
+      );
+    });
+  });
+
+  group('Lockerung nach Morgenfrage Beine (PAR-244)', () {
+    PlanUnit unit(int n, PlanUnitKind kind) => PlanUnit(
+      day: _day(n),
+      kind: kind,
+      phase: PlanPhase.values.first,
+      weekIndex: 0,
+      minutes: 45,
+      segments: const [],
+    );
+    PlanUnit easeUnit(PlanUnit x) => PlanUnit(
+      day: x.day,
+      kind: PlanUnitKind.easy,
+      phase: x.phase,
+      weekIndex: x.weekIndex,
+      minutes: x.minutes,
+      segments: const [],
+    );
+    List<String> sigs(Iterable<PlanUnit> us) => [for (final u in us) _sig(u)];
+
+    test('adaptiv, ohne Uhr und ohne Morgenmessung: heute Intervalle o. ä., '
+        'Angabe 5 → lockerer Lauf gleicher Dauer, Fassung mit Grund '
+        '`legFeeling` und nur der Stufe als Ursache', () async {
+      final e = await _Env.open(mode: PlanAdaptationMode.adaptive);
+      final h = await _firstHard(e);
+      final before = await e.on(h);
+      final others = [
+        for (final u in await e.all())
+          if (planDay(u.day) != _day(h)) _sig(u),
+      ];
+      final r = await e.recalc(
+        PlanTrigger.feedback,
+        h,
+        reason: planReasonLegFeeling,
+        legs: LegFeeling.muchWorse,
+      );
+      expect(r.wasWritten, isTrue);
+      final after = await e.on(h);
+      expect(after.kind, PlanUnitKind.easy);
+      expect(after.minutes, before.minutes);
+      expect([
+        for (final u in await e.all())
+          if (planDay(u.day) != _day(h)) _sig(u),
+      ], others);
+      final v = (await e.plans.history()).last;
+      expect(v.reason, planReasonLegFeeling);
+      final eased = recoveryEasedFromSummary(v.summary);
+      expect(eased, hasLength(1));
+      expect(eased.single.cause, RecoveryEaseCause.legFeeling);
+      expect(eased.single.day, _day(h));
+      expect(eased.single.unit.kind, before.kind);
+      expect(eased.single.feeling, LegFeeling.muchWorse);
+      expect(eased.single.band, isNull);
+      expect(eased.single.leg, isNull);
+      final entry = (v.summary[planRecoveryKey]! as List).single as Map;
+      expect(
+        entry.keys.toSet().difference(
+          WarningHeld.fromJson(entry)!.toJson().keys.toSet(),
+        ),
+        {'cause', 'legFeeling'},
+      );
+      expect(entry['legFeeling'], 5);
+      // Erneut mit derselben Angabe: unverändert, keine neue Fassung.
+      final again = await e.recalc(
+        PlanTrigger.feedback,
+        h,
+        reason: planReasonLegFeeling,
+        legs: LegFeeling.muchWorse,
+      );
+      expect(again.wasWritten, isFalse);
+      expect((await e.on(h)).kind, PlanUnitKind.easy);
+    });
+
+    for (final kind in [
+      PlanUnitKind.intervals,
+      PlanUnitKind.tempo,
+      PlanUnitKind.progressive,
+    ]) {
+      test('${kind.name} heute mit Angabe 5 wird locker (adaptiv), bei „fix“ '
+          'nicht; dieselbe Einheit morgen bleibt', () {
+        final out = applyRecoveryEase(
+          units: [unit(1, kind), unit(2, kind)],
+          today: _day(1),
+          mode: PlanAdaptationMode.adaptive,
+          ease: easeUnit,
+          legFeeling: LegFeeling.muchWorse,
+        );
+        expect(out.units.first.kind, PlanUnitKind.easy);
+        expect(out.units.first.minutes, 45);
+        expect(out.units.last.kind, kind, reason: 'morgen');
+        expect(out.eased.single.cause, RecoveryEaseCause.legFeeling);
+        expect(out.eased.single.day, _day(1));
+        expect(out.eased.single.feeling, LegFeeling.muchWorse);
+        final fixed = applyRecoveryEase(
+          units: [unit(1, kind), unit(2, kind)],
+          today: _day(1),
+          mode: PlanAdaptationMode.fixed,
+          ease: easeUnit,
+          legFeeling: LegFeeling.muchWorse,
+        );
+        expect(fixed.units.map((u) => u.kind), [kind, kind]);
+        expect(fixed.eased, isEmpty);
+      });
+    }
+
+    test('Grenze der Stufen: 4, 3, 1 oder keine Angabe lockern nichts (beide '
+        'Modi), 5 lockert nur bei „adaptiv“', () {
+      for (final mode in PlanAdaptationMode.values) {
+        for (final f in <LegFeeling?>[null, ...LegFeeling.values]) {
+          final out = applyRecoveryEase(
+            units: [unit(1, PlanUnitKind.intervals)],
+            today: _day(1),
+            mode: mode,
+            ease: easeUnit,
+            legFeeling: f,
+          );
+          final eases =
+              f == LegFeeling.muchWorse && mode == PlanAdaptationMode.adaptive;
+          expect(
+            out.units.single.kind,
+            eases ? PlanUnitKind.easy : PlanUnitKind.intervals,
+            reason: '${mode.name}, ${f?.level}',
+          );
+          expect(out.eased, hasLength(eases ? 1 : 0));
+        }
+      }
+      expect(legFeelingEases(LegFeeling.worse), isFalse);
+      expect(legFeelingEases(LegFeeling.muchWorse), isTrue);
+      expect(legFeelingEases(null), isFalse);
+    });
+
+    test('im Plan: harte Einheit morgen bleibt bei Angabe 5 heute', () async {
+      final e = await _Env.open(mode: PlanAdaptationMode.adaptive);
+      final h = await _firstHard(e, from: 2);
+      final hard = _sig(await e.on(h));
+      await e.recalc(PlanTrigger.feedback, h - 1, legs: LegFeeling.muchWorse);
+      expect(_sig(await e.on(h)), hard);
+      // Am Folgetag gilt die Angabe von gestern nicht mehr: der Aufrufer
+      // übergibt die Angabe des neuen Tags (hier keine).
+      await e.recalc(PlanTrigger.feedback, h);
+      expect(_sig(await e.on(h)), hard);
+    });
+
+    test('Angabe 4, 3 oder keine: keine Planänderung in beiden Modi', () async {
+      for (final mode in PlanAdaptationMode.values) {
+        for (final f in <LegFeeling?>[
+          LegFeeling.worse,
+          LegFeeling.usual,
+          null,
+        ]) {
+          final e = await _Env.open(mode: mode);
+          final h = await _firstHard(e);
+          final all = sigs(await e.all());
+          final r = await e.recalc(PlanTrigger.feedback, h, legs: f);
+          expect(r.wasWritten, isFalse, reason: '${mode.name}, ${f?.level}');
+          expect(sigs(await e.all()), all);
+        }
+      }
+    });
+
+    test('Korrektur 5 → 3 und 5 → gelöscht am selben Tag: die harte Einheit '
+        'kommt zurück', () async {
+      for (final corrected in <LegFeeling?>[LegFeeling.usual, null]) {
+        final e = await _Env.open(mode: PlanAdaptationMode.adaptive);
+        final h = await _firstHard(e);
+        final hard = _sig(await e.on(h));
+        await e.recalc(PlanTrigger.feedback, h, legs: LegFeeling.muchWorse);
+        expect((await e.on(h)).kind, PlanUnitKind.easy);
+        final r = await e.recalc(
+          PlanTrigger.feedback,
+          h,
+          reason: planReasonLegFeeling,
+          legs: corrected,
+        );
+        expect(r.wasWritten, isTrue, reason: '${corrected?.level}');
+        expect(_sig(await e.on(h)), hard, reason: '${corrected?.level}');
+        expect(
+          recoveryEasedFromSummary((await e.plans.history()).last.summary),
+          isEmpty,
+        );
+      }
+    });
+
+    test('Korrektur: gelaufene Einheit bleibt, wie sie ist', () async {
+      final e = await _Env.open(mode: PlanAdaptationMode.adaptive);
+      final h = await _firstHard(e);
+      await e.recalc(PlanTrigger.feedback, h, legs: LegFeeling.muchWorse);
+      final eased = await e.on(h);
+      expect(eased.kind, PlanUnitKind.easy);
+      final run = (await e.session.runs.create(startedAt: _now(h))).id;
+      await e.plans.assignRun(eased.id!, run, expectedRunId: null);
+      await e.recalc(PlanTrigger.feedback, h, legs: LegFeeling.usual);
+      final after = await e.on(h);
+      expect(after.kind, PlanUnitKind.easy);
+      expect(after.runId, run);
+    });
+
+    test('vom Nutzer festgelegte harte Einheit bleibt (ADR-0010)', () async {
+      final e = await _Env.open(mode: PlanAdaptationMode.adaptive);
+      final h = await _firstHard(e);
+      final u = await e.on(h);
+      final other = u.kind == PlanUnitKind.tempo
+          ? PlanUnitKind.intervals
+          : PlanUnitKind.tempo;
+      final check = checkPlanReplace(
+        units: await e.all(),
+        unit: u,
+        kind: other,
+        goal: (await e.plans.currentGoal())!,
+        inputs: (await e.plans.history()).last.inputs,
+        today: _day(h),
+      );
+      await e.plans.replaceUnit(u.id!, check.unit!, today: _day(h));
+      await e.recalc(PlanTrigger.feedback, h, legs: LegFeeling.muchWorse);
+      final after = await e.on(h);
+      expect(after.kind, other);
+      expect(after.fixed, PlanUnitFixed.kind);
+    });
+
+    test('Lockerung nach PAR-173 am selben Tag bleibt bei jeder Korrektur; '
+        'Ursache Readiness', () async {
+      for (final corrected in <LegFeeling?>[
+        LegFeeling.usual,
+        LegFeeling.worse,
+        null,
+      ]) {
+        final e = await _Env.open(mode: PlanAdaptationMode.adaptive);
+        final h = await _firstHard(e);
+        await e.recalc(
+          PlanTrigger.feedback,
+          h,
+          readiness: [_value(h, 30)],
+          legs: LegFeeling.muchWorse,
+        );
+        var eased = recoveryEasedFromSummary(
+          (await e.plans.history()).last.summary,
+        );
+        expect(eased.single.cause, RecoveryEaseCause.readiness);
+        await e.recalc(PlanTrigger.feedback, h, legs: corrected);
+        expect((await e.on(h)).kind, PlanUnitKind.easy);
+        eased = recoveryEasedFromSummary(
+          (await e.plans.history()).last.summary,
+        );
+        expect(eased.single.cause, RecoveryEaseCause.readiness);
+      }
+    });
+
+    test('„fix“: keine Einheit ändert sich; Wechsel auf „adaptiv“ lockert, '
+        'zurück auf „fix“ nimmt die Lockerung zurück', () async {
+      final e = await _Env.open();
+      final h = await _firstHard(e);
+      final hard = _sig(await e.on(h));
+      final all = sigs(await e.all());
+      final r = await e.recalc(
+        PlanTrigger.feedback,
+        h,
+        legs: LegFeeling.muchWorse,
+      );
+      expect(r.wasWritten, isFalse);
+      expect(sigs(await e.all()), all);
+      await e.setMode(PlanAdaptationMode.adaptive, h);
+      await e.recalc(PlanTrigger.feedback, h, legs: LegFeeling.muchWorse);
+      expect((await e.on(h)).kind, PlanUnitKind.easy);
+      await e.setMode(PlanAdaptationMode.fixed, h);
+      await e.recalc(
+        PlanTrigger.feedback,
+        h,
+        reason: planReasonAdaptationFixed,
+        legs: LegFeeling.muchWorse,
+      );
+      expect(_sig(await e.on(h)), hard);
+    });
+
+    test(
+      'langer Lauf heute bleibt bei Angabe 4 und 5 in beiden Modi',
+      () async {
+        for (final mode in PlanAdaptationMode.values) {
+          for (final f in [LegFeeling.worse, LegFeeling.muchWorse]) {
+            final e = await _Env.open(mode: mode);
+            int? l;
+            for (var n = 1; n < 28 && l == null; n++) {
+              final u = await e.plans.unitOn(_day(n));
+              if (u?.kind == PlanUnitKind.long) l = n;
+            }
+            expect(l, isNotNull);
+            final long = _sig(await e.on(l!));
+            await e.recalc(PlanTrigger.feedback, l, legs: f);
+            expect(_sig(await e.on(l)), long, reason: '${mode.name}, $f');
+          }
+        }
+      },
+    );
+
+    test('Abstandstag nach Beintraining und Angabe 5 am selben Tag: eine '
+        'Lockerung, Ursache `legTraining`', () async {
+      final e = await _Env.open(mode: PlanAdaptationMode.adaptive);
+      final h = await _firstHard(e);
+      await e.recalc(
+        PlanTrigger.feedback,
+        h,
+        manual: [_legs(h - 1, LegTrainingLevel.hard)],
+        legs: LegFeeling.muchWorse,
+      );
+      expect((await e.on(h)).kind, PlanUnitKind.easy);
+      final eased = recoveryEasedFromSummary(
+        (await e.plans.history()).last.summary,
+      );
+      expect(eased.where((x) => x.day == _day(h)), hasLength(1));
+      expect(
+        eased.singleWhere((x) => x.day == _day(h)).cause,
+        RecoveryEaseCause.legTraining,
+      );
+    });
+
+    test('Warnsignal hat Vorrang: Ruhetag statt Lockerung', () async {
+      final e = await _Env.open(mode: PlanAdaptationMode.adaptive);
+      final h = await _firstHard(e);
+      await e.warning.set(
+        WarningSignal(reportedOn: _day(h), source: WarningSource.manual),
+      );
+      await e.recalc(PlanTrigger.feedback, h, legs: LegFeeling.muchWorse);
+      expect((await e.on(h)).kind, PlanUnitKind.rest);
+    });
+
+    test('JSON: Rundlauf mit Stufe; ungültige oder fehlende Stufe: '
+        'unlesbar', () {
+      final x = RecoveryEased.legFeeling(
+        unit: _held(1),
+        feeling: LegFeeling.muchWorse,
+      );
+      final back = RecoveryEased.fromJson(x.toJson())!;
+      expect(back.cause, RecoveryEaseCause.legFeeling);
+      expect(back.feeling, LegFeeling.muchWorse);
+      expect(back.band, isNull);
+      expect(back.leg, isNull);
+      expect(RecoveryEased.fromJson({...x.toJson(), 'legFeeling': 6}), isNull);
+      expect(
+        RecoveryEased.fromJson({...x.toJson(), 'legFeeling': '5'}),
+        isNull,
+      );
+      expect(RecoveryEased.fromJson(x.toJson()..remove('legFeeling')), isNull);
+    });
+  });
+
+  group('selfReportEaseChange (Prüfung nach Nachtrag oder Morgenfrage)', () {
+    final units = [
+      PlanUnit(
+        day: _day(1),
+        kind: PlanUnitKind.easy,
+        phase: PlanPhase.values.first,
+        weekIndex: 0,
+        minutes: 45,
+        segments: const [],
+      ),
+    ];
+    RecoveryEased feelingEase() => RecoveryEased.legFeeling(
+      unit: WarningHeld(
+        day: _day(1),
+        kind: PlanUnitKind.intervals,
+        fixed: PlanUnitFixed.none,
+        pinned: false,
+        minutes: 45,
+      ),
+      feeling: LegFeeling.muchWorse,
+    );
+
+    test('unveränderte Angabe 5: keine Änderung', () {
+      expect(
+        selfReportEaseChange(
+          units: units,
+          eased: [feelingEase()],
+          legRest: const {},
+          legFeeling: LegFeeling.muchWorse,
+          today: _day(1),
+        ),
+        isNull,
+      );
+    });
+
+    test('Angabe auf 4 geändert oder gelöscht: Ursache `legFeeling`', () {
+      for (final f in [LegFeeling.worse, null]) {
+        expect(
+          selfReportEaseChange(
+            units: units,
+            eased: [feelingEase()],
+            legRest: const {},
+            legFeeling: f,
+            today: _day(1),
+          ),
+          RecoveryEaseCause.legFeeling,
+        );
+      }
+    });
+
+    test('neue Angabe 5 bei harter Einheit: Ursache `legFeeling`', () {
+      expect(
+        selfReportEaseChange(
+          units: [
+            PlanUnit(
+              day: _day(1),
+              kind: PlanUnitKind.intervals,
+              phase: PlanPhase.values.first,
+              weekIndex: 0,
+              minutes: 45,
+              segments: const [],
+            ),
+          ],
+          eased: const [],
+          legRest: const {},
+          legFeeling: LegFeeling.muchWorse,
+          today: _day(1),
+        ),
+        RecoveryEaseCause.legFeeling,
+      );
+    });
+
+    test('Beintraining kommt am selben Tag dazu: Ursache wechselt, '
+        '`legTraining`', () {
+      expect(
+        selfReportEaseChange(
+          units: units,
+          eased: [feelingEase()],
+          legRest: legRestDays([_legs(0, LegTrainingLevel.hard)]),
+          legFeeling: LegFeeling.muchWorse,
+          today: _day(1),
+        ),
+        RecoveryEaseCause.legTraining,
       );
     });
   });

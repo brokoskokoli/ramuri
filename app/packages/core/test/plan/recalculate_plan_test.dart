@@ -1306,4 +1306,70 @@ void main() {
     expect((await e.plans.history()).last.inputs.anchor, anchor);
     expect((await again(null)).wasWritten, isFalse);
   });
+
+  group('Morgenfrage „Beine“ (PAR-244)', () {
+    Future<_Env> adaptive() async {
+      final e = await _Env.open();
+      await e.goals.save(_goal(), today: _day(0));
+      await recalculatePlan(
+        plans: e.plans,
+        settings: e.settings,
+        trigger: PlanTrigger.create,
+        today: _day(0),
+        now: _now(0),
+        inputs: PlanInputs.forNewGoal(
+          _goal(),
+          _day(0),
+        ).copyWith(startWeeklyMinutes: 180),
+      );
+      await SettingsPlanAdaptationStore(e.settings)
+          .set(PlanAdaptationMode.adaptive, at: _now(0));
+      return e;
+    }
+
+    for (final kind in [
+      PlanUnitKind.intervals,
+      PlanUnitKind.tempo,
+      PlanUnitKind.progressive,
+    ]) {
+      test('heute ${kind.name}, Angabe 5, „adaptiv“: lockerer Lauf gleicher '
+          'Dauer, Fassung mit Grund `legFeeling`; die übrigen Tage '
+          'bleiben', () async {
+        final e = await adaptive();
+        int? n;
+        for (var d = 1; d < 200 && n == null; d++) {
+          if ((await e.plans.unitOn(_day(d)))?.kind == kind) n = d;
+        }
+        if (n == null) fail('keine Einheit ${kind.name} im Plan');
+        final before = await e.plans.unitOn(_day(n));
+        final others = [
+          for (final u in await _all(e.plans))
+            if (planDay(u.day) != _day(n)) _sig(u),
+        ];
+        final r = await recalculatePlan(
+          plans: e.plans,
+          settings: e.settings,
+          trigger: PlanTrigger.feedback,
+          today: _day(n),
+          now: _now(n),
+          reason: planReasonLegFeeling,
+          legFeeling: LegFeeling.muchWorse,
+        );
+        expect(r.wasWritten, isTrue);
+        final after = (await e.plans.unitOn(_day(n)))!;
+        expect(after.kind, PlanUnitKind.easy);
+        expect(after.minutes, before!.minutes);
+        expect([
+          for (final u in await _all(e.plans))
+            if (planDay(u.day) != _day(n)) _sig(u),
+        ], others);
+        final v = (await e.plans.history()).last;
+        expect(v.reason, planReasonLegFeeling);
+        expect(
+          recoveryEasedFromSummary(v.summary).single.cause,
+          RecoveryEaseCause.legFeeling,
+        );
+      });
+    }
+  });
 }
