@@ -172,6 +172,19 @@ Future<void> _onHome(WidgetTester t) async {
 }
 
 /// Plan-Tab, Schalter in den gebauten Bereich holen und [key] tippen.
+/// "Heute" ist eine Liste, die nur die sichtbaren Karten baut: nach dem Tipp
+/// auf die Morgenfrage (unten) liegt die Hinweiskarte oben ausserhalb und
+/// fehlt im Baum. Darum vor der Pruefung an den Anfang der Liste springen.
+Future<void> _homeToTop(WidgetTester t) async {
+  final list = find.descendant(
+    of: find.byKey(const Key('home_screen')),
+    matching: find.byType(Scrollable),
+  );
+  await waitFor(t, () => list.evaluate().isNotEmpty, 'Liste von Heute');
+  t.state<ScrollableState>(list.first).position.jumpTo(0);
+  await pumpFor(t, const Duration(milliseconds: 300));
+}
+
 Future<void> _switchTo(WidgetTester t, String key) async {
   await tapKey(t, 'home_plan');
   await waitFor(t, () => has('plan_list'), 'Plan offen');
@@ -466,6 +479,8 @@ void main() {
       final versions = (await _history(t, s)).length;
       await tapKey(t, 'home_legs_level_5');
       await waitFor(t, () => _legsSelected(5), 'home_legs_level_5 gewaehlt');
+      log('F3 vor_scroll hinweis=${has('home_recovery_text')}');
+      await _homeToTop(t);
       await waitFor(
         t,
         () => has('home_recovery_easy'),
