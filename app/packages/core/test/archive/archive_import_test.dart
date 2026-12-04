@@ -1353,6 +1353,182 @@ void main() {
       });
     }
 
+    // Schema 22 (FR-0023, FR-0199): Kraftangaben an `health_exercises`,
+    // Merker `manual_trainings.hc_auto`, Abschnitt 36 geplante Einheiten.
+    Map<String, Object?> hx({
+      Object? rpe = 6.5,
+      Object? area = 'legs',
+      Object? level = 'moderate',
+      Object? state = 'adopted_unseen',
+      Object? autoDay = '2026-11-19',
+    }) =>
+        _row(archiveSections.firstWhere((x) => x.name == 'health_exercises'), 1)
+          ..['rpe'] = rpe
+          ..['strength_area'] = area
+          ..['leg_level'] = level
+          ..['auto_state'] = state
+          ..['auto_day'] = autoDay;
+
+    Map<String, Object?> hp({
+      Object? day = '2026-11-21',
+      int start = 1795000000000000,
+      int end = 1795003600000000,
+      Object? area = 'upper',
+      Object? level,
+    }) =>
+        _row(
+            archiveSections.firstWhere(
+              (x) => x.name == 'health_planned_exercises',
+            ),
+            1,
+          )
+          ..['day'] = day
+          ..['start_us'] = start
+          ..['end_us'] = end
+          ..['strength_area'] = area
+          ..['leg_level'] = level;
+
+    Map<String, Object?> mt22({Object? auto = 1, Object? hcId = 'hc-1'}) =>
+        mt(kind: 'strength_legs')
+          ..['hc_id'] = hcId
+          ..['leg_level'] = 'hard'
+          ..['hc_auto'] = auto;
+
+    List<String> v22({
+      List<Map<String, Object?>>? trainings,
+      List<Map<String, Object?>>? exercises,
+      List<Map<String, Object?>>? planned,
+    }) => v2(
+      schema: 22,
+      feedback: const [],
+      trainings: trainings ?? [mt22()],
+      extra: {
+        'health_exercises': exercises ?? [hx()],
+        'health_planned_exercises': planned ?? [hp()],
+      },
+    );
+
+    test(
+      'Schema 22: hc_auto, Kraftangaben und geplante Einheiten kommen an',
+      () async {
+        final trainings = [mt22(), mt22(auto: 0, hcId: null)..['id'] = 2];
+        final exercises = [
+          hx(),
+          hx(rpe: 0, area: 'upper', level: null, state: 'declined')..['id'] = 2,
+          hx(rpe: 10, area: null, level: null, state: null, autoDay: null)
+            ..['id'] = 3,
+          hx(area: 'legs', level: null, state: 'adopted_seen')..['id'] = 4,
+        ];
+        final planned = [
+          hp(),
+          // Ende gleich Beginn ist erlaubt; Tag nach heute ist erlaubt.
+          hp(day: '2026-12-01', end: 1795000000000000, area: null)..['id'] = 2,
+          hp(area: 'legs', level: 'light')..['id'] = 3,
+        ];
+        await c.run(
+          await file(
+            v22(trainings: trainings, exercises: exercises, planned: planned),
+          ),
+        );
+        expect(c.sink.commits, 1);
+        expect(c.sink.rows['manual_trainings'], trainings);
+        expect(c.sink.rows['health_exercises'], exercises);
+        expect(c.sink.rows['health_planned_exercises'], planned);
+      },
+    );
+
+    test(
+      'Schema 21 ohne Abschnitt 36: leer, hc_auto 0, neue Spalten leer',
+      () async {
+        final old = _row(
+          archiveSections.firstWhere((x) => x.name == 'health_exercises'),
+          1,
+          schema: 21,
+        );
+        await c.run(
+          await file(
+            v2(
+              schema: 21,
+              feedback: const [],
+              trainings: [
+                mt()
+                  ..['hc_id'] = 'hc-1'
+                  ..['leg_level'] = null,
+              ],
+              extra: {
+                'health_exercises': [old],
+              },
+            ),
+          ),
+        );
+        expect(c.sink.commits, 1);
+        expect(c.sink.rows['manual_trainings']!.single['hc_auto'], 0);
+        expect(c.sink.rows['health_exercises'], [
+          {
+            ...old,
+            'rpe': null,
+            'strength_area': null,
+            'leg_level': null,
+            'auto_state': null,
+            'auto_day': null,
+          },
+        ]);
+        expect(c.sink.rows['health_planned_exercises'] ?? const [], isEmpty);
+      },
+    );
+
+    test('Schema 21 mit Abschnitt 36: beschädigt', () async {
+      final l = v2(schema: 21, feedback: const [], trainings: const []);
+      l.insert(l.length - 1, _section('health_planned_exercises'));
+      await rejectsV2(l);
+    });
+
+    for (final (name, lines) in [
+      ('hc_auto 2', () => v22(trainings: [mt22(auto: 2)])),
+      ('hc_auto als Text', () => v22(trainings: [mt22(auto: '1')])),
+      ('hc_auto 1 ohne hc_id', () => v22(trainings: [mt22(hcId: null)])),
+      ('RPE -0.1', () => v22(exercises: [hx(rpe: -0.1)])),
+      ('RPE 10.1', () => v22(exercises: [hx(rpe: 10.1)])),
+      ('Bereich core', () => v22(exercises: [hx(area: 'core')])),
+      (
+        'Stufe ohne Bereich',
+        () => v22(exercises: [hx(area: null, level: 'hard')]),
+      ),
+      (
+        'Stufe bei upper',
+        () => v22(
+          exercises: [hx(area: 'upper', level: 'hard')],
+        ),
+      ),
+      ('Stufe unbekannt', () => v22(exercises: [hx(level: 'extreme')])),
+      ('Stand adopted', () => v22(exercises: [hx(state: 'adopted')])),
+      (
+        'Übernahmetag 2030-02-30',
+        () => v22(exercises: [hx(autoDay: '2030-02-30')]),
+      ),
+      (
+        'Übernahmetag mit Uhrzeit',
+        () => v22(exercises: [hx(autoDay: '2026-11-19T00:00')]),
+      ),
+      ('geplant: Tag 2026-13-01', () => v22(planned: [hp(day: '2026-13-01')])),
+      ('geplant: Tag fehlt', () => v22(planned: [hp(day: null)])),
+      (
+        'geplant: Ende vor Beginn',
+        () => v22(planned: [hp(end: 1794999999999999)]),
+      ),
+      ('geplant: Bereich core', () => v22(planned: [hp(area: 'core')])),
+      (
+        'geplant: Stufe bei upper',
+        () => v22(
+          planned: [hp(area: 'upper', level: 'light')],
+        ),
+      ),
+    ]) {
+      test('Leser lehnt ab: Schema 22, $name', () async {
+        await rejectsV2(lines());
+      });
+    }
+
     test('Schema 19: Nachträge lesen sich mit leg_level null', () async {
       await c.run(
         await file(
