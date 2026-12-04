@@ -497,63 +497,87 @@ Future<void> closeResultToOverview(WidgetTester t, String what) async {
   log('$what zurueck');
 }
 
-/// 7d) Diagnose der Kamera-Bildverarbeitung (FR-0217): In den
-/// Entwicklereinstellungen „Rauschunterdrueckung aus“ an, eine Morgenmessung,
-/// dann die Messpaare-CSV (derselbe Aufbau wie beim Teilen): die neue Messung
-/// traegt `diag_noise_reduction_off` = 1, `raw_isp_frames` > 0 und je Bild eine
-/// `raw_isp`-Zeile. Danach den Schalter wieder aus. Startet und endet in den
+/// 7d) Diagnose der Kamera-Bildverarbeitung (FR-0217, ADR-0011 Nachtrag
+/// 2026-12-04): Ohne gespeicherte Schalter gilt der Standard (reduzierte
+/// Bildverarbeitung). Eine Morgenmessung im Entwicklermodus ohne Aenderung an
+/// den Schaltern fordert genau den Standard an (Fake-Kamera zeichnet die
+/// Anforderung auf); die gespeicherte Messung traegt kein Merkmal „mit
+/// Diagnose-Einstellung“, die Messpaare-CSV (derselbe Aufbau wie beim Teilen)
+/// die vier Schalter des Standards = 1, `diag_awb_fixed` = 0,
+/// `raw_isp_frames` > 0 und je Bild eine `raw_isp`-Zeile. Danach in den
+/// Entwicklereinstellungen einen Schalter umstellen (Hinweis „Abweicht vom
+/// Standard“) und „Auf Standard zuruecksetzen“. Startet und endet in den
 /// Entwicklereinstellungen. Nur Zaehler und Marken ins Log.
 Future<void> cameraDiagnostics(
   WidgetTester t,
   StorageSession s,
   World w,
+  DebugTestPpgCamera cam,
 ) async {
   const key = 'dev_ppg_diag_noise_reduction_off';
+  const differsKey = 'dev_ppg_diag_differs_noise_reduction_off';
+  const resetKey = 'dev_ppg_diag_reset';
   // Die Entwicklereinstellungen sind eine lazy Liste: erst hinscrollen.
   Future<void> reveal() => t.scrollUntilVisible(
-    find.byKey(const Key(key)),
+    find.byKey(const Key(resetKey)),
     300,
     scrollable: find.byType(Scrollable).first,
   );
   final store = SettingsPpgCameraDiagnosticsStore(s.settings, w.deps.clock);
   Future<Set<PpgCameraDiagnostic>> read() async =>
       (await t.runAsync(store.read))!;
-  expect(await read(), isEmpty, reason: 'S7d Vorgabe: alle Schalter aus');
-  await reveal();
-  // `null`, solange der Schalter nicht im Baum steht (Neuaufbau der lazy
-  // Liste): die Bedingung gilt dann als nicht erreicht und wirft nicht.
-  SwitchListTile? tile() =>
-      maybeWidget<SwitchListTile>(find.byKey(const Key(key)));
-  // Der Abschnitt entsteht erst beim Hinscrollen; bis die Schalter gelesen
-  // sind, ist der Schalter gesperrt und ein Tipp wirkungslos.
-  await waitFor(t, () => tile()?.onChanged != null, 'S7d Schalter bedienbar');
-  await tapKey(t, key);
-  await waitFor(t, () => tile()?.value == true, 'S7d Schalter an');
-  expect(await read(), {
-    PpgCameraDiagnostic.noiseReductionOff,
-  }, reason: 'S7d Schalter gespeichert');
+  expect(
+    await read(),
+    ppgCameraDiagnosticsDefault,
+    reason: 'S7d ohne gespeicherte Schalter gilt der Standard',
+  );
   await back(t); // Entwicklereinstellungen -> Uebersicht
   final before = (await stored(t, s)).length;
+  final startsBefore = cam.startedRequests.length;
   await measureFromOverview(t, 'S7d');
   final l = await storedCount(t, s, before + 1);
   expect(l.length, before + 1, reason: 'S7d gespeichert');
   await closeResultToOverview(t, 'S7d');
+  expect(
+    cam.startedRequests.length,
+    greaterThan(startsBefore),
+    reason: 'S7d Kamera gestartet',
+  );
+  final req = cam.startedRequests.last;
+  log('S7d angefordert=${req.diagnostics.length} isp=${req.ispFrames}');
+  expect(
+    req.diagnostics,
+    ppgCameraDiagnosticsDefault,
+    reason: 'S7d angeforderte Schalter = Standard',
+  );
+  expect(req.ispFrames, isTrue, reason: 'S7d Werte je Bild angefordert');
 
   final morning = (s as MorningStorage).morning;
   final csv = await t.runAsync(() async {
     final entries = await morning.list();
     entries.sort((a, b) => a.value.measuredAt.compareTo(b.value.measuredAt));
-    final id = '${entries.last.id}';
+    final raw = await morning.rawSignal(entries.last.id);
     final file = await buildMorningPairsCsvFile(
       morning,
       now: w.deps.clock.now(),
     );
-    return (id: id, text: utf8.decode(file.bytes!));
+    return (id: '${entries.last.id}', text: utf8.decode(file.bytes!), raw: raw);
   });
+  expect(csv!.raw, isNotNull, reason: 'S7d Rohsignal gespeichert');
+  expect(
+    csv.raw!.diagnostics,
+    ppgCameraDiagnosticsDefault,
+    reason: 'S7d gesetzte Schalter = Standard gespeichert',
+  );
+  expect(
+    csv.raw!.withCameraDiagnostics,
+    isFalse,
+    reason: 'S7d Standard: kein Merkmal „mit Diagnose-Einstellung“',
+  );
   // Spalten: format_version, morning_id, row_type, key, seq, sub, time, value.
   // Die Werte enthalten kein Komma (Felder in `value` mit Semikolon getrennt).
   final rows = [
-    for (final line in const LineSplitter().convert(csv!.text).skip(1))
+    for (final line in const LineSplitter().convert(csv.text).skip(1))
       line.split(','),
   ].where((c) => c.length > 7 && c[1] == csv.id).toList();
   String? meta(String k) {
@@ -569,18 +593,22 @@ Future<void> cameraDiagnostics(
   log(
     'S7d csv version=${rows.isEmpty ? '-' : rows.first[0]} '
     'diag_nr=${meta('diag_noise_reduction_off')} '
+    'diag_awb=${meta('diag_awb_fixed')} '
     'raw_frame=$nFrames raw_isp=$nIsp raw_isp_frames=$ispFrames',
   );
   expect(rows.first[0], '$morningPairsCsvFormatVersion');
+  for (final k in const [
+    'diag_noise_reduction_off',
+    'diag_edge_off',
+    'diag_tonemap_linear',
+    'diag_shading_off',
+  ]) {
+    expect(meta(k), '1', reason: 'S7d $k (Standard) mit der Messung');
+  }
   expect(
-    meta('diag_noise_reduction_off'),
-    '1',
-    reason: 'S7d Schalter mit der Messung gespeichert',
-  );
-  expect(
-    meta('diag_edge_off'),
+    meta('diag_awb_fixed'),
     '0',
-    reason: 'S7d nicht angeforderter Schalter',
+    reason: 'S7d Weissabgleich nicht im Standard',
   );
   expect(ispFrames, greaterThan(0), reason: 'S7d raw_isp_frames > 0');
   expect(nIsp, ispFrames, reason: 'S7d raw_isp_frames = raw_isp-Zeilen');
@@ -593,15 +621,43 @@ Future<void> cameraDiagnostics(
     'S7d Entwicklereinstellungen',
   );
   await reveal();
-  // Neu aufgebaut: erst tippen, wenn der gespeicherte Stand (an) gelesen ist.
+  // `null`, solange der Schalter nicht im Baum steht (Neuaufbau der lazy
+  // Liste): die Bedingung gilt dann als nicht erreicht und wirft nicht.
+  SwitchListTile? tile() =>
+      maybeWidget<SwitchListTile>(find.byKey(const Key(key)));
+  TextButton? reset() =>
+      maybeWidget<TextButton>(find.byKey(const Key(resetKey)));
+  // Bis die Schalter gelesen sind, ist der Schalter gesperrt und ein Tipp
+  // wirkungslos.
   await waitFor(
     t,
     () => tile()?.onChanged != null && (tile()?.value ?? false),
-    'S7d Schalter gelesen',
+    'S7d Schalter gelesen (Standard an)',
   );
+  expect(has(differsKey), isFalse, reason: 'S7d kein Hinweis im Standard');
+  expect(reset()?.onPressed, isNull, reason: 'S7d Zuruecksetzen inaktiv');
   await tapKey(t, key);
   await waitFor(t, () => tile()?.value == false, 'S7d Schalter aus');
-  expect(await read(), isEmpty, reason: 'S7d Schalter wieder aus');
+  await waitFor(t, () => has(differsKey), 'S7d Hinweis Abweichung');
+  expect(
+    await read(),
+    ppgCameraDiagnosticsDefault.difference({
+      PpgCameraDiagnostic.noiseReductionOff,
+    }),
+    reason: 'S7d Abweichung gespeichert',
+  );
+  await waitFor(t, () => reset()?.onPressed != null, 'S7d Zuruecksetzen aktiv');
+  await tapKey(t, resetKey);
+  await waitFor(
+    t,
+    () => tile()?.value == true && !has(differsKey),
+    'S7d zurueckgesetzt',
+  );
+  expect(
+    await read(),
+    ppgCameraDiagnosticsDefault,
+    reason: 'S7d nach Zuruecksetzen Standard',
+  );
   // Fuer S8 wieder nach oben zum Schalter Entwicklermodus.
   await t.scrollUntilVisible(
     find.byKey(const Key('about_dev_switch')),
@@ -1408,7 +1464,7 @@ void main() {
     );
 
     step('MORNING S7d kamera_diagnose');
-    await cameraDiagnostics(t, s, w);
+    await cameraDiagnostics(t, s, w, cam);
 
     step('MORNING S8 entwicklermodus_aus');
     // 8) Entwicklermodus aus: Seite zu, Eintraege weg.
