@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:core/core.dart';
@@ -7,6 +8,8 @@ import 'package:running_app/features/home/home_screen.dart';
 import 'package:running_app/features/home/home_recovery.dart';
 import 'package:running_app/features/plan/plan_controller.dart';
 import 'package:running_app/features/plan/plan_goal_form.dart';
+import 'package:running_app/features/plan/plan_change_card.dart';
+import 'package:running_app/l10n/app_localizations.dart';
 import 'package:running_app/l10n/app_localizations_de.dart';
 import 'package:running_app/l10n/app_localizations_en.dart';
 import 'package:running_app/features/plan/plan_data_reader.dart';
@@ -132,6 +135,56 @@ Future<void> _hardToday(StorageSession s) async {
     ),
   );
 }
+
+/// Heute ist eine Einheit [kind] geplant (statt der gespeicherten).
+Future<void> _kindToday(StorageSession s, PlanUnitKind kind) async {
+  final plans = (s as PlanStorage).plans;
+  final last = (await plans.history()).last;
+  final all = await plans.unitsBetween(
+    planDay(last.inputs.anchor),
+    DateTime.utc(2028),
+  );
+  final today = DateTime.utc(2026, 11, 11);
+  await plans.writeVersion(
+    PlanVersionDraft(
+      createdAt: _now,
+      validFrom: today,
+      trigger: last.trigger,
+      reason: last.reason,
+      version: last.version,
+      inputs: last.inputs,
+      summary: last.summary,
+      units: [
+        for (final u in all)
+          if (!u.day.isBefore(today))
+            PlanUnit(
+              day: u.day,
+              kind: isoDay(u.day) == isoDay(today) ? kind : u.kind,
+              phase: u.phase,
+              weekIndex: u.weekIndex,
+              minutes: u.minutes,
+              segments: u.segments,
+            ),
+      ],
+      readState: planUnitsFingerprint(all),
+    ),
+  );
+}
+
+/// Nachtrag „Kraft Beine/Hüfte“ [daysAgo] Tage vor heute (synthetisch).
+Future<int> _legs(
+  StorageSession s,
+  int daysAgo,
+  LegTrainingLevel level,
+) async => (await s.manualTrainings.add(
+  ManualTraining(
+    day: DateTime.utc(2026, 11, 11).subtract(Duration(days: daysAgo)),
+    kind: ManualTrainingKind.strengthLegs,
+    duration: const Duration(minutes: 45),
+    rpe: 8,
+    legLevel: level,
+  ),
+)).id;
 
 PlanRepository plansOf(StorageSession s) => (s as PlanStorage).plans;
 
@@ -555,6 +608,250 @@ void main() {
       await d.start(tester, const Locale('de'));
       expect(key('home_recovery_card'), findsOneWidget);
       expect(key('home_recovery_easy'), findsNothing);
+    });
+  });
+
+  group('Beintraining auf „Heute“ (PAR-240, PAR-241)', () {
+    const text1 =
+        'Du hast gestern ein hartes Beintraining eingetragen. Für heute '
+        'wird ein lockerer Lauf empfohlen. Die geplante Einheit kannst du auf '
+        'einen anderen Tag legen.';
+    const text2 =
+        'Du hast gestern ein hartes Beintraining eingetragen. Den langen '
+        'Lauf heute kannst du kürzen oder auf einen anderen Tag legen.';
+    const text240 =
+        'Du hast gestern ein hartes Beintraining eingetragen. Den lockeren '
+        'Lauf heute kannst du ruhig langsamer laufen.';
+
+    Future<void> adaptive(StorageSession s) =>
+        SettingsPlanAdaptationStore(s.settings)
+            .set(PlanAdaptationMode.adaptive, at: _now);
+
+    testWidgets('„fix“, harte Einheit nach „hart“ gestern: Text 1 mit „Locker '
+        'laufen“; Bestätigen ersetzt die Einheit wie bei PAR-179', (
+      tester,
+    ) async {
+      final d = Device();
+      final s = await _preopen(d);
+      await _hardToday(s);
+      await _legs(s, 1, LegTrainingLevel.hard);
+      final versions = (await _history(s)).length;
+      await d.start(tester, const Locale('de'));
+      expect(text('home_recovery_text'), text1);
+      // „fix“: Öffnen ändert den Plan nicht.
+      expect(await _history(s), hasLength(versions));
+      await tester.tap(key('home_recovery_easy'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('home_easy_confirm'));
+      await tester.pumpAndSettle();
+      final unit = (await plansOf(s).unitOn(DateTime.utc(2026, 11, 11)))!;
+      expect(unit.kind, PlanUnitKind.easy);
+    });
+
+    for (final adapt in [false, true]) {
+      final mode = adapt ? 'adaptiv' : 'fix';
+      testWidgets('$mode, lockerer Lauf nach „hart“ gestern: PAR-240 ohne '
+          'Knopf, der Plan bleibt', (tester) async {
+        final d = Device();
+        final s = await _preopen(d);
+        await _kindToday(s, PlanUnitKind.easy);
+        if (adapt) await adaptive(s);
+        await _legs(s, 1, LegTrainingLevel.hard);
+        final versions = (await _history(s)).length;
+        await d.start(tester, const Locale('de'));
+        expect(text('home_recovery_text'), text240);
+        expect(key('home_recovery_easy'), findsNothing);
+        expect(await _history(s), hasLength(versions));
+      });
+
+      testWidgets('$mode, langer Lauf nach „hart“ gestern: nur Text 2 ohne '
+          'Knopf, der lange Lauf bleibt', (tester) async {
+        final d = Device();
+        final s = await _preopen(d);
+        await _kindToday(s, PlanUnitKind.long);
+        if (adapt) await adaptive(s);
+        await _legs(s, 1, LegTrainingLevel.hard);
+        await d.start(tester, const Locale('de'));
+        expect(text('home_recovery_text'), text2);
+        expect(key('home_recovery_easy'), findsNothing);
+        final unit = (await plansOf(s).unitOn(DateTime.utc(2026, 11, 11)))!;
+        expect(unit.kind, PlanUnitKind.long);
+      });
+    }
+
+    testWidgets('„adaptiv“, harte Einheit nach „hart“ gestern: Öffnen lockert '
+        'sie (Grund legTraining), auf „Heute“ steht PAR-240', (tester) async {
+      final d = Device();
+      final s = await _preopen(d);
+      await _hardToday(s);
+      await adaptive(s);
+      await _legs(s, 1, LegTrainingLevel.hard);
+      await d.start(tester, const Locale('de'));
+      await _pumpSettle(tester);
+      final unit = (await plansOf(s).unitOn(DateTime.utc(2026, 11, 11)))!;
+      expect(unit.kind, PlanUnitKind.easy);
+      expect((await _history(s)).last.reason, planReasonLegTraining);
+      expect(text('home_recovery_text'), text240);
+      expect(key('home_recovery_easy'), findsNothing);
+    });
+
+    test('Begründung der Fassung (PAR-241 Text 3): Stufe, Tag der Angabe und '
+        'Tag der Einheit, nur ab Beginn der Fassung', () {
+      PlanVersionRecord version(List<(DateTime, LegTrainingLevel)> eased) =>
+          PlanVersionRecord(
+            id: 2,
+            goalId: 1,
+            createdAt: _now,
+            validFrom: DateTime.utc(2026, 11, 11),
+            trigger: PlanTrigger.feedback,
+            reason: planReasonLegTraining,
+            version: const PlanVersion(),
+            inputsJson: '{}',
+            summaryJson: jsonEncode({
+              planRecoveryKey: [
+                for (final (day, level) in eased)
+                  RecoveryEased.legTraining(
+                    unit: WarningHeld(
+                      day: day,
+                      kind: PlanUnitKind.intervals,
+                      fixed: PlanUnitFixed.none,
+                      pinned: false,
+                    ),
+                    leg: LegRestCause(
+                      trainingDay: DateTime.utc(2026, 11, 10),
+                      level: level,
+                    ),
+                  ).toJson(),
+              ],
+            }),
+          );
+      String reason(PlanVersionRecord v) =>
+          planChangeReasonText(AppLocalizationsDe(), explainPlanChange(v), v);
+      expect(
+        reason(
+          version([
+            (DateTime.utc(2026, 11, 10), LegTrainingLevel.hard),
+            (DateTime.utc(2026, 11, 12), LegTrainingLevel.hard),
+          ]),
+        ),
+        'Nach deinem harten Beintraining am Di., 10. Nov. ist die harte '
+        'Einheit am Do., 12. Nov. ein lockerer Lauf.',
+      );
+      expect(
+        reason(
+          version([(DateTime.utc(2026, 11, 11), LegTrainingLevel.moderate)]),
+        ),
+        'Nach deinem mittleren Beintraining am Di., 10. Nov. ist die harte '
+        'Einheit am Mi., 11. Nov. ein lockerer Lauf.',
+      );
+      // Lockerung entfallen (Nachtrag geändert oder gelöscht).
+      expect(reason(version(const [])), 'Der Plan wurde neu berechnet.');
+    });
+
+    group('Texte (de, en) mit Tag und Stufe, ohne Wörter aus PAR-174', () {
+      final forbidden = RegExp(
+        r'erholt|ermüdet|erholungszustand|sicher|verletzungsrisiko|'
+        r'überlastung|recovered|rested|fatigued|\bsafe|injury|overload|'
+        r'\bfit\b|verletz|muskelschaden|muscle damage',
+        caseSensitive: false,
+      );
+      Hint hint(HintCode code, int days, String level, PlanUnitKind kind) =>
+          Hint(
+            code: code,
+            action: null,
+            evidence: [
+              Evidence(EvidenceKey.legTrainingDaysAgo, days),
+              Evidence(EvidenceKey.legTrainingLevel, level),
+              Evidence(EvidenceKey.plannedKind, kind.name),
+            ],
+          );
+
+      test('de: gestern/vorgestern, mittel/hart', () {
+        final l = AppLocalizationsDe();
+        for (final (days, word) in [(1, 'gestern'), (2, 'vorgestern')]) {
+          for (final (level, adj) in [
+            ('moderate', 'mittleres'),
+            ('hard', 'hartes'),
+          ]) {
+            expect(
+              recoveryHintText(
+                l,
+                hint(HintCode.legTraining, days, level, PlanUnitKind.tempo),
+              ),
+              'Du hast $word ein $adj Beintraining eingetragen. Für heute '
+              'wird ein lockerer Lauf empfohlen. Die geplante Einheit kannst '
+              'du auf einen anderen Tag legen.',
+            );
+            expect(
+              recoveryHintText(
+                l,
+                hint(HintCode.legTraining, days, level, PlanUnitKind.long),
+              ),
+              'Du hast $word ein $adj Beintraining eingetragen. Den langen '
+              'Lauf heute kannst du kürzen oder auf einen anderen Tag legen.',
+            );
+          }
+        }
+        expect(
+          l.planAdaptReasonLegTraining('moderate', 'A', 'B'),
+          'Nach deinem mittleren Beintraining am A ist die harte Einheit am B '
+          'ein lockerer Lauf.',
+        );
+      });
+
+      test('en: yesterday/the day before yesterday, moderate/hard', () {
+        final l = AppLocalizationsEn();
+        for (final (days, word) in [
+          (1, 'yesterday'),
+          (2, 'the day before yesterday'),
+        ]) {
+          for (final level in ['moderate', 'hard']) {
+            for (final kind in [PlanUnitKind.tempo, PlanUnitKind.long]) {
+              final t = recoveryHintText(
+                l,
+                hint(HintCode.legTraining, days, level, kind),
+              );
+              expect(t, contains('a $level leg workout $word.'));
+              expect(
+                t,
+                contains(kind == PlanUnitKind.long ? 'long run' : 'easy run'),
+              );
+            }
+          }
+        }
+        expect(
+          l.recoveryLegTrainingEasyRun,
+          'You logged a hard leg workout yesterday. You can take today’s '
+          'easy run more slowly.',
+        );
+      });
+
+      for (final l in <AppLocalizations>[
+        AppLocalizationsDe(),
+        AppLocalizationsEn(),
+      ]) {
+        test('${l.localeName}: keine Wörter aus PAR-174', () {
+          final texts = [
+            for (final days in [1, 2])
+              for (final level in ['moderate', 'hard'])
+                for (final kind in [PlanUnitKind.intervals, PlanUnitKind.long])
+                  recoveryHintText(
+                    l,
+                    hint(HintCode.legTraining, days, level, kind),
+                  ),
+            l.recoveryLegTrainingEasyRun,
+            for (final level in ['moderate', 'hard']) ...[
+              l.recoveryEvLegTraining('1.1.', level),
+              l.planAdaptReasonLegTraining(level, '1.1.', '2.1.'),
+            ],
+          ];
+          expect(texts, hasLength(13));
+          for (final t in texts) {
+            expect(forbidden.hasMatch(t), isFalse, reason: t);
+          }
+          expect(forbidden.hasMatch('Du bist erholt.'), isTrue);
+        });
+      }
     });
   });
 
