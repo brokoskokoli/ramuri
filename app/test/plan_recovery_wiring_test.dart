@@ -729,4 +729,122 @@ void main() {
       await d.stop(tester);
     });
   });
+
+  group('Nachtrag „Kraft Beine/Hüfte“ (PAR-241, FR-0157 „zusätzliches '
+      'Training“)', () {
+    Future<void> openHistory(WidgetTester tester) async {
+      await _tapKey(tester, 'home_history');
+    }
+
+    /// Formular: Art, Stufe (nur Beine) und Anstrengung, dann speichern.
+    Future<void> fill(
+      WidgetTester tester, {
+      required String kind,
+      String? level,
+      bool minutes = false,
+    }) async {
+      await _tapKey(tester, 'manual_kind_$kind');
+      if (level != null) await _tapKey(tester, 'manual_leg_level_$level');
+      if (minutes) {
+        await tester.enterText(find.byKey(const Key('manual_minutes')), '45');
+        await tester.pump();
+        await _tapKey(tester, 'manual_rpe_7');
+      }
+      await _tapKey(tester, 'manual_save');
+    }
+
+    Future<int> storedId(WidgetTester tester, StorageSession s) =>
+        tester.runAsync(s.manualTrainings.list).then((l) => l!.single.id);
+
+    testWidgets('Anlegen (Tag gestern), Ändern und Löschen im Verlauf: der '
+        'Plan zeigt ohne Neustart den neuen Stand; unveränderter Stand '
+        'schreibt keine Fassung', (tester) async {
+      final d = Device();
+      final (s, today) = (await tester.runAsync(() => _preopen(d)))!;
+      d.healthConnect = _Port(const []);
+      await d.start(tester, const Locale('de'));
+      await _settle(tester);
+      expect((await _unit(tester, s, today)).isHard, isTrue);
+      await openHistory(tester);
+      // Anlegen mit Tag gestern.
+      await _tapKey(tester, 'manual_add');
+      await _tapKey(tester, 'manual_date');
+      await tester.tap(find.text('${today.day - 1}'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await _settle(tester);
+      await fill(
+        tester,
+        kind: 'strength_legs',
+        level: 'moderate',
+        minutes: true,
+      );
+      await _settle(tester);
+      var history = await _history(tester, s);
+      expect(history.last.reason, planReasonLegTraining);
+      expect((await _unit(tester, s, today)).kind, PlanUnitKind.easy);
+      final id = await storedId(tester, s);
+      Future<void> edit({required String kind, String? level}) async {
+        await _tapKey(tester, 'manual_training_$id');
+        await fill(tester, kind: kind, level: level);
+        await _settle(tester);
+      }
+
+      // Unverändert (gleiche Stufe gespeichert): keine Fassung.
+      final versions = history.length;
+      await edit(kind: 'strength_legs', level: 'moderate');
+      expect(await _history(tester, s), hasLength(versions));
+      // Ändern auf „leicht“: die harte Einheit kommt zurück.
+      await edit(kind: 'strength_legs', level: 'light');
+      expect((await _unit(tester, s, today)).isHard, isTrue);
+      await edit(kind: 'strength_legs', level: 'hard');
+      expect((await _unit(tester, s, today)).isHard, isFalse);
+      // Art „Kraft Oberkörper/Rumpf“: zurück.
+      await edit(kind: 'strength_upper');
+      expect((await _unit(tester, s, today)).isHard, isTrue);
+      await edit(kind: 'strength_legs', level: 'hard');
+      expect((await _unit(tester, s, today)).isHard, isFalse);
+      // Löschen: zurück.
+      await _tapKey(tester, 'manual_delete_$id');
+      await _tapKey(tester, 'manual_delete_confirm');
+      await _settle(tester);
+      expect((await _unit(tester, s, today)).isHard, isTrue);
+      history = await _history(tester, s);
+      expect(history.last.reason, planReasonLegTraining);
+      await d.stop(tester);
+    });
+
+    testWidgets('„Als Training übernehmen“ aus Health Connect als Beintraining '
+        'von gestern: die harte Einheit von heute wird locker', (tester) async {
+      final d = Device();
+      final (s, today) = (await tester.runAsync(() async {
+        final r = await _preopen(d);
+        final start = r.$2.subtract(const Duration(hours: 6));
+        await (r.$1 as HealthStorage).health.upsertExercises([
+          HealthRecord(
+            kind: HealthDataKind.exercise,
+            id: 'hc-legs-1',
+            origin: 'com.example.fitness',
+            start: start,
+            end: start.add(const Duration(minutes: 40)),
+            exerciseType: 70,
+          ),
+        ]);
+        return r;
+      }))!;
+      d.healthConnect = _Port(const []);
+      await d.start(tester, const Locale('de'));
+      await _settle(tester);
+      expect((await _unit(tester, s, today)).isHard, isTrue);
+      await openHistory(tester);
+      await _tapKey(tester, 'hc_hc-legs-1');
+      await _tapKey(tester, 'health_take');
+      await _tapKey(tester, 'manual_rpe_7');
+      await fill(tester, kind: 'strength_legs', level: 'moderate');
+      await _settle(tester);
+      expect((await _history(tester, s)).last.reason, planReasonLegTraining);
+      expect((await _unit(tester, s, today)).kind, PlanUnitKind.easy);
+      await d.stop(tester);
+    });
+  });
 }
