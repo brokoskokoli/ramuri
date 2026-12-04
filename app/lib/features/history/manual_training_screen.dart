@@ -61,11 +61,6 @@ String manualKindText(AppLocalizations l10n, ManualTraining t) {
       : l10n.manualRowKindLevel(kind, legLevelLabel(l10n, level));
 }
 
-/// Training nachtragen oder ändern (FR-0199): Datum (Standard heute, nie nach
-/// heute), Art (Lauf, Kraft Beine/Hüfte, Kraft Oberkörper/Rumpf, Sonstiges;
-/// bei Beinen die Stufe nach PAR-238, Vorgabe „mittel“), Dauer in Minuten und RPE (Pflicht). Nichts
-/// ist vorausgewählt außer Datum und Art. Gibt `true` zurück, wenn gespeichert
-/// wurde. Inhalte stehen nie in Meldungen oder Logs.
 /// Vorbelegung des Nachtrags aus einer importierten Einheit (K62 F2): Tag, Art
 /// und Dauer; die Anstrengung (RPE) fragt die App. Der Nachtrag merkt sich
 /// [hcId], damit dieselbe Einheit nicht zweimal übernommen wird.
@@ -83,6 +78,12 @@ class ManualTrainingPrefill {
   final String hcId;
 }
 
+/// Training nachtragen oder ändern (FR-0199): Datum (Standard heute, nie nach
+/// heute), Art (Lauf, Kraft Beine/Hüfte, Kraft Oberkörper/Rumpf, Sonstiges;
+/// bei Beinen die Stufe nach PAR-238, Vorgabe „mittel“), Dauer in Minuten und
+/// RPE (Pflicht). Nichts ist vorausgewählt außer Datum, Art und Stufe. Gibt
+/// `true` zurück, wenn gespeichert wurde. Inhalte stehen nie in Meldungen oder
+/// Logs.
 class ManualTrainingScreen extends StatefulWidget {
   const ManualTrainingScreen({
     super.key,
