@@ -14,9 +14,34 @@ class UniversalBleLink implements BleLink {
   Future<void> requestPermissions() => UniversalBle.requestPermissions();
 
   @override
-  Future<bool> isBluetoothOn() async =>
-      await UniversalBle.getBluetoothAvailabilityState() ==
-      AvailabilityState.poweredOn;
+  Future<bool?> isBluetoothOn() async =>
+      powerOf(await UniversalBle.getBluetoothAvailabilityState());
+
+  @override
+  Stream<bool> bluetoothChanges() {
+    late final StreamController<bool> out;
+    StreamSubscription<AvailabilityState>? sub;
+    out = StreamController<bool>(
+      onListen: () {
+        sub = UniversalBle.availabilityStream.listen((s) {
+          final on = powerOf(s);
+          if (on != null) out.add(on);
+        }, onError: (Object _) {});
+      },
+      onCancel: () => sub?.cancel(),
+    );
+    return out.stream;
+  }
+
+  @override
+  Future<bool> enableBluetooth() => UniversalBle.enableBluetooth();
+
+  /// Eingeschaltet, ausgeschaltet oder unbekannt (alle übrigen Zustände).
+  static bool? powerOf(AvailabilityState s) => switch (s) {
+    AvailabilityState.poweredOn => true,
+    AvailabilityState.poweredOff => false,
+    _ => null,
+  };
 
   @override
   Stream<BleAdvert> scan(String serviceUuid) {

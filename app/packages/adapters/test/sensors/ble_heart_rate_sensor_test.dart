@@ -9,9 +9,22 @@ class FakeLink implements BleLink {
   final adverts = StreamController<BleAdvert>.broadcast();
   final states = StreamController<bool>.broadcast();
   final hrValues = StreamController<List<int>>.broadcast();
-  bool bluetoothOn = true;
+  bool? bluetoothOn = true;
+  final power = StreamController<bool>.broadcast();
+  bool enableAnswer = true;
+  int enableRequests = 0;
+  Duration? timeout;
   @override
-  Future<bool> isBluetoothOn() async => bluetoothOn;
+  Future<bool?> isBluetoothOn() async => bluetoothOn;
+
+  @override
+  Stream<bool> bluetoothChanges() => power.stream;
+
+  @override
+  Future<bool> enableBluetooth() async {
+    enableRequests++;
+    return enableAnswer;
+  }
 
   String? scanService;
   bool scanCancelled = false;
@@ -50,6 +63,7 @@ class FakeLink implements BleLink {
     required Duration timeout,
   }) async {
     this.autoConnect = autoConnect;
+    this.timeout = timeout;
     closeGatt = closeGattOnDetach;
     await connectGate?.future;
     if (connectError != null) throw connectError!;
@@ -262,6 +276,72 @@ void main() {
       expect(link.permissionsAsked, isFalse);
       await sensor.requestPermissions();
       expect(link.permissionsAsked, isTrue);
+    });
+
+    test('Frist PAR-250: der Link wartet höchstens 30 s', () async {
+      expect(heartRateConnectDeadline, const Duration(seconds: 30));
+      final (_, sub) = await open();
+      expect(link.timeout, heartRateConnectDeadline);
+      await sub.cancel();
+    });
+
+    test('längere Wartezeit wird auf die Frist PAR-250 begrenzt', () async {
+      sensor = BleHeartRateSensor(
+        link,
+        FakeClock(t0),
+        connectTimeout: const Duration(seconds: 60),
+      );
+      final (_, sub) = await open();
+      expect(link.timeout, heartRateConnectDeadline);
+      await sub.cancel();
+    });
+
+    test('kürzere Wartezeit bleibt', () async {
+      sensor = BleHeartRateSensor(
+        link,
+        FakeClock(t0),
+        connectTimeout: const Duration(seconds: 10),
+      );
+      final (_, sub) = await open();
+      expect(link.timeout, const Duration(seconds: 10));
+      await sub.cancel();
+    });
+  });
+
+  group('Bluetooth (FR-0226)', () {
+    test('Zustand kommt über den Link: an, aus, unbekannt', () async {
+      expect(await sensor.isOn(), isTrue);
+      link.bluetoothOn = false;
+      expect(await sensor.isOn(), isFalse);
+      link.bluetoothOn = null;
+      expect(await sensor.isOn(), isNull);
+    });
+
+    test('Wechsel kommen über den Link, nur solange abonniert', () async {
+      final got = <bool>[];
+      expect(link.power.hasListener, isFalse);
+      final sub = sensor.changes().listen(got.add);
+      expect(link.power.hasListener, isTrue);
+      link.power
+        ..add(false)
+        ..add(true);
+      await pump();
+      expect(got, [false, true]);
+      await sub.cancel();
+      expect(link.power.hasListener, isFalse);
+    });
+
+    test('Einschalten fragt den Link, Antwort durchgereicht', () async {
+      expect(await sensor.enable(), isTrue);
+      link.enableAnswer = false;
+      expect(await sensor.enable(), isFalse);
+      expect(link.enableRequests, 2);
+    });
+
+    test('Erzeugen liest nichts', () {
+      BleHeartRateSensor(link, FakeClock(t0));
+      expect(link.power.hasListener, isFalse);
+      expect(link.enableRequests, 0);
     });
   });
 }
