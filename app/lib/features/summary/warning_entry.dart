@@ -38,7 +38,9 @@ Future<void> Function(bool yes)? warningEntry({
     manualTrainings: () async => [
       for (final m in await session.manualTrainings.list()) m.training,
     ],
-    // Ebenso die Lockerung nach der Morgenfrage „Beine“ (PAR-244).
+    // Ebenso die Lockerung nach der Morgenfrage „Beine“ (PAR-244). Ein
+    // Lesefehler wirft; der Dienst rechnet dann mit der Stufe der neuesten
+    // Fassung (FR-0225: ein Lesefehler ist keine Änderung der Angabe).
     legFeeling: (today) async => session is LegFeelingStorage
         ? await (session as LegFeelingStorage).legFeelings.legFeeling(today)
         : null,
