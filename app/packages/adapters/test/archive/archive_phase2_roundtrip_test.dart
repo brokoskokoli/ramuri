@@ -402,6 +402,7 @@ Future<void> _populate(StorageSession s) async {
   );
   final prediction = (s as PredictionStorage).prediction;
   await prediction.addReference(
+    today: DateTime.utc(2030),
     ReferencePerformance(
       kind: ReferenceKind.race,
       distanceMeters: 10000,

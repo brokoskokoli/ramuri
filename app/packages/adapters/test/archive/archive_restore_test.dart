@@ -571,11 +571,12 @@ void main() {
     final p = (session as PredictionStorage).prediction;
     expect(await ArchiveRestoreService.isEmpty(session), isTrue);
     await p.addReference(
+      today: DateTime.utc(2030),
       ReferencePerformance(
         kind: ReferenceKind.race,
         distanceMeters: 10000,
         seconds: 3000,
-        date: DateTime(2026, 10, 1),
+        date: DateTime.utc(2026, 10, 1),
         createdAt: DateTime.utc(2026, 11, 1),
       ),
     );
@@ -597,11 +598,12 @@ void main() {
     final p = (session as PredictionStorage).prediction;
     await addOldData();
     await p.addReference(
+      today: DateTime.utc(2030),
       ReferencePerformance(
         kind: ReferenceKind.race,
         distanceMeters: 21097.5,
         seconds: 6000,
-        date: DateTime(2026, 9, 1),
+        date: DateTime.utc(2026, 9, 1),
         createdAt: DateTime.utc(2026, 11, 1),
       ),
     );
