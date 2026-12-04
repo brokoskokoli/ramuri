@@ -44,6 +44,18 @@ String recoveryHintText(AppLocalizations l, Hint hint) {
     HintCode.shortInterval => l.recoveryShortInterval(
       n(EvidenceKey.lastIntensiveDaysAgo),
     ),
+    // PAR-241: bei harter Einheit (fix) Text 1, beim langen Lauf Text 2.
+    HintCode.legTraining =>
+      hint.evidenceOf(EvidenceKey.plannedKind) == PlanUnitKind.long.name
+          ? l.recoveryLegTrainingLong(
+              n(EvidenceKey.legTrainingDaysAgo),
+              hint.evidenceOf(EvidenceKey.legTrainingLevel)! as String,
+            )
+          : l.recoveryLegTraining(
+              n(EvidenceKey.legTrainingDaysAgo),
+              hint.evidenceOf(EvidenceKey.legTrainingLevel)! as String,
+            ),
+    HintCode.legTrainingEasyRun => l.recoveryLegTrainingEasyRun,
     HintCode.steepIncrease => l.recoverySteepIncrease,
     // Ab 8 Wochen bietet der Hinweis die Wahl des Einstiegs an (PAR-181),
     // bis sie getroffen ist; danach keine Aussage über den Plan.
@@ -100,6 +112,22 @@ List<String> recoveryBasisLines(
         l.recoveryEvLastIntensive(
           n(EvidenceKey.lastIntensiveDaysAgo),
           n(EvidenceKey.lastIntensiveRpe),
+        ),
+      );
+    case HintCode.legTraining || HintCode.legTrainingEasyRun:
+      final kind = ev(EvidenceKey.plannedKind);
+      if (kind is String) {
+        lines.add(
+          l.recoveryEvPlanned(
+            planKindName(l, PlanUnitKind.values.byName(kind)),
+          ),
+        );
+      }
+      // Nur Tag und Stufe der Angabe, keine Messwerte (FR-0181).
+      lines.add(
+        l.recoveryEvLegTraining(
+          date(EvidenceKey.legTrainingDay),
+          ev(EvidenceKey.legTrainingLevel)! as String,
         ),
       );
     case HintCode.steepIncrease:

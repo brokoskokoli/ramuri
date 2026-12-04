@@ -272,7 +272,8 @@ class PlanWorkflowService {
     return PlanDueCheck._(PlanDueKind.weekly, goal: goal, last: last);
   }
 
-  /// Führt [due] aus; jede gerechnete Fassung geht an [onResult]. Die
+  /// Führt [due] aus; jede gerechnete Fassung geht an [onResult]. Ohne
+  /// fällige Prüfung folgt [recheckLegTrainingToday] (Tageswechsel). Die
   /// Wochenprüfung bewertet die Woche (auch unter einer älteren Regelversion,
   /// dann `ruleVersion`) und nimmt danach Erholungsdaten nur über PAR-173
   /// auf ([recheckRecovery]), als eigene Fassung mit Grund `readiness`.
@@ -280,9 +281,16 @@ class PlanWorkflowService {
     PlanDueCheck due, {
     PlanRecalculationSink? onResult,
   }) async {
+    void take(PlanRecalculation r) => onResult?.call(r);
+    // Ohne fällige Prüfung: Lockerung nach Beintraining ab heute neu
+    // bestimmen (Tageswechsel, PAR-241). Ohne Änderung keine Fassung.
+    if (due.kind == PlanDueKind.none) {
+      final r = await recheckLegTrainingToday();
+      if (r != null) take(r);
+      return;
+    }
     final goal = due.goal;
     if (goal == null) return;
-    void take(PlanRecalculation r) => onResult?.call(r);
     switch (due.kind) {
       case PlanDueKind.none:
         return;
