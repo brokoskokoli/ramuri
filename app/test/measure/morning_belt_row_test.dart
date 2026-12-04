@@ -40,6 +40,7 @@ Future<(_Counting, SensorManager)> _pump(
   required List<String> known,
   required bool dark,
   String lang = 'de',
+  FakeBluetoothSwitch? bluetooth,
 }) async {
   t.view.physicalSize = const Size(390, 844);
   t.view.devicePixelRatio = 1;
@@ -51,6 +52,7 @@ Future<(_Counting, SensorManager)> _pump(
     clock: _clock,
     requestPermissions: () async {},
     bluetoothGranted: () async => true,
+    bluetooth: bluetooth,
   );
   addTearDown(manager.dispose);
   await t.runAsync(() async {
@@ -129,6 +131,41 @@ void main() {
     await _pump(t, known: [], dark: false, lang: 'en');
     expect(tester(t, 'morning_gurt_text').data, 'no strap');
     expect(find.text('Connect strap'), findsOneWidget);
+  });
+
+  group('Bluetooth aus beim Öffnen (FR-0226)', () {
+    testWidgets('Einstieg offen: nach dem Einschalten verbindet der Gurt von '
+        'selbst', (t) async {
+      final bt = FakeBluetoothSwitch(false);
+      final (sensor, manager) = await _pump(
+        t,
+        known: ['g1'],
+        dark: false,
+        bluetooth: bt,
+      );
+      expect(sensor.calls, isEmpty);
+      expect(manager.connectionStatus, SensorConnectionStatus.bluetoothOff);
+      bt.on = true;
+      await _settle(t);
+      expect(sensor.calls, ['g1']);
+    });
+
+    testWidgets('Einstieg ohne Aufzeichnung geschlossen: nach dem Einschalten '
+        'kein Versuch', (t) async {
+      final bt = FakeBluetoothSwitch(false);
+      final (sensor, manager) = await _pump(
+        t,
+        known: ['g1'],
+        dark: false,
+        bluetooth: bt,
+      );
+      expect(manager.connectionStatus, SensorConnectionStatus.bluetoothOff);
+      await t.pumpWidget(const SizedBox());
+      expect(manager.connectionStatus, SensorConnectionStatus.none);
+      bt.on = true;
+      await _settle(t);
+      expect(sensor.calls, isEmpty);
+    });
   });
 }
 

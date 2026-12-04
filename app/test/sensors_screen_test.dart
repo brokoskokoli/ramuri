@@ -36,12 +36,11 @@ class _Sensor extends FakeHeartRateSensor {
 
 /// Sensorverwaltung allein, mit [known] im Speicher (FR-0226).
 class _Screen {
-  _Screen({bool bluetoothOn = true, this.permit = true})
+  _Screen({bool bluetoothOn = true})
     : bt = FakeBluetoothSwitch(bluetoothOn);
 
   final FakeBluetoothSwitch bt;
   final sensor = _Sensor();
-  final bool permit;
   int permissionRequests = 0;
   late final SensorManager manager;
 
@@ -54,7 +53,6 @@ class _Screen {
       bluetoothGranted: () async => true,
       requestPermissions: () async {
         permissionRequests++;
-        if (!permit) throw StateError('verweigert');
       },
     );
     final session = await FakeStorage().open(Uint8List(32));
