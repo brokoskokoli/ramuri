@@ -12,6 +12,7 @@ import 'e2e_morning_test.dart' as morning;
 import 'e2e_other_sport_test.dart' as other_sport;
 import 'e2e_health_test.dart' as health;
 import 'e2e_locale_test.dart' as locale;
+import 'e2e_manual_training_test.dart' as manual_training;
 import 'e2e_plan_test.dart' as plan;
 import 'e2e_recalc_test.dart' as recalc;
 import 'e2e_resting_test.dart' as resting;
@@ -33,6 +34,8 @@ void main() {
   // Andere Sportart nach dem Laufband: trennt und verbindet den Test-Gurt
   // selbst; die gemerkte Laufart stellt startRun wieder auf GPS.
   group('Andere Sportart', other_sport.main);
+  // Nachtrag mit Kraftarten: legt einen Nachtrag an und loescht ihn wieder.
+  group('Nachtrag', manual_training.main);
   group('Ruhepuls Kamera', resting.main);
   // Morgenmessung zuletzt: sie schaltet den Entwicklermodus ein und wieder aus
   // und setzt voraus, dass noch keine Morgenmessung gespeichert ist.

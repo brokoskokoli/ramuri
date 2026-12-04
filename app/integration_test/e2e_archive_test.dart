@@ -1,5 +1,6 @@
 // E2E: Archiv exportieren, Daten loeschen, Archiv wieder einlesen (FR-0192,
-// FR-0198), einmal mit und einmal ohne Passwort (SEC-0011). Der Weg ueber die Oberflaeche endet im System-Dateidialog
+// FR-0198), einmal mit und einmal ohne Passwort (SEC-0011), mit Kraft-Nachtraegen
+// (Beine/Huefte mit Stufe, Oberkoerper/Rumpf; DEC-0077). Der Weg ueber die Oberflaeche endet im System-Dateidialog
 // (Speichern/Teilen/Datei waehlen); den bedient dieser Test NICHT. Er nutzt
 // die App-Schicht direkt darunter, so wie die App sie verdrahtet
 // (AppDependencies.archiveExport schreibt die echte, verschluesselte Archivdatei
@@ -43,7 +44,7 @@ Future<String> _snapshot(WidgetTester t, StorageSession s) async {
     for (final m in await s.manualTrainings.list()) {
       b.writeln(
         'manual ${m.training.isoDay} ${m.training.kind} ${m.training.duration} '
-        '${m.training.rpe}',
+        '${m.training.rpe} ${m.training.legLevel?.wire}',
       );
     }
     return b.toString();
@@ -114,11 +115,46 @@ void main() {
           rpe: 6,
         ),
       );
+      // Krafttraining mit und ohne Stufe (DEC-0077, PAR-238).
+      await s.manualTrainings.add(
+        ManualTraining(
+          day: DateTime.utc(2025, 1, 3),
+          kind: ManualTrainingKind.strengthLegs,
+          legLevel: LegTrainingLevel.hard,
+          duration: const Duration(minutes: 50),
+          rpe: 6,
+        ),
+      );
+      await s.manualTrainings.add(
+        ManualTraining(
+          day: DateTime.utc(2025, 1, 4),
+          kind: ManualTrainingKind.strengthUpper,
+          duration: const Duration(minutes: 30),
+          rpe: 5,
+        ),
+      );
     });
     final before = await _snapshot(t, s);
     final runsBefore = (await t.runAsync(() => s.runs.list()))!.length;
     log('ARCHIVE runs=$runsBefore');
     expect(before, contains('manual 2025-01-02'));
+    // Nur ja/nein ausgeben, keine Werte.
+    expect(
+      before.contains(
+        'manual 2025-01-03 ManualTrainingKind.strengthLegs 0:50:00.000000 6 '
+        'hard',
+      ),
+      isTrue,
+      reason: 'Kraft Beine/Hüfte mit Stufe angelegt',
+    );
+    expect(
+      before.contains(
+        'manual 2025-01-04 ManualTrainingKind.strengthUpper 0:30:00.000000 5 '
+        'null',
+      ),
+      isTrue,
+      reason: 'Kraft Oberkörper/Rumpf ohne Stufe angelegt',
+    );
 
     step('ARCHIVE export');
     // Export: echte Archivdatei im Exportordner.
