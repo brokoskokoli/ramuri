@@ -83,10 +83,14 @@ Future<String> _asSchema18(String path, String out) async {
   )) {
     final m = jsonDecode(l) as Map<String, dynamic>;
     if (m['type'] == 'manifest') {
-      expect(m['schema_version'], 20);
+      expect(m['schema_version'], 21);
       m['schema_version'] = 18;
     } else if (m['type'] == 'section') {
       section = m['name'] as String;
+      // Abschnitt 35 (`morning_legs`) gibt es erst ab Schema 21.
+      if (section == 'morning_legs') continue;
+    } else if (m['type'] == 'end') {
+      expect((m['rows'] as Map).remove('morning_legs'), 0);
     } else if (m['type'] == 'row' && section == 'computed_values') {
       expect((m['data'] as Map).remove('preprocessing_version'), isNotNull);
       seen++;

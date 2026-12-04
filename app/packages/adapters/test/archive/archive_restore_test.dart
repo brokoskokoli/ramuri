@@ -898,6 +898,7 @@ void main() {
     ('archive_v2_s17', 17),
     ('archive_v2_s18', 18),
     ('archive_v2_s20', 20),
+    ('archive_v2_s21', 21),
   ]) {
     test('$name (Format 2, Schema $schema, unabhängige Umsetzung) lässt sich '
         'importieren', () async {
@@ -1246,6 +1247,35 @@ void main() {
       }
     });
   }
+
+  test('neg_s21_legs_level_6 (Stufe 6) auf leerer App: beschädigt, keine '
+      'Angabe, App bleibt leer', () async {
+    final v =
+        ((jsonDecode(File('$_vectors/vectors.json').readAsStringSync())
+                    as Map)['vectors']
+                as List)
+            .cast<Map>()
+            .firstWhere((v) => v['name'] == 'neg_s21_legs_level_6');
+    expect(await ArchiveRestoreService.isEmpty(session), isTrue);
+    await expectLater(
+      service(cipherFactory: createArchiveCipherInWorker).restore(
+        path: '$_vectors/${v['file']}',
+        password: v['password'] as String,
+      ),
+      throwsA(
+        isA<ArchiveImportException>().having(
+          (e) => e.failure,
+          'failure',
+          ArchiveImportFailure.damaged,
+        ),
+      ),
+    );
+    expect(await ArchiveRestoreService.isEmpty(session), isTrue);
+    final got = await _dump(_dbOf(session));
+    expect(got['morning_legs'], isEmpty);
+    expect(got['runs'], isEmpty);
+    expect(await files.importExists(), isFalse);
+  });
 
   test('archive_small (Vektor der unabhängigen Umsetzung) lässt sich importieren, Zeilen gleich', () async {
     session = await service(cipherFactory: createArchiveCipherInWorker).restore(

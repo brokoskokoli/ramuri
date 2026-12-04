@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import '../../ports/archive_cipher.dart';
 import '../plan/plan_inputs.dart';
 import '../plan/plan_unit.dart';
+import '../subjective/leg_feeling.dart';
 import '../subjective/manual_training.dart';
 import '../subjective/srpe.dart';
 import '../subjective/subjective_limits.dart';
@@ -182,11 +183,18 @@ class ArchiveLineValidator {
         ..addAll(full);
     }
     _checkSubjective(spec, out);
-    // Aufsteigend nach dem Schlüssel (Vertrag 4.2); Textschlüssel
-    // (`settings`) prüft die Datenbank als Primärschlüssel.
+    // Aufsteigend nach dem Schlüssel (Vertrag 4.2). Ortstage (`morning_legs`,
+    // gleiche Form geprüft) vergleichen sich als Text; die übrigen
+    // Textschlüssel (`settings`) prüft die Datenbank als Primärschlüssel.
     final key = out[spec.key];
     if (!spec.keyIsText) {
       if (_lastKey != null && (key! as int) <= (_lastKey! as int)) {
+        throw _damaged;
+      }
+      _lastKey = key;
+    } else if (spec.name == 'morning_legs') {
+      if (_lastKey != null &&
+          (key! as String).compareTo(_lastKey! as String) <= 0) {
         throw _damaged;
       }
       _lastKey = key;
@@ -286,6 +294,17 @@ class ArchiveLineValidator {
         if (day is String &&
             _isoDay.hasMatch(day) &&
             day.compareTo(today) > 0) {
+          throw _damaged;
+        }
+      case 'morning_legs':
+        // Stufe 1 bis 5 (PAR-243), gültiger Ortstag, nicht nach heute
+        // (FR-0225: die Angabe gilt für ihren Ortstag).
+        final level = row['level'];
+        final day = row['day'];
+        if (level is! int ||
+            LegFeeling.fromLevel(level) == null ||
+            !_isCalendarDay(day) ||
+            (day as String).compareTo(today) > 0) {
           throw _damaged;
         }
     }

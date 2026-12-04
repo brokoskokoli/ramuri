@@ -4,7 +4,7 @@ title: Adaptive Anpassung des Trainingsplans
 status: Approved
 owner: TBD
 source_refs: [SRC-001]
-related_requirements: [FR-0156, FR-0157, FR-0158, FR-0159, FR-0160, FR-0161, FR-0162, FR-0163, FR-0164, FR-0165, FR-0166, FR-0167, FR-0168, FR-0169, FR-0170, FR-0203, FR-0216]
+related_requirements: [FR-0156, FR-0157, FR-0158, FR-0159, FR-0160, FR-0161, FR-0162, FR-0163, FR-0164, FR-0165, FR-0166, FR-0167, FR-0168, FR-0169, FR-0170, FR-0203, FR-0216, FR-0225]
 ---
 
 # Adaptive Anpassung des Trainingsplans
@@ -143,6 +143,19 @@ Am Trainingsplan wählt der Nutzer, ob Gesundheitsdaten den Plan verändern: „
 - [ ] Auf Abweichungen vom Plan reagiert der Plan nur bei „adaptiv“ mit Umfang und Art (PAR-235); bei „fix“ wird höchstens die nächste intensive Einheit nach hinten getauscht.
 - [ ] Bei „adaptiv“ kann die App bei Unterforderung eine Steigerung anbieten (PAR-236); bei „fix“ nie.
 
+### FR-0225 — Morgenfrage „Beine“
+- **Status:** Approved | **Phase:** 3
+- **Quelle:** SRC-003 (Maintainer 2026-11-21, DEC-0077)
+- **Verwandt:** FR-0216, FR-0203, FR-0163, PAR-243, DEC-0074, OQ-0006
+
+Die App fragt täglich freiwillig, wie sich die Beine anfühlen (Muskelkater, Schwere), in 5 Stufen mit der Mitte „wie sonst“ (PAR-243). Die Frage braucht keine Tagesmessung, keine Kamera und keine Uhr. Die Angabe gilt nur für ihren Ortstag. Sie geht nicht in die Readiness ein, ist kein Warnsignal (FR-0203) und kürzt keine Woche. Sie erweitert E4 (DEC-0074, DEC-0077).
+
+**Akzeptanzkriterien:**
+- [ ] Die Frage steht auf „Heute“ zu jeder Uhrzeit, wenn ein Plan besteht und kein Warnsignal aktiv ist; eine Angabe ist bis zum Ende des Ortstags änderbar und abwählbar.
+- [ ] Unter der Frage führt ein Weg zu „Beschwerden melden“ (FR-0203); die Angabe selbst ist nie ein Warnsignal.
+- [ ] Die Angabe geht in keinen Teil der Readiness ein (PAR-169 bleibt).
+- [ ] Die Angabe wird gespeichert, exportiert und wieder eingelesen.
+
 ## Planungsregeln
 
 Die Quelle leitet FR-0164 bis FR-0170 mit „Folgende Regeln gelten grundsätzlich“ ein (Z. 1118). Sie gelten also als Grundsatz; Ausnahmen nennt die Quelle nicht.
@@ -219,6 +232,7 @@ Größere Änderungen werden begründet.
 ## Offene Fragen
 <!-- BEGIN OQ -->
 - OQ-0005
+- OQ-0006
 - OQ-0011
 - OQ-0022
 - OQ-0026

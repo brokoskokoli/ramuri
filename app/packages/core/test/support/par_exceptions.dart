@@ -21,6 +21,7 @@ const Map<String, String> parExceptions = {
   'PAR-232': 'Regel ohne Zahl (Bewegungszeit einer anderen Sportart).',
   'PAR-233': 'Werte in Worten (zwei Drittel, eine je Woche); Grenzen in test/plan/plan_sport_replacement_test.dart.',
   'PAR-238': 'Auswahl ohne Zahl (leicht, mittel, hart; Vorgabe mittel); Regel in app/test/manual_training_test.dart.',
+  'PAR-243': 'Stufen 1 bis 5 als Speicherwert (LegFeeling, test/subjective/leg_feeling_test.dart); Frage und Stufen sind Texte; Karte in app/test/home_legs_question_test.dart.',
   'PAR-237': 'Festlegung ohne Zahl (Tag eines Laufs = Ortstag des Starts); Regel in test/recalculation/run_day_test.dart.',
   'PAR-049': 'Grundsatz zu Texten, keine Zahl.',
   'PAR-050': 'Verbot der 10-%-Regel als Sicherheitsregel; die Zahl ist kein Parameter.',

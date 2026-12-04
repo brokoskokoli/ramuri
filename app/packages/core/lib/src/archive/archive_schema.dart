@@ -1,5 +1,5 @@
 /// Abschnitte und Spalten des Archivs (`docs/contracts/archive.md` 4.3,
-/// Schema 20, Formatversion 2). Ein Test gleicht sie mit der Tabelle im Vertrag ab, ein
+/// Schema 21, Formatversion 2). Ein Test gleicht sie mit der Tabelle im Vertrag ab, ein
 /// Adapter-Test mit der Datenbank.
 library;
 
@@ -51,7 +51,7 @@ Object? _legacyChainOf(Map<String, Object?> row) =>
     row['run_id'] == null ? null : legacyPreprocessingChainVersion;
 
 /// Ein Abschnitt des Archivs. [key] ist die Spalte der Reihenfolge und des
-/// seitenweisen Lesens (Primärschlüssel); [keyIsText] nur bei `settings`.
+/// seitenweisen Lesens (Primärschlüssel); [keyIsText] bei `settings` und `morning_legs`.
 /// Reservierte Abschnitte (Warnmeldung) haben keine Spalten. Ein
 /// Abschnitt mit [columnsSinceSchema] (Ziele und Pläne, seit Schema 7) ist in älteren
 /// Schemas reserviert: [forSchema] gibt dann die Form ohne Spalten.
@@ -139,7 +139,7 @@ class ArchiveSectionSpec {
     );
   }
 
-  /// Schlüsselspalte ist Text (nur `settings`).
+  /// Schlüsselspalte ist Text (`settings`, `morning_legs`).
   bool get keyIsText =>
       key != null &&
       columns.firstWhere((c) => c.name == key).type == ArchiveType.text;
@@ -148,7 +148,7 @@ class ArchiveSectionSpec {
   bool get isReserved => columns.isEmpty;
 }
 
-/// Die 34 Abschnitte des Schemas 15 (wie 14; 26 bis Schema 11, 31 bis 12, 33 bis 13) in der Reihenfolge des Vertrags;
+/// Die 35 Abschnitte des Schemas 21 (34 bis Schema 20, 26 bis Schema 11, 31 bis 12, 33 bis 13) in der Reihenfolge des Vertrags;
 /// ältere Schemas haben weniger ([archiveSectionsFor]): Schema 4 die 19 mit
 /// `sinceSchema == 4`, Schema 5 dazu die zwei von WP18.
 final List<ArchiveSectionSpec> archiveSections = List.unmodifiable([
@@ -406,6 +406,14 @@ final List<ArchiveSectionSpec> archiveSections = List.unmodifiable([
       'diag_awb_variant': (17, null),
     },
   ),
+  // Nummer 35, ab Schema 21: Morgenfrage „Beine“ je Ortstag (FR-0225,
+  // PAR-243); `level` 1 bis 5. Schlüssel ist der Tag (Text, aufsteigend).
+  ArchiveSectionSpec(
+    'morning_legs',
+    'day T, level I',
+    key: 'day',
+    sinceSchema: 21,
+  ),
 ]);
 
 /// Formatversionen, die der Leser kennt.
@@ -415,18 +423,18 @@ const List<int> archiveFormats = [1, 2];
 const int archiveWriteFormat = 2;
 
 /// Neuestes Datenbankschema, das Leser und Schreiber kennen.
-const int archiveSchemaVersion = 20;
+const int archiveSchemaVersion = 21;
 
 /// Älteste Schemaversion, die gelesen wird (Format 1 beginnt mit Schema 4).
 /// Fehlende Abschnitte eines älteren Schemas gelten als leer.
 const int archiveMinSchemaVersion = 4;
 
 /// Formatversion eines Schemas: Schema 4 ist Format 1, ab Schema 5 Format 2
-/// (Format 2 ist noch nicht ausgeliefert und trägt deshalb Schema 5 bis 20).
+/// (Format 2 ist noch nicht ausgeliefert und trägt deshalb Schema 5 bis 21).
 int archiveFormatFor(int schema) => schema <= 4 ? 1 : 2;
 
 /// Die Abschnitte eines Schemas in Reihenfolge (4: 19, 5: 21, 6: 23, 7 und 8:
-/// 24, 9: 25 mit `raw_rr_packets`, ab 10: 26 mit `treadmill_settings`, ab 12: 31 mit `health_*`, ab 13: 33 mit `morning_measurements` und `morning_rr_packets`, ab 14: 34 mit `morning_raw_signals` (ab 15 mit der verwendeten Kamera, ab 16 mit `morning_measurements.chosen`, ab 17 mit ISP-Werten und Diagnose-Schaltern); ab 18 trägt `runs` die Spalte `sport`, ab 19 `computed_values` die Spalte `preprocessing_version`, ab 20 `manual_trainings` die Spalte `leg_level`; ab 7 tragen die Abschnitte 19 und 20 Zeilen, ab 11 auch 21 `active_warning`, 24 `plan_units` gibt es
+/// 24, 9: 25 mit `raw_rr_packets`, ab 10: 26 mit `treadmill_settings`, ab 12: 31 mit `health_*`, ab 13: 33 mit `morning_measurements` und `morning_rr_packets`, ab 14: 34 mit `morning_raw_signals` (ab 15 mit der verwendeten Kamera, ab 16 mit `morning_measurements.chosen`, ab 17 mit ISP-Werten und Diagnose-Schaltern); ab 18 trägt `runs` die Spalte `sport`, ab 19 `computed_values` die Spalte `preprocessing_version`, ab 20 `manual_trainings` die Spalte `leg_level`, ab 21: 35 mit `morning_legs`; ab 7 tragen die Abschnitte 19 und 20 Zeilen, ab 11 auch 21 `active_warning`, 24 `plan_units` gibt es
 /// nur ab 7, seine Spalte `fixed` ab 8).
 /// Ein Schema außerhalb von [archiveMinSchemaVersion] bis
 /// [archiveSchemaVersion] wirft einen [RangeError], statt still eine falsche

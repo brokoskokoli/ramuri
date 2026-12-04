@@ -269,7 +269,10 @@ void main() {
               for (var i = 1; i <= 3; i++)
                 {
                   for (final c in s.columns)
-                    c.name: c.name == s.key && s.keyIsText
+                    c.name: s.name == 'morning_legs'
+                        // Ortstag vor heute, Stufen 1, 3 und 5 (PAR-243).
+                        ? (c.name == 'day' ? '2026-11-0$i' : 2 * i - 1)
+                        : c.name == s.key && s.keyIsText
                         ? 'key$i'
                         : switch (c.type) {
                             ArchiveType.integer => i,
