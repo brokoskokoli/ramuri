@@ -508,6 +508,64 @@ void main() {
       },
     );
 
+    group('Bildverarbeitung der Kamera (FR-0214, FR-0217)', () {
+      const standard = {
+        PpgCameraDiagnostic.noiseReductionOff,
+        PpgCameraDiagnostic.edgeOff,
+        PpgCameraDiagnostic.tonemapLinear,
+        PpgCameraDiagnostic.shadingOff,
+      };
+
+      Future<void> startAndStop(WidgetTester tester, _Env e) async {
+        await openHost(tester, e);
+        await tapKey(tester, 'measure_start');
+        await settle(tester);
+        expect(e.cam.startCount, 1);
+        await removeHost(tester);
+      }
+
+      testWidgets('ohne Entwicklermodus Start mit dem Standard, ohne '
+          'Werte je Bild, auch wenn die Schalter anders gespeichert sind', (
+        tester,
+      ) async {
+        final e = await _Env.make();
+        final store = SettingsPpgCameraDiagnosticsStore(
+          e.session.settings,
+          e.clock,
+        );
+        for (final d in PpgCameraDiagnostic.values) {
+          await store.set(d, on: false);
+        }
+        await startAndStop(tester, e);
+        expect(e.cam.diagnosticsWith, [standard]);
+        expect(e.cam.ispFramesWith, [false]);
+      });
+
+      testWidgets('Entwicklermodus ohne Änderung: Standard', (tester) async {
+        final e = await _Env.make();
+        await SettingsDeveloperModeStore(e.session.settings, e.clock).set(true);
+        await startAndStop(tester, e);
+        expect(e.cam.diagnosticsWith, [standard]);
+        expect(e.cam.ispFramesWith, [false]);
+      });
+
+      testWidgets('Entwicklermodus, alle Schalter aus: leer, ohne Werte je '
+          'Bild', (tester) async {
+        final e = await _Env.make();
+        await SettingsDeveloperModeStore(e.session.settings, e.clock).set(true);
+        final store = SettingsPpgCameraDiagnosticsStore(
+          e.session.settings,
+          e.clock,
+        );
+        for (final d in PpgCameraDiagnostic.values) {
+          await store.set(d, on: false);
+        }
+        await startAndStop(tester, e);
+        expect(e.cam.diagnosticsWith, [<PpgCameraDiagnostic>{}]);
+        expect(e.cam.ispFramesWith, [false]);
+      });
+    });
+
     testWidgets(
       'beim Starten (Rechteanfrage offen): Kamera startet nicht mehr',
       (tester) async {

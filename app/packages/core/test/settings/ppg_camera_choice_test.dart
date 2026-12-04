@@ -145,29 +145,79 @@ void main() {
       );
     });
 
-    test('Vorgabe aus; je Schalter setzen und löschen, getrennt', () async {
-      expect(await store.read(), isEmpty);
-      for (final d in PpgCameraDiagnostic.values) {
+    const all = PpgCameraDiagnostic.values;
+    const standard = {
+      PpgCameraDiagnostic.noiseReductionOff,
+      PpgCameraDiagnostic.edgeOff,
+      PpgCameraDiagnostic.tonemapLinear,
+      PpgCameraDiagnostic.shadingOff,
+    };
+
+    Future<void> raw(PpgCameraDiagnostic d, String v) => session.settings.set(
+      ppgDiagnosticSettingKey(d),
+      v,
+      at: DateTime.utc(2026),
+    );
+
+    test('Standard: reduzierte Bildverarbeitung, Weißabgleich nicht fest', () {
+      expect(ppgCameraDiagnosticsDefault, standard);
+      expect(
+        ppgCameraDiagnosticsDefault,
+        isNot(contains(PpgCameraDiagnostic.awbFixed)),
+      );
+    });
+
+    test('nichts gespeichert: read() = Standard', () async {
+      expect(await store.read(), standard);
+    });
+
+    test('je Schalter: 1 an, 0 aus, leer und ungültig wie Standard', () async {
+      for (final d in all) {
+        final rest = {...standard}..remove(d);
+        await raw(d, '1');
+        expect(await store.read(), {...rest, d}, reason: '${d.wire} = 1');
+        await raw(d, '0');
+        expect(await store.read(), rest, reason: '${d.wire} = 0');
+        await raw(d, '');
+        expect(await store.read(), standard, reason: '${d.wire} leer');
+        await raw(d, 'x');
+        expect(await store.read(), standard, reason: '${d.wire} = x');
+        await raw(d, 'true');
+        expect(await store.read(), standard, reason: '${d.wire} = true');
+      }
+    });
+
+    test('set schreibt 1 bzw. 0, je Schalter getrennt', () async {
+      for (final d in all) {
         await store.set(d, on: true);
-        expect(await store.read(), {d});
         expect(await session.settings.get('ppg.diag.${d.wire}'), '1');
         await store.set(d, on: false);
-        expect(await store.read(), isEmpty);
+        expect(await session.settings.get('ppg.diag.${d.wire}'), '0');
       }
+      expect(await store.read(), isEmpty);
       await store.set(PpgCameraDiagnostic.edgeOff, on: true);
-      await store.set(PpgCameraDiagnostic.shadingOff, on: true);
+      await store.set(PpgCameraDiagnostic.awbFixed, on: true);
       expect(await store.read(), {
         PpgCameraDiagnostic.edgeOff,
-        PpgCameraDiagnostic.shadingOff,
+        PpgCameraDiagnostic.awbFixed,
       });
     });
 
-    test('Schlüssel ppg.diag.*; unbekannter Wert gilt als aus', () async {
+    test('reset(): alle Schalter leer, read() = Standard', () async {
+      for (final d in all) {
+        await store.set(d, on: !standard.contains(d));
+      }
+      expect(await store.read(), {PpgCameraDiagnostic.awbFixed});
+      await store.reset();
+      expect(await store.read(), standard);
+      for (final d in all) {
+        expect(await session.settings.get(ppgDiagnosticSettingKey(d)), '');
+      }
+    });
+
+    test('Schlüssel ppg.diag.*', () {
       expect(
-        [
-          for (final d in PpgCameraDiagnostic.values)
-            ppgDiagnosticSettingKey(d),
-        ],
+        [for (final d in all) ppgDiagnosticSettingKey(d)],
         [
           'ppg.diag.noise_reduction_off',
           'ppg.diag.edge_off',
@@ -176,24 +226,18 @@ void main() {
           'ppg.diag.shading_off',
         ],
       );
-      await session.settings.set(
-        SettingKeys.ppgDiagEdgeOff,
-        'true',
-        at: DateTime.utc(2026),
-      );
-      expect(await store.read(), isEmpty);
     });
 
-    test('Alles löschen setzt alle zurück', () async {
-      for (final d in PpgCameraDiagnostic.values) {
-        await store.set(d, on: true);
+    test('Alles löschen setzt alle zurück (Standard)', () async {
+      for (final d in all) {
+        await store.set(d, on: !standard.contains(d));
       }
       await session.deleteAll();
-      expect(await store.read(), isEmpty);
+      expect(await store.read(), standard);
     });
 
     test('kein Archivinhalt', () {
-      for (final d in PpgCameraDiagnostic.values) {
+      for (final d in all) {
         expect(
           archiveExcludedSettingKeys,
           contains(ppgDiagnosticSettingKey(d)),
@@ -202,29 +246,77 @@ void main() {
       }
     });
 
-    test('Morgenmessung fordert nur im Entwicklermodus an', () async {
-      await store.set(PpgCameraDiagnostic.noiseReductionOff, on: true);
-      var dev = false;
-      var r = await morningCameraDiagnostics(
-        developerMode: () async => dev,
-        store: store,
+    group('ppgCameraDiagnosticsFor', () {
+      test(
+        'ohne Entwicklermodus Standard, auch wenn anders gespeichert',
+        () async {
+          for (final d in all) {
+            await store.set(d, on: !standard.contains(d));
+          }
+          for (final isp in [true, false]) {
+            final r = await ppgCameraDiagnosticsFor(
+              developerMode: () async => false,
+              store: store,
+              ispFrames: isp,
+            );
+            expect(r.diagnostics, standard);
+            expect(r.ispFrames, isFalse);
+          }
+        },
       );
-      expect(r.diagnostics, isEmpty);
-      expect(r.ispFrames, isFalse);
-      dev = true;
-      r = await morningCameraDiagnostics(
-        developerMode: () async => dev,
-        store: store,
+
+      test(
+        'Entwicklermodus: gespeicherte Schalter, ISP nur auf Wunsch',
+        () async {
+          var r = await ppgCameraDiagnosticsFor(
+            developerMode: () async => true,
+            store: store,
+            ispFrames: true,
+          );
+          expect(r.diagnostics, standard);
+          expect(r.ispFrames, isTrue);
+          for (final d in all) {
+            await store.set(d, on: false);
+          }
+          r = await ppgCameraDiagnosticsFor(
+            developerMode: () async => true,
+            store: store,
+            ispFrames: true,
+          );
+          expect(r.diagnostics, isEmpty);
+          expect(r.ispFrames, isTrue);
+          r = await ppgCameraDiagnosticsFor(
+            developerMode: () async => true,
+            store: store,
+            ispFrames: false,
+          );
+          expect(r.diagnostics, isEmpty);
+          expect(r.ispFrames, isFalse);
+        },
       );
-      expect(r.diagnostics, {PpgCameraDiagnostic.noiseReductionOff});
-      expect(r.ispFrames, isTrue);
-      // Lesefehler: Vorgabe, die Messung läuft wie ohne Diagnose.
-      r = await morningCameraDiagnostics(
-        developerMode: () async => throw StateError('x'),
-        store: store,
-      );
-      expect(r.diagnostics, isEmpty);
-      expect(r.ispFrames, isFalse);
+
+      test('Lesefehler Entwicklermodus: Standard ohne ISP', () async {
+        for (final d in all) {
+          await store.set(d, on: false);
+        }
+        final r = await ppgCameraDiagnosticsFor(
+          developerMode: () async => throw StateError('x'),
+          store: store,
+          ispFrames: true,
+        );
+        expect(r.diagnostics, standard);
+        expect(r.ispFrames, isFalse);
+      });
+
+      test('Lesefehler Schalter: Standard ohne ISP', () async {
+        final r = await ppgCameraDiagnosticsFor(
+          developerMode: () async => true,
+          store: _ThrowingDiagnosticsStore(),
+          ispFrames: true,
+        );
+        expect(r.diagnostics, standard);
+        expect(r.ispFrames, isFalse);
+      });
     });
   });
 
@@ -403,4 +495,16 @@ void main() {
       );
     });
   });
+}
+
+class _ThrowingDiagnosticsStore implements PpgCameraDiagnosticsStore {
+  @override
+  Future<Set<PpgCameraDiagnostic>> read() async => throw StateError('x');
+
+  @override
+  Future<void> set(PpgCameraDiagnostic diagnostic, {required bool on}) async =>
+      throw StateError('x');
+
+  @override
+  Future<void> reset() async => throw StateError('x');
 }

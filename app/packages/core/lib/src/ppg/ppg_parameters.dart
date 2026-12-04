@@ -13,8 +13,11 @@ import '../algorithm_category.dart';
 /// Version 5 = wie 4, dazu Antibanding aus und nach der Einschwingzeit die längste Belichtung bei
 /// der Bildrate (ADR-0011, Nachtrag 2026-11-22); Auswertung unverändert.
 /// Version 6 = wie 5, dazu Neusperre der Belichtung nach einem Helligkeitssprung (PAR-245, PAR-246).
+/// Version 7 = wie 6, dazu Aufnahme mit reduzierter Bildverarbeitung als Standard
+/// (Rauschunterdrückung aus, Kanten aus, Tonwertkurve linear, Linsenschattierung fest;
+/// ADR-0011, Nachtrag 2026-12-04); Auswertung unverändert.
 const String ppgMethod = 'camera-ppg';
-const int ppgMethodVersion = 6;
+const int ppgMethodVersion = 7;
 
 /// Stand der Referenz, aus der das Verfahren portiert ist.
 const String ppgReference = 'algo-v0.4-frozen';

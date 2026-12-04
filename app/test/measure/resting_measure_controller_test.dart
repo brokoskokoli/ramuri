@@ -28,6 +28,8 @@ class Rig {
     PpgEvaluate? evaluate,
     ProfileRecord? start,
     Future<bool> Function()? beforeStart,
+    Future<({Set<PpgCameraDiagnostic> diagnostics, bool ispFrames})> Function()?
+    cameraDiagnostics,
   }) async {
     final cam = HoldingCamera();
     final session = await FakeStorage().open(testKey);
@@ -46,6 +48,7 @@ class Rig {
       evaluate: evaluate ?? evalFinalOnly,
       autoTick: false,
       beforeStart: beforeStart,
+      cameraDiagnostics: cameraDiagnostics,
     );
     return (Rig._(cam, session, clock, profile, signal, c)
       ..settings = settings
@@ -72,6 +75,47 @@ void longTest(String description, Future<void> Function() body) =>
     ft.test(description, body, timeout: longGroupTimeout);
 
 void main() {
+  group('Bildverarbeitung beim Start (FR-0217)', () {
+    const standard = {
+      PpgCameraDiagnostic.noiseReductionOff,
+      PpgCameraDiagnostic.edgeOff,
+      PpgCameraDiagnostic.tonemapLinear,
+      PpgCameraDiagnostic.shadingOff,
+    };
+
+    test('ohne Angabe: Standard, keine Werte je Bild', () async {
+      final r = await Rig.make();
+      await r.c.startNow();
+      await pump();
+      expect(r.cam.diagnosticsWith, [standard]);
+      expect(r.cam.ispFramesWith, [false]);
+    });
+
+    test('Ausnahme beim Lesen: Standard, keine Werte je Bild', () async {
+      final r = await Rig.make(
+        cameraDiagnostics: () async => throw StateError('x'),
+      );
+      await r.c.startNow();
+      await pump();
+      expect(r.cam.diagnosticsWith, [standard]);
+      expect(r.cam.ispFramesWith, [false]);
+    });
+
+    test(
+      'angeforderte Schalter und Werte je Bild gehen an die Kamera',
+      () async {
+        final r = await Rig.make(
+          cameraDiagnostics: () async =>
+              (diagnostics: const <PpgCameraDiagnostic>{}, ispFrames: true),
+        );
+        await r.c.startNow();
+        await pump();
+        expect(r.cam.diagnosticsWith, [<PpgCameraDiagnostic>{}]);
+        expect(r.cam.ispFramesWith, [true]);
+      },
+    );
+  });
+
   group('vor dem Start (Kamerasuche, FR-0220)', () {
     test('Abbruch: keine Ruhephase, keine Messung, keine Kamera', () async {
       var calls = 0;

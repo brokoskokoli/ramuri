@@ -3,7 +3,11 @@ import 'dart:typed_data';
 import '../src/ppg/ppg_evaluator.dart'
     show PpgFrame, PpgQuality, PpgQualityReason;
 import 'ppg_camera.dart'
-    show PpgAwbVariant, PpgCameraDiagnostic, ppgIspValueCount;
+    show
+        PpgAwbVariant,
+        PpgCameraDiagnostic,
+        ppgCameraDiagnosticsDefault,
+        ppgIspValueCount;
 import '../src/preprocessing/measurement.dart' show RrPacket;
 import '../src/profile/resting_hr_origin.dart' show RestingPosture;
 import 'storage.dart' show StorageException, StorageFailure;
@@ -253,7 +257,7 @@ class MorningRawSignal {
   final List<List<double>>? ispFrames;
 
   /// Tatsächlich gesetzte Diagnose-Schalter der Kamera (`PpgCameraStarted`);
-  /// leer = Vorgabe des Verfahrens. Spalten `diag_*`.
+  /// nur, was die Kamera anbietet. Spalten `diag_*`.
   final Set<PpgCameraDiagnostic> diagnostics;
 
   /// Variante des festen Weißabgleichs; nur mit
@@ -261,9 +265,14 @@ class MorningRawSignal {
   final PpgAwbVariant? awbVariant;
 
   /// Internes Merkmal „mit Diagnose-Einstellung der Kamera gemessen“ (FR-0217,
-  /// E7c): mindestens ein Schalter war gesetzt. Ändert weder Anzeige noch
-  /// Rechnung; die Messung geht nicht in die Validierung des Verfahrens ein.
-  bool get withCameraDiagnostics => diagnostics.isNotEmpty;
+  /// E7c): die tatsächlich gesetzten Schalter weichen vom Standard
+  /// ([ppgCameraDiagnosticsDefault]) ab – auch, wenn die Kamera einen Schalter
+  /// des Standards nicht anbietet. Für Messungen bis Version 6 ergibt es sich
+  /// ebenso aus ihren Spalten. Ändert weder Anzeige noch Rechnung; die Messung
+  /// geht nicht in die Validierung des Verfahrens ein.
+  bool get withCameraDiagnostics =>
+      diagnostics.length != ppgCameraDiagnosticsDefault.length ||
+      !diagnostics.containsAll(ppgCameraDiagnosticsDefault);
 
   /// Belichtungszeit in Nanosekunden.
   final int? exposureTimeNs;
