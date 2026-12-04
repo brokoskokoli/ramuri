@@ -120,10 +120,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
     var imported = const <HealthRecord>[];
     if (session is HealthStorage) {
       try {
-        imported = await (session as HealthStorage).health.exercises(
-          DateTime.utc(2000),
-          DateTime.utc(2200),
-        );
+        imported = [
+          for (final e in await (session as HealthStorage).health.exercises(
+            DateTime.utc(2000),
+            DateTime.utc(2200),
+          ))
+            e.record,
+        ];
       } on Object {
         // Ohne Inhalt: der Verlauf zeigt dann nur die eigenen Einträge.
       }

@@ -124,6 +124,41 @@ void main() {
       );
     });
 
+    test('hcAuto nur mit hcId, Vorgabe false', () {
+      expect(make().hcAuto, isFalse);
+      expect(
+        () => ManualTraining(
+          day: DateTime.utc(2030, 3, 1),
+          kind: ManualTrainingKind.other,
+          duration: const Duration(minutes: 30),
+          rpe: 4,
+          hcAuto: true,
+        ),
+        throwsA(isA<SubjectiveRangeError>()),
+      );
+      final auto = ManualTraining(
+        day: DateTime.utc(2030, 3, 1),
+        kind: ManualTrainingKind.other,
+        duration: const Duration(minutes: 30),
+        rpe: 4,
+        hcId: 'hc-1',
+        hcAuto: true,
+      );
+      expect(auto.hcAuto, isTrue);
+      expect(
+        auto ==
+            ManualTraining(
+              day: DateTime.utc(2030, 3, 1),
+              kind: ManualTrainingKind.other,
+              duration: const Duration(minutes: 30),
+              rpe: 4,
+              hcId: 'hc-1',
+            ),
+        isFalse,
+        reason: 'Merker gehört zur Gleichheit',
+      );
+    });
+
     test('sRPE des Trainings: Dauer mal RPE', () {
       expect(
         make(duration: const Duration(minutes: 45), rpe: 5).srpe.points,

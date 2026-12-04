@@ -210,8 +210,8 @@ void main() {
       ]);
       final got = await health.exercises(_at(0), _at(1000));
       expect(got, hasLength(1));
-      expect(got.single.exerciseType, 8);
-      expect(got.single.origin, 'com.example.b');
+      expect(got.single.record.exerciseType, 8);
+      expect(got.single.record.origin, 'com.example.b');
       expect(
         (await health.exerciseHeartRate('e1')).map((s) => s.beatsPerMinute),
         [120],

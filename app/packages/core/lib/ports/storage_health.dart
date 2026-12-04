@@ -1,3 +1,4 @@
+import '../src/health/health_exercise_store.dart';
 import 'health_import.dart';
 
 /// Speicher der aus Health Connect importierten Daten (WP32 Teil B/C). Gleiche
@@ -5,7 +6,27 @@ import 'health_import.dart';
 abstract interface class HealthImportStore {
   Future<void> upsertSleep(List<HealthRecord> records);
   Future<void> upsertValues(List<HealthRecord> records);
-  Future<void> upsertExercises(List<HealthRecord> records);
+
+  /// Trainingseinheiten schreiben, mit der RPE der Einheit ([HealthRecord.rpe])
+  /// und Bereich und Stufe aus [strength] (Health-Connect-ID → Angabe; fehlt
+  /// eine ID dort, ist der Bereich leer). Bei gleicher ID werden Zeiten, Typ,
+  /// RPE, Bereich und Stufe überschrieben; Stand und Tag der automatischen
+  /// Übernahme und die Pulswerte bleiben. Titel, Notiz und Übungsabschnitte
+  /// werden nicht gespeichert (SEC-0001).
+  Future<void> upsertExercises(
+    List<HealthRecord> records, {
+    Map<String, StrengthClass> strength = const {},
+  });
+
+  /// Setzt Stand und Ortstag der automatischen Übernahme der Einheit [hcId]
+  /// (beide `null`: zurück auf „nicht automatisch behandelt“). Eine unbekannte
+  /// ID ändert nichts und ist kein Fehler; das Ergebnis sagt, ob es die
+  /// Einheit gab.
+  Future<bool> setExerciseAuto(
+    String hcId, {
+    required HealthAutoState? state,
+    required DateTime? day,
+  });
 
   /// Ersetzt die Pulswerte einer Einheit; `false`, wenn die Einheit fehlt.
   Future<bool> replaceExerciseHeartRate(
@@ -27,7 +48,8 @@ abstract interface class HealthImportStore {
 
   /// Trainingseinheiten, die das Fenster [from, to) berühren, nach Beginn
   /// (ohne Pulswerte, siehe [exerciseHeartRate]).
-  Future<List<HealthRecord>> exercises(DateTime from, DateTime to);
+  /// Je Einheit mit RPE, Bereich, Stufe und Stand der automatischen Übernahme.
+  Future<List<StoredHealthExercise>> exercises(DateTime from, DateTime to);
 
   /// Pulswerte der Einheit [exerciseHcId] nach Zeit (leer, wenn unbekannt).
   Future<List<HealthHeartRateSample>> exerciseHeartRate(String exerciseHcId);
@@ -35,8 +57,34 @@ abstract interface class HealthImportStore {
   /// Anzahl gespeicherter Sätze der Art.
   Future<int> count(HealthDataKind kind);
 
-  /// Löscht die importierten Daten genau dieser Art.
+  /// Löscht die importierten Daten genau dieser Art. Die geplanten Einheiten
+  /// gehören zu keiner Art (siehe [deletePlannedExercises]); nachgetragene
+  /// Trainings bleiben immer stehen.
   Future<void> deleteKind(HealthDataKind kind);
+
+  /// Ersetzt die geplanten Einheiten im Fenster [from, to) durch [planned], in
+  /// einer Transaktion: gleiche ID wird überschrieben, gespeicherte mit Beginn
+  /// im Fenster, die in [planned] fehlen, werden gelöscht, ebenso alle mit
+  /// einem Ortstag vor [fromDay]. [fromDay] ist der Ortstag von [from] (nur
+  /// Jahr, Monat und Tag zählen; den Ortstag bestimmt der Aufrufer).
+  Future<void> replacePlannedExercises(
+    DateTime from,
+    DateTime to, {
+    required DateTime fromDay,
+    required List<HealthPlannedExercise> planned,
+  });
+
+  /// Geplante Einheiten mit Beginn im Fenster [from, to), nach Beginn.
+  Future<List<HealthPlannedExercise>> plannedExercises(
+    DateTime from,
+    DateTime to,
+  );
+
+  /// Löscht alle geplanten Einheiten.
+  Future<void> deletePlannedExercises();
+
+  /// Anzahl gespeicherter geplanter Einheiten.
+  Future<int> countPlannedExercises();
 }
 
 /// Optionaler Zugriff der Sitzung auf die importierten Gesundheitsdaten (wie

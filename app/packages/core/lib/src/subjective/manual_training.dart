@@ -55,6 +55,8 @@ class ManualTraining {
   /// [SubjectiveRangeError]. Dass der Tag nicht in der Zukunft liegt, prüft
   /// [requireNotAfter] (braucht die Uhr). [legLevel] ist genau bei
   /// [ManualTrainingKind.strengthLegs] gesetzt, sonst [ArgumentError].
+  /// [hcAuto] (automatisch übernommen) gibt es nur mit [hcId], sonst
+  /// [SubjectiveRangeError].
   ManualTraining({
     required DateTime day,
     required this.kind,
@@ -62,6 +64,7 @@ class ManualTraining {
     required int rpe,
     this.legLevel,
     this.hcId,
+    this.hcAuto = false,
   }) : day = DateTime.utc(day.year, day.month, day.day),
        rpe = checkRpe(rpe)! {
     if ((kind == ManualTrainingKind.strengthLegs) != (legLevel != null)) {
@@ -76,6 +79,7 @@ class ManualTraining {
       throw SubjectiveRangeError('duration');
     }
     if (hcId != null && hcId!.isEmpty) throw SubjectiveRangeError('hcId');
+    if (hcAuto && hcId == null) throw SubjectiveRangeError('hcAuto');
   }
 
   /// Kalendertag als UTC-Mitternacht.
@@ -90,6 +94,10 @@ class ManualTraining {
   /// Health-Connect-ID der übernommenen Einheit (K62 F2); `null` bei selbst
   /// eingetragenen Trainings. Dieselbe Einheit wird nicht zweimal übernommen.
   final String? hcId;
+
+  /// Automatisch aus Health Connect übernommen und seither nicht von Hand
+  /// geändert (FR-0199); nur mit [hcId].
+  final bool hcAuto;
 
   /// `JJJJ-MM-TT`.
   String get isoDay {
@@ -115,10 +123,12 @@ class ManualTraining {
       other.duration == duration &&
       other.rpe == rpe &&
       other.legLevel == legLevel &&
-      other.hcId == hcId;
+      other.hcId == hcId &&
+      other.hcAuto == hcAuto;
 
   @override
-  int get hashCode => Object.hash(day, kind, duration, rpe, legLevel, hcId);
+  int get hashCode =>
+      Object.hash(day, kind, duration, rpe, legLevel, hcId, hcAuto);
 
   @override
   String toString() => 'ManualTraining(…)';
