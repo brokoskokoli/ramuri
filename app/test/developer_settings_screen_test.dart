@@ -301,6 +301,51 @@ Future<_CameraSetup> _cameraSetup({bool on = true}) async {
   );
 }
 
+/// Kamera, deren Liste mit [hold] erst auf Zuruf kommt: Jeder Aufruf von `cameras()` legt
+/// dann einen eigenen [Completer] in [pending]; ohne [hold] liefert [_inner] sofort. Alles
+/// andere geht an [_inner].
+class _GatedCamera implements PpgCamera {
+  _GatedCamera(this._inner);
+  final FakePpgCamera _inner;
+  bool hold = false;
+  final pending = <Completer<List<PpgCameraInfo>>>[];
+
+  @override
+  Future<List<PpgCameraInfo>> cameras() {
+    if (!hold) return _inner.cameras();
+    final c = Completer<List<PpgCameraInfo>>();
+    pending.add(c);
+    return c.future;
+  }
+
+  @override
+  Future<PpgCameraAvailability> availability() => _inner.availability();
+  @override
+  Future<PpgCameraAvailability> requestPermission() =>
+      _inner.requestPermission();
+  @override
+  Stream<PpgCameraEvent> start({
+    PpgCameraRef? camera,
+    Set<PpgCameraDiagnostic> diagnostics = const {},
+    bool ispFrames = false,
+  }) => _inner.start(
+    camera: camera,
+    diagnostics: diagnostics,
+    ispFrames: ispFrames,
+  );
+  @override
+  Future<void> stop() => _inner.stop();
+  @override
+  Stream<PpgPreviewEvent> preview(List<PpgCameraRef> cameras) =>
+      _inner.preview(cameras);
+}
+
+/// Zwei erfundene nutzbare Rückkameras.
+const List<PpgCameraInfo> _twoCameras = [
+  PpgCameraInfo(ref: PpgCameraRef('0'), isDefault: true),
+  PpgCameraInfo(ref: PpgCameraRef('0', '2')),
+];
+
 /// Wahl von Hand, deren Speichern erst auf [done] fertig wird; mit [readGate] liefert das
 /// Lesen den Stand beim Aufruf erst auf Zuruf. Sonst geht alles an [_inner].
 class _SlowChoiceStore implements PpgCameraChoiceStore {
@@ -473,6 +518,7 @@ Future<void> _pumpCamera(
   WidgetTester tester,
   _CameraSetup s, {
   String locale = 'de',
+  PpgCamera? camera,
 }) async {
   tester.view.physicalSize = const Size(800, 2400);
   tester.view.devicePixelRatio = 2;
@@ -486,7 +532,7 @@ Future<void> _pumpCamera(
       theme: RamuriTheme.light,
       home: DeveloperSettingsScreen(
         developerMode: s.mode,
-        ppgCamera: s.camera,
+        ppgCamera: camera ?? s.camera,
         cameraChoice: s.choice,
         cameraDiagnostics: s.diagnostics,
       ),
@@ -764,6 +810,71 @@ void cameraTests() {
     await tester.pumpAndSettle();
     expect(await s.choice.readManual(), const PpgCameraRef('0', '2'));
     expect(_selected(tester, const PpgCameraRef('0', '2')), isTrue);
+  });
+
+  testWidgets('Kamera: älteres Neulesen kommt nach dem neueren an und '
+      'überschreibt es nicht', (tester) async {
+    final s = await _cameraSetup();
+    s.camera.cameraList = const [];
+    final gated = _GatedCamera(s.camera);
+    await _pumpCamera(tester, s, camera: gated);
+    final reload = find.byKey(const Key('about_ppg_camera_reload'));
+    final finder = find.byKey(const Key('about_ppg_camera_find'));
+    expect(find.text('Keine Rückkamera'), findsOneWidget);
+    expect(reload, findsOneWidget);
+    // Rückkehr in den Vordergrund: Die Liste kommt erst später (leer).
+    gated.hold = true;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(gated.pending, hasLength(1));
+    // „Erneut versuchen“ liest sofort zwei nutzbare Kameras.
+    gated.hold = false;
+    s.camera.cameraList = _twoCameras;
+    await tester.tap(reload);
+    await tester.pumpAndSettle();
+    expect(find.text('Keine Rückkamera'), findsNothing);
+    expect(_entry(const PpgCameraRef('0')), findsOneWidget);
+    expect(_entry(const PpgCameraRef('0', '2')), findsOneWidget);
+    expect(finder, findsOneWidget);
+    // Erst jetzt kommt das ältere Lesen mit der leeren Liste an.
+    gated.pending.single.complete(const []);
+    await tester.pumpAndSettle();
+    expect(find.text('Keine Rückkamera'), findsNothing);
+    expect(reload, findsNothing);
+    expect(_entry(const PpgCameraRef('0')), findsOneWidget);
+    expect(_entry(const PpgCameraRef('0', '2')), findsOneWidget);
+    expect(finder, findsOneWidget);
+  });
+
+  testWidgets('Kamera: älteres Neulesen kommt vor dem neueren an – '
+      'das neuere gilt', (tester) async {
+    final s = await _cameraSetup();
+    s.camera.cameraList = const [];
+    final gated = _GatedCamera(s.camera);
+    await _pumpCamera(tester, s, camera: gated);
+    final reload = find.byKey(const Key('about_ppg_camera_reload'));
+    final finder = find.byKey(const Key('about_ppg_camera_find'));
+    expect(find.text('Keine Rückkamera'), findsOneWidget);
+    gated.hold = true;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tester.tap(reload);
+    await tester.pump();
+    expect(gated.pending, hasLength(2));
+    // Das ältere (leer) kommt zuerst: noch kein neuer Stand.
+    gated.pending[0].complete(const []);
+    await tester.pumpAndSettle();
+    expect(find.text('Keine Rückkamera'), findsOneWidget);
+    // Dann das neuere mit zwei Kameras: Es gilt.
+    gated.pending[1].complete(_twoCameras);
+    await tester.pumpAndSettle();
+    expect(find.text('Keine Rückkamera'), findsNothing);
+    expect(reload, findsNothing);
+    expect(_entry(const PpgCameraRef('0')), findsOneWidget);
+    expect(_entry(const PpgCameraRef('0', '2')), findsOneWidget);
+    expect(finder, findsOneWidget);
   });
 
   testWidgets('Kamera: ohne Kamera-Recht bleibt die Liste', (tester) async {
