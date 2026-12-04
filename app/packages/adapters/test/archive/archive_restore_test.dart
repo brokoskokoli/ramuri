@@ -343,7 +343,12 @@ void main() {
     serialized = 0;
     hook = null;
     key = testKey(3);
-    work = Directory.systemTemp.createTempSync('wp12c2_');
+    // Wie die Quelle in setUpAll nicht unter systemTemp: Hier entstehen
+    // Klartext-Datenbanken mit der Marke (fillAllTables), und der
+    // Marken-Test des Exports durchsucht systemTemp, während die Testdateien
+    // gleichzeitig laufen. Absolut, weil der Exporter absolute Ordner verlangt.
+    Directory('.dart_tool').createSync();
+    work = Directory('.dart_tool').createTempSync('wp12c2_').absolute;
     appDir = Directory('${work.path}/app')..createSync();
     activePath = '${appDir.path}/running_app.db';
     files = makeFiles();
@@ -358,7 +363,7 @@ void main() {
     try {
       await session.close();
     } catch (_) {}
-    work.deleteSync(recursive: true);
+    if (work.existsSync()) work.deleteSync(recursive: true);
   });
 
   test(

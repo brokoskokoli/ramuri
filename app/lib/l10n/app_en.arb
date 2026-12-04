@@ -2223,6 +2223,8 @@
   "@homeLegsLevelSemantics": {"description": "FR-0225, Screenreader-Label je Stufe", "placeholders": {"n": {"type": "int"}, "label": {"type": "String"}}},
   "homeLegsComplaints": "Is it pain that doesn't feel like soreness? Then you can report it as symptoms.",
   "@homeLegsComplaints": {"description": "FR-0225, Weg zu Beschwerden melden (FR-0203) unter der Morgenfrage Beine"},
+  "homeLegsSaveFailed": "Your answer could not be saved.",
+  "@homeLegsSaveFailed": {"description": "Morgenfrage Beine (FR-0225)"},
   "homePauseTitle": "A break?",
   "@homePauseTitle": {"description": "WP23 Teil D2, Heute: Pausenfrage PAR-202"},
   "homePauseText": "Your last recorded training was {n} days ago. Did you take a break?",

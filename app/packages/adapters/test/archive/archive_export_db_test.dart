@@ -562,6 +562,10 @@ void main() {
       final magic = head.readSync(8);
       head.closeSync();
       expect(utf8.decode(magic), 'RUNARCHV');
+      // Regel für alle Testdateien des Pakets: Keine legt Dateien mit
+      // fixtureMarker oder fixtureConsentMarker im Klartext unter systemTemp
+      // ab (sondern unter .dart_tool), denn die Dateien laufen gleichzeitig
+      // und diese Prüfung durchsucht ganz systemTemp.
       // Nur die Test-Datenbank ist ausgenommen (unverschlüsselt; der Präfix
       // deckt -wal/-shm/-journal). Exportordner und .part werden mitgeprüft.
       expect(
