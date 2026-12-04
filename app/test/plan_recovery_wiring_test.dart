@@ -879,4 +879,47 @@ void main() {
       await d.stop(tester);
     });
   });
+
+  group('Morgenfrage „Beine“ auf „Heute“ (PAR-244, FR-0225)', () {
+    Future<void> tapLevel(WidgetTester tester, int n) async {
+      await tester.ensureVisible(find.byKey(Key('home_legs_level_$n')));
+      await tester.tap(find.byKey(Key('home_legs_level_$n')));
+      await _settle(tester);
+    }
+
+    testWidgets('Setzen auf 5, Ändern auf 3, wieder 5 und Löschen: der Plan '
+        'zeigt ohne Neustart den neuen Stand; Grund legFeeling', (
+      tester,
+    ) async {
+      final d = Device();
+      final (s, today) = (await tester.runAsync(() => _preopen(d)))!;
+      d.healthConnect = _Port(const []);
+      await d.start(tester, const Locale('de'));
+      await _settle(tester);
+      expect((await _unit(tester, s, today)).isHard, isTrue);
+      await tapLevel(tester, 5);
+      expect((await _unit(tester, s, today)).kind, PlanUnitKind.easy);
+      expect((await _history(tester, s)).last.reason, planReasonLegFeeling);
+      await tapLevel(tester, 3);
+      expect((await _unit(tester, s, today)).isHard, isTrue);
+      expect((await _history(tester, s)).last.reason, planReasonLegFeeling);
+      await tapLevel(tester, 5);
+      expect((await _unit(tester, s, today)).kind, PlanUnitKind.easy);
+      // Erneutes Tippen auf die gewählte Stufe löscht die Angabe.
+      await tapLevel(tester, 5);
+      expect(
+        await tester.runAsync(
+          () => (s as LegFeelingStorage).legFeelings.legFeeling(today),
+        ),
+        isNull,
+      );
+      expect((await _unit(tester, s, today)).isHard, isTrue);
+      // Angabe 4: keine Fassung.
+      final versions = (await _history(tester, s)).length;
+      await tapLevel(tester, 4);
+      expect(await _history(tester, s), hasLength(versions));
+      expect((await _unit(tester, s, today)).isHard, isTrue);
+      await d.stop(tester);
+    });
+  });
 }

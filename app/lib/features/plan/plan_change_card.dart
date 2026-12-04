@@ -26,7 +26,7 @@ String planChangeReasonText(
 
 /// Begründungen der neuen Lockerungen ([newRecoveryEased]) außer der
 /// Ursache, die der Grund-Code [code] schon nennt: PAR-241 Text 3 je Einheit,
-/// `planAdaptReasonReadiness` einmal je Fassung. Nur Stufe und Tage, nie
+/// `planAdaptReasonReadiness` und PAR-244 Text 4 einmal je Fassung. Nur Stufe und Tage, nie
 /// Messwerte. `null` ohne solche.
 String? _newEasedReasons(
   AppLocalizations l,
@@ -38,6 +38,7 @@ String? _newEasedReasons(
   DateFormat? format;
   final sentences = <String>[];
   var readiness = false;
+  var legFeeling = false;
   for (final e in newRecoveryEased(v, previous)) {
     switch (e.cause) {
       case RecoveryEaseCause.legTraining:
@@ -46,6 +47,10 @@ String? _newEasedReasons(
           format ??= DateFormat.MMMEd(l.localeName);
           sentences.add(_legSentence(l, format, leg, e.day));
         }
+      case RecoveryEaseCause.legFeeling:
+        if (code == planReasonLegFeeling || legFeeling) continue;
+        legFeeling = true;
+        sentences.add(l.planAdaptReasonLegFeeling);
       case RecoveryEaseCause.readiness:
         if (code == planReasonReadiness || readiness) continue;
         readiness = true;
@@ -78,6 +83,16 @@ String _codeReason(AppLocalizations l, Explanation e, PlanVersionRecord v) {
       return l.planAdaptReasonFixed;
     case planReasonLegTraining:
       return _legTrainingReason(l, v) ?? l.planChangeReasonOther;
+    case planReasonLegFeeling:
+      // Lockerung nach PAR-244 (Text 4); kam die Einheit zurück, der
+      // allgemeine Satz.
+      return recoveryEasedFromSummary(v.summary).any(
+            (e) =>
+                e.cause == RecoveryEaseCause.legFeeling &&
+                !planDay(e.day).isBefore(planDay(v.validFrom)),
+          )
+          ? l.planAdaptReasonLegFeeling
+          : l.planChangeReasonOther;
     case planReasonUnderload:
       return l.planChangeReasonUnderload;
     case 'weekly':

@@ -29,7 +29,10 @@ const String planMethod = 'weekly-time-course';
 /// 9: Abstandstage nach Beintraining (PAR-239): bei „adaptiv“ wird die harte
 /// Einheit an jedem Abstandstag ab heute locker (PAR-241, Ursache
 /// `legTraining`), bei jeder Rechnung neu bestimmt statt gehalten.
-const int planMethodVersion = 9;
+/// 10: Morgenfrage „Beine“ (PAR-244): bei „adaptiv“ und Stufe 5 wird die
+/// harte Einheit von heute locker (Ursache `legFeeling`), ebenso neu
+/// bestimmt.
+const int planMethodVersion = 10;
 
 /// Stand der Parameter (ADR-0010 Punkt 1: `parameter_version`). Steigt, wenn
 /// sich ein Wert in [PlanParameters] ändert.

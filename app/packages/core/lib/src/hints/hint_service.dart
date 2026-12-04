@@ -3,6 +3,7 @@ import '../../ports/storage.dart';
 import '../../ports/storage_derived.dart';
 import '../../ports/storage_plan.dart';
 import '../../ports/storage_runs.dart';
+import '../../ports/storage_subjective.dart' show LegFeelingStorage;
 import '../../ports/storage_warning.dart';
 import '../plan/leg_rest.dart';
 import '../plan/plan_pause.dart';
@@ -20,7 +21,8 @@ const String hintShownKey = 'hints.shown';
 
 /// Baut die Eingaben aus dem Speicher, wählt den Hinweis des Tages
 /// ([selectHint]) und merkt sich ihn für die Sperre. Liest nur Läufe,
-/// Nachträge (mit der Stufe beim Beintraining, PAR-239), Plan, Plananpassung,
+/// Nachträge (mit der Stufe beim Beintraining, PAR-239), die Morgenfrage
+/// „Beine“ von heute (nur die Stufe, PAR-244), Plan, Plananpassung,
 /// Warnsignal, Pausenantwort und die Zusage „alles erfasst“; kein Ruhepuls,
 /// keine Gesundheitsdaten.
 class HintService implements PlanPauseSource {
@@ -166,6 +168,9 @@ class HintService implements PlanPauseSource {
       shown: _parse(await settings.get(hintShownKey)),
       legRest: legRestDays([for (final m in manual) m.training]),
       adaptation: await SettingsPlanAdaptationStore(settings).read(),
+      legFeeling: s is LegFeelingStorage
+          ? await (s as LegFeelingStorage).legFeelings.legFeeling(today)
+          : null,
     );
   }
 

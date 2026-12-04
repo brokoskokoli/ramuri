@@ -3,6 +3,7 @@ import '../../ports/storage.dart';
 import '../../ports/storage_values.dart' show ValueOwner;
 import '../../ports/storage_goals.dart';
 import '../../ports/storage_plan.dart';
+import '../../ports/storage_subjective.dart' show LegFeelingStorage;
 import '../../ports/storage_warning.dart';
 import '../goals/training_goal.dart';
 import '../calendar/calendar_day.dart' show calendarDay;
@@ -13,6 +14,7 @@ import '../profile/profile_service.dart' show profileHrMaxChangedAtKey;
 import '../settings/display_settings.dart' show SettingKeys;
 import '../settings/reserve_zone_settings.dart';
 import '../statistics/run_figures.dart';
+import '../subjective/leg_feeling.dart' show LegFeeling;
 import '../subjective/manual_training.dart' show ManualTraining;
 import 'build_plan_inputs.dart';
 import 'goal_feasibility.dart';
@@ -282,8 +284,9 @@ class PlanWorkflowService {
     PlanRecalculationSink? onResult,
   }) async {
     void take(PlanRecalculation r) => onResult?.call(r);
-    // Ohne fällige Prüfung: Lockerung nach Beintraining ab heute neu
-    // bestimmen (Tageswechsel, PAR-241). Ohne Änderung keine Fassung.
+    // Ohne fällige Prüfung: Lockerung nach Beintraining und Morgenfrage
+    // „Beine“ ab heute neu bestimmen (Tageswechsel, PAR-241, PAR-244). Ohne
+    // Änderung keine Fassung.
     if (due.kind == PlanDueKind.none) {
       final r = await recheckLegTrainingToday();
       if (r != null) take(r);
@@ -462,6 +465,7 @@ class PlanWorkflowService {
     readiness: readiness,
     runs: await reader.runFacts(today),
     manualTrainings: await manualTrainings(),
+    legFeeling: await legFeelingOn(today),
     retryRejected: false,
   );
 
@@ -471,6 +475,20 @@ class PlanWorkflowService {
   Future<List<ManualTraining>> manualTrainings() async => [
     for (final m in await session.manualTrainings.list()) m.training,
   ];
+
+  /// Die Angabe der Morgenfrage „Beine“ für [day] (PAR-244); jede Fassung
+  /// rechnet mit ihr, sonst fiele die Lockerung zurück. Ohne Speicher der
+  /// Angabe oder bei einem Fehler `null` (keine Lockerung, fail-closed).
+  /// Selbstangabe: nie loggen.
+  Future<LegFeeling?> legFeelingOn(DateTime day) async {
+    final s = session;
+    if (s is! LegFeelingStorage) return null;
+    try {
+      return await (s as LegFeelingStorage).legFeelings.legFeeling(day);
+    } on Object {
+      return null;
+    }
+  }
 
   /// Eingaben der Rechnung für [trigger]: beim Anlegen (oder ohne Fassung)
   /// die frischen aus [buildPlanInputs], sonst die der letzten Fassung mit den
@@ -500,9 +518,10 @@ class PlanWorkflowService {
   ///   liegt der heutige Wert in einem Band, entsteht eine Fassung
   ///   (`feedback`, Grund `readiness`), in der genau diese Einheit locker ist.
   ///   Der Wert anderer Tage zählt nicht.
-  /// * Sonst PAR-241: Ändern sich die Lockerungen nach Beintraining ab heute
+  /// * Sonst PAR-241 und PAR-244: Ändern sich die Lockerungen nach
+  ///   Beintraining oder nach der Morgenfrage „Beine“ ab heute
   ///   ([recheckLegTraining]), entsteht eine Fassung mit Grund
-  ///   `legTraining`.
+  ///   `legTraining` bzw. `legFeeling`.
   Future<PlanRecalculation?> recheckRecovery(
     TrainingGoal goal,
     PlanVersionRecord last,
@@ -526,11 +545,13 @@ class PlanWorkflowService {
     return recheckLegTraining(goal, last);
   }
 
-  /// Lockerung nach Beintraining (PAR-241, FR-0224), nur bei „adaptiv“:
-  /// Weichen die Tage, die nach den gespeicherten Nachträgen ab heute
-  /// gelockert sein müssten ([legRestDays]), von den Lockerungen mit Ursache
-  /// `legTraining` der neuesten Fassung ab, rechnet der Dienst neu
-  /// (`feedback`, Grund `legTraining`). Eine neue Fassung entsteht nur, wenn
+  /// Lockerung nach Beintraining (PAR-241, FR-0224) und nach der Morgenfrage
+  /// „Beine“ (PAR-244, FR-0225), nur bei „adaptiv“: Weichen die Tage, die
+  /// nach den gespeicherten Nachträgen ([legRestDays]) und der heutigen
+  /// Angabe ([legFeelingOn]) ab heute gelockert sein müssten, von den
+  /// Lockerungen dieser Ursachen in der neuesten Fassung ab
+  /// ([selfReportEaseChange]), rechnet der Dienst neu (`feedback`, Grund
+  /// `legTraining` bzw. `legFeeling`). Eine neue Fassung entsteht nur, wenn
   /// sich Einheiten ändern ([recalculatePlan]). Sonst und unter Warnsignal
   /// `null`.
   Future<PlanRecalculation?> recheckLegTraining(
@@ -543,25 +564,27 @@ class PlanWorkflowService {
     final today = _today();
     final rest = legRestDays(await manualTrainings(), parameters: parameters);
     final units = await _plans.unitsBetween(today, planFarFuture);
-    if (!legEaseChanged(
+    final cause = selfReportEaseChange(
       units: units,
       eased: recoveryEasedFromSummary(last.summary),
       legRest: rest,
+      legFeeling: await legFeelingOn(today),
       today: today,
-    )) {
-      return null;
-    }
+    );
+    if (cause == null) return null;
     return recalculate(
       PlanTrigger.feedback,
       goal,
       last,
-      reason: planReasonLegTraining,
+      reason: cause == RecoveryEaseCause.legFeeling
+          ? planReasonLegFeeling
+          : planReasonLegTraining,
       markChecked: false,
     );
   }
 
   /// Prüfung beim Öffnen von „Heute“ und Plan an jedem Tag (Tageswechsel,
-  /// PAR-241): wie [recheckLegTraining] mit Ziel und neuester Fassung; ohne
+  /// PAR-241, PAR-244): wie [recheckLegTraining] mit Ziel und neuester Fassung; ohne
   /// beide `null`.
   Future<PlanRecalculation?> recheckLegTrainingToday() async {
     final goal = await _goals.goal();
@@ -587,7 +610,8 @@ class PlanWorkflowService {
       return recheckRecovery(goal, last);
     }
     final today = _today();
-    // Jede eigene Lockerung ab heute kehrt zurück (PAR-173, PAR-241).
+    // Jede eigene Lockerung ab heute kehrt zurück (PAR-173, PAR-241,
+    // PAR-244).
     final easedToday = recoveryEasedFromSummary(last.summary)
         .any((e) => !planDay(e.day).isBefore(today));
     if (!easedToday) return null;
@@ -627,6 +651,7 @@ class PlanWorkflowService {
           (await reader.read(goal: goal, today: today)).inputs,
       runFacts: reader.runFacts,
       manualTrainings: manualTrainings,
+      legFeeling: legFeelingOn,
     );
   }
 

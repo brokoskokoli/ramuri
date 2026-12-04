@@ -539,6 +539,16 @@ final Map<String, List<Object>> parCodeValues = {
   'PAR-241': [
     ..._doc([1, 2, 1], 'Nummern der Texte (1), (2) und Verweis „Text 1“.'),
   ],
+  'PAR-244': [
+    legFeelingHintLevel,
+    legFeelingEaseLevel,
+    legFeelingHintLevel,
+    ..._doc([1], 'Nummer von Text 1.'),
+    legFeelingEaseLevel,
+    ..._doc([4, 2], 'Nummern von Text 4 und Text 2.'),
+    legFeelingEaseLevel,
+    ..._doc([3, 1, 2, 3, 4], 'Nummern der Texte (1) bis (4) und Verweis.'),
+  ],
   'PAR-178': [
     _hint.increaseMinDaysOfData,
     _hint.increaseRecentDays,

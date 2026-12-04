@@ -36,9 +36,9 @@ void main() {
     test('eine Logikänderung erhöht die Methodenversion, nicht nur den '
         'Parameterstand', () {
       // T1 (Zeitziel steigert bis zur Passform) änderte die Logik, keinen Wert.
-      expect(planMethodVersion, 9);
+      expect(planMethodVersion, 10);
       const c = PlanVersion.current;
-      expect(c.methodVersion, 9);
+      expect(c.methodVersion, 10);
       expect(c.parameterVersion, planRuleVersion);
       // Eine Fassung der ersten Methodenversion gilt als veraltet.
       expect(

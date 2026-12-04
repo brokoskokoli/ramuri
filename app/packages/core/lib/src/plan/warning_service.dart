@@ -2,6 +2,7 @@ import '../../ports/storage_plan.dart';
 import '../../ports/storage_settings.dart';
 import '../../ports/storage_warning.dart';
 import '../goals/training_goal.dart';
+import '../subjective/leg_feeling.dart' show LegFeeling;
 import '../subjective/manual_training.dart' show ManualTraining;
 import 'build_plan_inputs.dart' show refreshMeasuredInputs;
 import 'plan_deviation.dart' show PlanRunFacts;
@@ -24,6 +25,7 @@ class WarningService {
     this.measuredInputs,
     this.runFacts,
     this.manualTrainings,
+    this.legFeeling,
   });
 
   final PlanRepository plans;
@@ -48,6 +50,11 @@ class WarningService {
   /// Die gespeicherten Nachträge für die Lockerung nach Beintraining
   /// (PAR-241); ohne Funktion gibt es diese Lockerung in der Fassung nicht.
   final Future<List<ManualTraining>> Function()? manualTrainings;
+
+  /// Die Angabe der Morgenfrage „Beine“ für den Ortstag `today` (PAR-244);
+  /// ohne Funktion oder bei einem Fehler gibt es diese Lockerung in der
+  /// Fassung nicht.
+  final Future<LegFeeling?> Function(DateTime today)? legFeeling;
 
   /// Das aktive Warnsignal oder `null`.
   Future<WarningSignal?> current() => warning.read();
@@ -145,10 +152,21 @@ class WarningService {
       inputs: inputs,
       runs: facts == null ? const [] : await facts(today),
       manualTrainings: manual == null ? const [] : await manual(),
+      legFeeling: await _legFeeling(today),
       parameters: parameters,
       warning: warning,
       // Melden und Aufheben sind keine Wochenprüfung: der Prüftag bleibt.
       markChecked: false,
     );
+  }
+
+  Future<LegFeeling?> _legFeeling(DateTime today) async {
+    final read = legFeeling;
+    if (read == null) return null;
+    try {
+      return await read(today);
+    } on Object {
+      return null;
+    }
   }
 }
