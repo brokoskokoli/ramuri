@@ -6,6 +6,7 @@ export 'package:core/core.dart'
     show
         HealthConnectPort,
         HealthDataKind,
+        HealthExerciseSegment,
         HealthHeartRateSample,
         HealthPage,
         HealthReadError,

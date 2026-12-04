@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:adapters/adapters.dart';
 import 'package:core/core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -236,4 +238,191 @@ void main() {
       }
     },
   );
+
+  // Trainingseinheit mit Titel, Notiz, RPE und Übungsabschnitten (ADR-0007, Nachtrag 2026-12-04; Form wie
+  // HealthChannelMapTest.exerciseWithTitleNotesRpeAndSegments). Synthetische Werte.
+  const t0 = 1700000000000;
+  Map<String, Object?> exerciseMap({
+    Object? rpe = 7.5,
+    List<Object?>? segments,
+  }) => {
+    'id': 'e1',
+    'origin': 'com.example.strength',
+    'startMs': t0,
+    'endMs': t0 + 600000,
+    'offsetSeconds': 7200,
+    'exerciseType': 70,
+    'title': 'Titel A',
+    'notes': 'Notiz B',
+    'rpe': rpe,
+    'segments':
+        segments ??
+        [
+          [t0, t0 + 60000, 51, 12, 0, 20.0, 9.0],
+          [t0 + 60000, t0 + 120000, 44, 0, null, null, null],
+          [t0 + 120000, t0 + 180000, 42, 5, null, null, null],
+        ],
+  };
+
+  Future<HealthRecord> readExercise(Map<String, Object?> record) async {
+    answer = (_) => {
+      'records': [record],
+    };
+    final page = await MethodChannelHealthConnect().readPage(
+      kind: HealthDataKind.exercise,
+      from: DateTime.utc(2023),
+      to: DateTime.utc(2024),
+    );
+    return page.records.single;
+  }
+
+  DateTime ms(int v) => DateTime.fromMillisecondsSinceEpoch(v, isUtc: true);
+
+  test('Trainingseinheit: Titel, Notiz, RPE und Abschnitte werden zum HealthRecord', () async {
+    final r = await readExercise(exerciseMap());
+    expect(r.kind, HealthDataKind.exercise);
+    expect(r.exerciseType, 70);
+    expect(r.title, 'Titel A');
+    expect(r.notes, 'Notiz B');
+    expect(r.rpe, 7.5);
+    expect(r.segments, hasLength(3));
+    final [a, b, c] = r.segments;
+    expect(a.start, ms(t0));
+    expect(a.end, ms(t0 + 60000));
+    expect(a.type, 51);
+    expect(a.repetitions, 12);
+    expect(a.setIndex, 0);
+    expect(a.weightKg, 20.0);
+    expect(a.rpe, 9.0);
+    expect(
+      [b.start, b.end, b.type, b.repetitions, b.setIndex, b.weightKg, b.rpe],
+      [ms(t0 + 60000), ms(t0 + 120000), 44, 0, null, null, null],
+    );
+    expect(
+      [c.start, c.end, c.type, c.repetitions, c.setIndex, c.weightKg, c.rpe],
+      [ms(t0 + 120000), ms(t0 + 180000), 42, 5, null, null, null],
+    );
+  });
+
+  test('Trainingseinheit ohne die neuen Schlüssel (älterer nativer Teil) ergibt die Vorgaben', () async {
+    final r = await readExercise({
+      'id': 'e0',
+      'origin': 'com.example.watch',
+      'startMs': t0,
+      'endMs': t0 + 600000,
+      'offsetSeconds': 7200,
+      'exerciseType': 56,
+    });
+    expect(r.exerciseType, 56);
+    expect(r.title, isNull);
+    expect(r.notes, isNull);
+    expect(r.rpe, isNull);
+    expect(r.segments, isEmpty);
+  });
+
+  test(
+    'RPE der Einheit: 0 und 10 bleiben, -0,1, 10,1 und NaN werden null',
+    () async {
+      expect((await readExercise(exerciseMap(rpe: 0))).rpe, 0);
+      expect((await readExercise(exerciseMap(rpe: 0.0))).rpe, 0.0);
+      expect((await readExercise(exerciseMap(rpe: 10.0))).rpe, 10.0);
+      for (final bad in <Object?>[
+        -0.1,
+        10.1,
+        double.nan,
+        double.infinity,
+        'sieben',
+      ]) {
+        final r = await readExercise(exerciseMap(rpe: bad));
+        expect(r.rpe, isNull, reason: '$bad');
+        // Der Datensatz bleibt mit allen übrigen Werten.
+        expect(r.id, 'e1');
+        expect(r.title, 'Titel A');
+        expect(r.segments, hasLength(3));
+      }
+    },
+  );
+
+  test(
+    'Ungültige Abschnitte fehlen, die übrigen und der Datensatz bleiben',
+    () async {
+      final r = await readExercise(
+        exerciseMap(
+          segments: [
+            [t0, t0 + 1000, 51, 1, 0, 20.0, 8.0], // gültig
+            [t0, t0 + 1000, 51, -1, 0, 20.0, 8.0], // -1 Wiederholungen
+            [t0, t0 + 1000, 51, 2, 1, -1.0, 8.0], // Gewicht -1
+            [t0 + 1000, t0 + 999, 51, 3, 2, 20.0, 8.0], // Ende vor Beginn
+            [t0, t0 + 1000, 51, 4, 3, 20.0], // falsche Länge
+            [t0, t0 + 1000, 51, 4, 3, 20.0, 8.0, 0], // falsche Länge
+            [t0, t0 + 1000, 51, 5, 4, double.nan, 8.0], // Gewicht nicht endlich
+            [t0, t0 + 1000, 51, 6, 'x', 20.0, 8.0], // Satznummer kein Int
+            'kein Abschnitt',
+            [
+              t0 + 2000,
+              t0 + 2000,
+              42,
+              0,
+              null,
+              0.0,
+              10.1,
+            ], // gültig, RPE -> null
+          ],
+        ),
+      );
+      expect(r.id, 'e1');
+      expect(r.rpe, 7.5);
+      expect(r.segments.map((s) => s.repetitions), [1, 0]);
+      expect(r.segments.last.weightKg, 0.0);
+      expect(r.segments.last.rpe, isNull);
+      expect(r.segments.first.rpe, 8.0);
+    },
+  );
+
+  test('Titel, Notiz und Werte der Einheit erscheinen in keiner Fehlermeldung und keinem Log (SEC-0001)', () async {
+    const secret = 'GEHEIM-7f3a';
+    final logged = <String>[];
+    final oldDebugPrint = debugPrint;
+    debugPrint = (String? m, {int? wrapWidth}) => logged.add('$m');
+    addTearDown(() => debugPrint = oldDebugPrint);
+    // Ohne id ist der Datensatz ungültig; die neuen Felder tragen das Geheimnis.
+    final bad = {
+      ...exerciseMap(
+        rpe: 7.25,
+        segments: [
+          [t0, t0 + 1000, 51, 12, 0, 77.125, 9.0],
+        ],
+      ),
+      'title': 'Titel $secret',
+      'notes': 'Notiz $secret',
+    }..remove('id');
+    Object? error;
+    await runZoned(
+      () async {
+        try {
+          await readExercise(bad);
+        } on Object catch (e) {
+          error = e;
+        }
+        // Ein gültiger Datensatz mit denselben Feldern loggt ebenfalls nichts.
+        await readExercise({...bad, 'id': 'e9'});
+      },
+      zoneSpecification: ZoneSpecification(
+        print: (_, _, _, line) => logged.add(line),
+      ),
+    );
+    expect(
+      error,
+      isA<HealthReadException>().having(
+        (e) => e.error,
+        'error',
+        HealthReadError.other,
+      ),
+    );
+    final text = '$error';
+    for (final v in [secret, '7.25', '77.125', 'Titel', 'Notiz']) {
+      expect(text, isNot(contains(v)));
+    }
+    expect(logged, isEmpty);
+  });
 }

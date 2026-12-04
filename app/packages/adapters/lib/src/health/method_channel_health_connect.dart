@@ -136,5 +136,49 @@ class MethodChannelHealthConnect implements HealthConnectPort {
               (s[2] as num).toInt(),
             ),
         ],
+        title: _text(m['title']),
+        notes: _text(m['notes']),
+        rpe: _rpe(m['rpe']),
+        segments: [for (final s in _list(m['segments'])) ?_segment(s)],
       );
+
+  // Die Felder der Trainingseinheit (ADR-0007, Nachtrag 2026-12-04): Ein ungültiger Einzelwert macht den Datensatz
+  // nicht ungültig. Fehlen die Schlüssel (älterer nativer Teil), gelten die Vorgaben des Ports.
+
+  static String? _text(Object? v) => v is String ? v : null;
+
+  static List<Object?> _list(Object? v) => v is List ? v : const [];
+
+  /// RPE 0 bis 10; alles andere (außerhalb, nicht endlich, kein Zahlwert) ist `null`.
+  static double? _rpe(Object? v) {
+    if (v is! num) return null;
+    final d = v.toDouble();
+    // NaN und ±∞ fallen durch die Vergleiche.
+    return d >= 0 && d <= 10 ? d : null;
+  }
+
+  /// `[startMs, endMs, type, repetitions, setIndex, weightKg, rpe]`. Ausgelassen (`null`) wird ein Abschnitt mit
+  /// falscher Länge oder falschem Typ, negativen Wiederholungen, negativem oder nicht endlichem Gewicht oder Ende vor
+  /// Beginn. Eine RPE außerhalb 0 bis 10 wird wie bei der Einheit `null`.
+  static HealthExerciseSegment? _segment(Object? s) {
+    if (s is! List || s.length != 7) return null;
+    final [start, end, type, reps, setIndex, weight, rpe] = s;
+    if (start is! int || end is! int || type is! int || reps is! int) {
+      return null;
+    }
+    if (end < start || reps < 0) return null;
+    if (setIndex != null && setIndex is! int) return null;
+    if (weight != null && (weight is! num || !weight.isFinite || weight < 0)) {
+      return null;
+    }
+    return HealthExerciseSegment(
+      start: _time(start),
+      end: _time(end),
+      type: type,
+      repetitions: reps,
+      setIndex: setIndex as int?,
+      weightKg: (weight as num?)?.toDouble(),
+      rpe: _rpe(rpe),
+    );
+  }
 }
