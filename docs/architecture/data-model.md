@@ -54,6 +54,14 @@ Speicherung der Schrittfrequenz des Smartphones (FR-0202, FR-0183); Tabelle `raw
 - **Andere Sportart:** eine Einheit mit `mode` = `sport` (FR-0221) speichert keine Schritte; sie hat keine Kadenz.
 - **Verwendung:** Die Schrittfrequenz im Export rechnet der Dateiexport aus dem Zuwachs des Zählers ([Dateiexport-Vertrag](../contracts/file-export.md), Regel 11). Löschen eines Laufs und „Alles löschen“ entfernen die Werte (SEC-0004); Archiv und Reimport enthalten sie.
 
+## Kraftangaben aus Health Connect und Nachtrag (Schema 22)
+
+Seit Schema 22 (`schema.drift`, Archivabschnitte 18, 30 und 36, [Archivvertrag](../contracts/archive.md); FR-0023, FR-0199):
+
+- **Importierte Einheit (`health_exercises`):** trägt die RPE der Einheit (0 bis 10, leer heißt nicht geliefert), den Bereich `legs` oder `upper` (leer bei anderen Arten oder nicht erkennbarem Bereich), die Stufe `light`, `moderate` oder `hard` nur bei `legs` sowie den Stand der automatischen Übernahme (`adopted_unseen`, `adopted_seen`, `declined`; leer heißt nicht automatisch behandelt) mit dem Ortstag der Übernahme.
+- **Geplante Einheit aus Health Connect (`health_planned_exercises`):** je geplanter Einheit eine Zeile mit eindeutiger Health-Connect-ID, Quelle, Ortstag, Zeiten in UTC, Merker „nur ein Datum geplant“, Art, Bereich und Stufe wie oben und der Health-Connect-ID der erledigten Einheit (leer, solange offen).
+- **Nachtrag (`manual_trainings.hc_auto`):** 1, wenn der Nachtrag automatisch übernommen und seither nicht von Hand geändert wurde (nur mit Health-Connect-ID). Das Löschen importierter Daten löscht Nachträge nicht.
+
 ## Datenhoheit
 
 Läufe und Fitnessdaten müssen unabhängig von externen Plattformen nutzbar und exportierbar bleiben (CON-0008). Fremde und eigene VO₂max-Werte werden nicht ungeprüft zusammengeführt (FR-0024). TRIMP und sRPE werden zunächst getrennt geführt (FR-0096).
