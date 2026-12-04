@@ -51,7 +51,7 @@ List<String> comparePpgSet(PpgAnalysisSet got, Map<String, dynamic> ref) {
     num_('$c meanFps', g.meanFps, r['meanFps'], 0.01);
     num_('$c frameJitterMs', g.frameJitterMs, r['frameJitterMs'], 0.1);
     num_('$c timingNoiseMs', g.timingNoiseMs, r['timingNoiseMs'], tolMs);
-    final refArt = (r['artifacts'] as List).cast<List>();
+    final refArt = (r['artifacts'] as List).cast<List<dynamic>>();
     count('$c artifacts', g.artifacts.length, refArt.length);
     if (g.artifacts.length == refArt.length) {
       for (var a = 0; a < refArt.length; a++) {

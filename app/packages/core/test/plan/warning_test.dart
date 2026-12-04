@@ -614,7 +614,8 @@ void main() {
     );
     // Zustand einer alten Fassung: Einträge ohne Dauer und Abschnitte.
     final warned = (await e.plans.history()).last;
-    final held = (warned.summary[planWarningKey]! as List).cast<Map>();
+    final held = (warned.summary[planWarningKey]! as List)
+        .cast<Map<dynamic, dynamic>>();
     final legacy = {
       ...warned.summary,
       planWarningKey: [

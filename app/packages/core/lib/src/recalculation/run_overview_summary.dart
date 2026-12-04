@@ -3,6 +3,7 @@ import 'best_pace.dart';
 import '../preprocessing/gap_moving_time.dart'
     show movingTimeWithHeartRate, positionLossSpans;
 import '../preprocessing/run_preprocessor.dart';
+import '../preprocessing/movement_time_processor.dart' show TimeSpan;
 import '../recording/belt_track.dart';
 
 /// Kennung der gespeicherten Kurzfassung (`PreprocessingSummary.method`).
@@ -72,7 +73,8 @@ StoredPreprocessing overviewOf(
           start: m.start,
           end: m.end,
         ),
-      for (final g in belt == null ? positionLossSpans(pre) : const [])
+      for (final g
+          in belt == null ? positionLossSpans(pre) : const <TimeSpan>[])
         PreprocessedSpan(
           kind: PreprocessedSpanKind.positionGap,
           start: g.start,

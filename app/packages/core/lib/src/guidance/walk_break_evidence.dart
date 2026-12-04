@@ -1,5 +1,6 @@
 import '../../ports/storage.dart';
 import '../../ports/storage_plan.dart';
+import '../../ports/storage_values.dart' show ComputedValue;
 import '../plan/plan_unit.dart';
 import '../recalculation/run_load_values.dart';
 import 'easy_run_exposure.dart';
@@ -44,7 +45,7 @@ Future<List<EasyRunExposure>> recentEasyRunExposures(
   return [for (final u in last) _exposure(values[u.runId])];
 }
 
-EasyRunExposure _exposure(dynamic stored) {
+EasyRunExposure _exposure(Map<String, ComputedValue>? stored) {
   const none = EasyRunExposure(aboveUpper: Duration.zero, known: Duration.zero);
   if (stored == null) return none;
   final load = StoredRunLoad.fromValues(stored);

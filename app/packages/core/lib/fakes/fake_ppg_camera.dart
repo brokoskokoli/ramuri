@@ -112,7 +112,8 @@ class FakePpgCamera implements PpgCamera {
         }
         if (reason != null) {
           c.add(PpgCameraStopped(reason));
-          c.close();
+          // Ende des Streams, wie bisher ohne Warten auf den Zuhörer.
+          unawaited(c.close());
           return;
         }
         torchOn = true;
@@ -158,7 +159,8 @@ class FakePpgCamera implements PpgCamera {
         previewWith.add(List.unmodifiable(cameras));
         if (_availability != PpgCameraAvailability.available) {
           c.add(const PpgPreviewStopped(PpgCameraStopReason.permissionDenied));
-          c.close();
+          // Ende des Streams, wie bisher ohne Warten auf den Zuhörer.
+          unawaited(c.close());
           return;
         }
         previewOn = true;

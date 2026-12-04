@@ -153,7 +153,7 @@ void main() {
         ));
       }
       expect(
-        results.whereType<(AlgorithmVariant, FitnessAvailable)>(),
+        results.whereType<(AlgorithmVariant, FitnessAvailable<dynamic>)>(),
         isNotEmpty,
       );
       expect(results.where((r) => r.$2 is FitnessUnavailable), hasLength(3));
