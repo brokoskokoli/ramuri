@@ -122,9 +122,12 @@ class DriftManualTrainingStore implements ManualTrainingStore {
         id: r.id,
         training: ManualTraining(
           day: DateTime.parse('${r.day}T00:00:00Z'),
-          kind: enumOf(ManualTrainingKind.values, r.kind, (v) => v.name),
+          kind: enumOf(ManualTrainingKind.values, r.kind, (v) => v.wire),
           duration: Duration(seconds: r.durationS),
           rpe: r.rpe,
+          legLevel: r.legLevel == null
+              ? null
+              : enumOf(LegTrainingLevel.values, r.legLevel!, (v) => v.wire),
           hcId: r.hcId,
         ),
       );
@@ -132,9 +135,10 @@ class DriftManualTrainingStore implements ManualTrainingStore {
   d.ManualTrainingsCompanion _companion(ManualTraining t) =>
       d.ManualTrainingsCompanion(
         day: Value(t.isoDay),
-        kind: Value(t.kind.name),
+        kind: Value(t.kind.wire),
         durationS: Value(t.duration.inSeconds),
         rpe: Value(t.rpe),
+        legLevel: Value(t.legLevel?.wire),
         hcId: Value(t.hcId),
       );
 

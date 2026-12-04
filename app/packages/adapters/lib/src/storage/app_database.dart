@@ -39,11 +39,13 @@ class AppDatabase extends _$AppDatabase {
   /// (`morning_raw_signals.isp_frames`, `diag_*`, FR-0217). Version 18: andere
   /// Sportart (`runs.mode` 'sport', `runs.sport`, FR-0221). Version 19:
   /// Kettenversion der Vorverarbeitung an berechneten Werten
-  /// (`computed_values.preprocessing_version`, ADR-0004). Jede spätere Änderung erhöht die
+  /// (`computed_values.preprocessing_version`, ADR-0004). Version 20:
+  /// Kraftarten und Stufe beim Beintraining an nachgetragenen Trainings
+  /// (`manual_trainings.kind`, `leg_level`, DEC-0077, PAR-238). Jede spätere Änderung erhöht die
   /// Zahl (Literal, damit `drift_dev schema dump` sie lesen kann), ergänzt
   /// einen Eintrag in [migrationSteps] und einen neuen Dump in `drift_schemas/`.
   @override
-  int get schemaVersion => 19;
+  int get schemaVersion => 20;
 
   /// Schritt `n` überführt Version `n` in `n + 1`. Tests hängen für die
   /// nächste Version einen synthetischen Schritt an.
@@ -343,6 +345,44 @@ class AppDatabase extends _$AppDatabase {
         [legacyPreprocessingChainVersion],
       );
       await m.create(computedValuesOriginalImmutable);
+    },
+    // 19 -> 20: Kraftarten im Nachtrag (DEC-0077) und Stufe beim Beintraining
+    // (`manual_trainings.leg_level`, PAR-238). SQLite kann den CHECK von
+    // `kind` nicht ändern: Die Tabelle wird umgebaut. Bestehende Zeilen
+    // behalten Id und Werte, `leg_level` ist NULL; der AUTOINCREMENT-Zähler
+    // bleibt. Keine Kindtabellen, daher ohne Abschalten der Fremdschlüssel.
+    19: (Migrator m) async {
+      // Kommt die Datei von Version 4 oder älter, hat Schritt 4 die Tabelle
+      // schon mit der aktuellen Definition (samt `leg_level`) angelegt.
+      final columns = await m.database
+          .customSelect(
+            "SELECT name FROM pragma_table_info('manual_trainings')",
+          )
+          .get();
+      if (columns.any((r) => r.data['name'] == 'leg_level')) return;
+      await customStatement(
+        'ALTER TABLE manual_trainings RENAME TO manual_trainings_old',
+      );
+      // Die Indizes wandern beim Umbenennen mit; ihre Namen werden frei,
+      // bevor die neuen entstehen.
+      await m.drop(manualTrainingsDay);
+      await m.drop(manualTrainingsHcId);
+      await m.create(manualTrainings);
+      await customStatement(
+        'INSERT INTO manual_trainings (id, day, kind, duration_s, rpe, hc_id, '
+        'leg_level) SELECT id, day, kind, duration_s, rpe, hc_id, NULL '
+        'FROM manual_trainings_old ORDER BY id',
+      );
+      await customStatement(
+        "DELETE FROM sqlite_sequence WHERE name = 'manual_trainings'",
+      );
+      await customStatement(
+        "UPDATE sqlite_sequence SET name = 'manual_trainings' "
+        "WHERE name = 'manual_trainings_old'",
+      );
+      await customStatement('DROP TABLE manual_trainings_old');
+      await m.create(manualTrainingsDay);
+      await m.create(manualTrainingsHcId);
     },
   };
 

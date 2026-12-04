@@ -2,24 +2,75 @@ import 'srpe.dart';
 import 'subjective_limits.dart';
 
 /// Art eines nachgetragenen Trainings (FR-0199). `other` ist „Sonstiges“ und
-/// zählt nur für Belastung und Pausenende (OQ-0058).
-enum ManualTrainingKind { run, other }
+/// zählt nur für Belastung und Pausenende (OQ-0058). Die Kraftarten zählen nur
+/// für die Belastung (DEC-0077), erkannt allein über [isStrength].
+enum ManualTrainingKind {
+  run('run'),
+  other('other'),
+  strengthLegs('strength_legs'),
+  strengthUpper('strength_upper');
 
-/// Ein nachgetragenes Training (FR-0199): Datum (Kalendertag), Art, Dauer, RPE.
+  const ManualTrainingKind(this.wire);
+
+  /// Wert in Datenbank und Archiv.
+  final String wire;
+
+  /// Krafttraining („Kraft Beine/Hüfte“ oder „Kraft Oberkörper/Rumpf“). Die
+  /// einzige Stelle, an der der Kern Krafttraining erkennt (DEC-0077).
+  bool get isStrength => this == strengthLegs || this == strengthUpper;
+
+  /// `null` bei unbekanntem Text.
+  static ManualTrainingKind? fromWire(String? s) {
+    for (final v in values) {
+      if (v.wire == s) return v;
+    }
+    return null;
+  }
+}
+
+/// Stufe beim Beintraining (PAR-238), nur bei [ManualTrainingKind.strengthLegs].
+enum LegTrainingLevel {
+  light,
+  moderate,
+  hard;
+
+  /// Wert in Datenbank und Archiv.
+  String get wire => name;
+
+  /// `null` bei unbekanntem Text.
+  static LegTrainingLevel? fromWire(String? s) {
+    for (final v in values) {
+      if (v.wire == s) return v;
+    }
+    return null;
+  }
+}
+
+/// Ein nachgetragenes Training (FR-0199): Datum (Kalendertag), Art, Dauer, RPE,
+/// bei „Kraft Beine/Hüfte“ die Stufe (PAR-238).
 /// Es liegt in eigener Tabelle und erzeugt keine GPS-, VO₂max- oder Lauf-Werte.
 class ManualTraining {
   /// [day] zählt nur mit Jahr, Monat und Tag (Kalendertag, ohne Zeitzone).
   /// [duration] muss ganze Sekunden und größer als 0 sein, [rpe] 0 bis 10; sonst
   /// [SubjectiveRangeError]. Dass der Tag nicht in der Zukunft liegt, prüft
-  /// [requireNotAfter] (braucht die Uhr).
+  /// [requireNotAfter] (braucht die Uhr). [legLevel] ist genau bei
+  /// [ManualTrainingKind.strengthLegs] gesetzt, sonst [ArgumentError].
   ManualTraining({
     required DateTime day,
     required this.kind,
     required this.duration,
     required int rpe,
+    this.legLevel,
     this.hcId,
   }) : day = DateTime.utc(day.year, day.month, day.day),
        rpe = checkRpe(rpe)! {
+    if ((kind == ManualTrainingKind.strengthLegs) != (legLevel != null)) {
+      throw ArgumentError.value(
+        legLevel?.name,
+        'legLevel',
+        'genau bei strengthLegs gesetzt',
+      );
+    }
     if (duration.inMicroseconds <= 0 ||
         duration.inMicroseconds % Duration.microsecondsPerSecond != 0) {
       throw SubjectiveRangeError('duration');
@@ -32,6 +83,9 @@ class ManualTraining {
   final ManualTrainingKind kind;
   final Duration duration;
   final int rpe;
+
+  /// Stufe beim Beintraining (PAR-238); `null` bei allen anderen Arten.
+  final LegTrainingLevel? legLevel;
 
   /// Health-Connect-ID der übernommenen Einheit (K62 F2); `null` bei selbst
   /// eingetragenen Trainings. Dieselbe Einheit wird nicht zweimal übernommen.
@@ -60,10 +114,11 @@ class ManualTraining {
       other.kind == kind &&
       other.duration == duration &&
       other.rpe == rpe &&
+      other.legLevel == legLevel &&
       other.hcId == hcId;
 
   @override
-  int get hashCode => Object.hash(day, kind, duration, rpe, hcId);
+  int get hashCode => Object.hash(day, kind, duration, rpe, legLevel, hcId);
 
   @override
   String toString() => 'ManualTraining(…)';

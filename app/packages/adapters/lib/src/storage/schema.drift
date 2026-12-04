@@ -491,14 +491,17 @@ CREATE TABLE run_feedback (
 CREATE TABLE manual_trainings (
   id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
   day TEXT NOT NULL CHECK (day GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(day) IS day),
-  kind TEXT NOT NULL CHECK (kind IN ('run', 'other')),
+  -- Schema 20: Kraftarten (DEC-0077); Stufe nur bei 'strength_legs' (PAR-238).
+  kind TEXT NOT NULL CHECK (kind IN ('run', 'other', 'strength_legs', 'strength_upper')),
   duration_s INTEGER NOT NULL CHECK (typeof(duration_s) = 'integer' AND duration_s > 0),
   rpe INTEGER NOT NULL CHECK (typeof(rpe) = 'integer' AND rpe BETWEEN 0 AND 10),
   -- Schema 12 (WP32): Health-Connect-ID der übernommenen Einheit (FR-0199,
   -- K62 F2); NULL bei selbst eingetragenen Trainings. Eindeutig: dieselbe
   -- Einheit wird nicht zweimal übernommen. Das Löschen der Importdaten
   -- lässt diese Zeilen stehen.
-  hc_id TEXT CHECK (hc_id IS NULL OR length(hc_id) > 0)
+  hc_id TEXT CHECK (hc_id IS NULL OR length(hc_id) > 0),
+  leg_level TEXT CHECK (leg_level IN ('light', 'moderate', 'hard')),
+  CHECK ((kind = 'strength_legs') = (leg_level IS NOT NULL))
 ) AS ManualTrainingRow;
 CREATE INDEX manual_trainings_day ON manual_trainings (day);
 CREATE UNIQUE INDEX manual_trainings_hc_id ON manual_trainings (hc_id);
