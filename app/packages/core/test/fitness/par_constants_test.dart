@@ -674,6 +674,7 @@ final Map<String, List<Object>> parCodeValues = {
   ],
   'PAR-164': [_hours(_health.mainSleepMinDuration)],
   'PAR-249': [_sec(startCheckTimeout)],
+  'PAR-250': [_sec(heartRateConnectDeadline), _sec(heartRateConnectDeadline)],
   'PAR-164K/165K': [
     ..._doc([5, 5, 6, 6, 7, 7, 8, 8], 'Grenzen der Schlafstufen; nur Text.'),
     ...morningSleepBandHours,

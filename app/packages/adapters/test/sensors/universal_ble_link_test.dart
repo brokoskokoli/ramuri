@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:adapters/adapters.dart';
+import 'package:core/core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:universal_ble/universal_ble.dart';
 
@@ -13,6 +14,23 @@ class FakePlatform extends UniversalBlePlatform {
   ConnectionPlatformConfig? config;
   Object? startScanError;
   List<BleService> services = [];
+  AvailabilityState availability = AvailabilityState.poweredOn;
+  int availabilityReads = 0;
+  bool enableAnswer = true;
+  int enableRequests = 0;
+  Duration? timeout;
+
+  @override
+  Future<AvailabilityState> getBluetoothAvailabilityState() async {
+    availabilityReads++;
+    return availability;
+  }
+
+  @override
+  Future<bool> enableBluetooth() async {
+    enableRequests++;
+    return enableAnswer;
+  }
 
   @override
   Stream<BleDevice> get scanStream => scanOut.stream;
@@ -37,6 +55,7 @@ class FakePlatform extends UniversalBlePlatform {
     ConnectionPlatformConfig? platformConfig,
   }) async {
     this.autoConnect = autoConnect;
+    timeout = connectionTimeout;
     config = platformConfig;
     scheduleMicrotask(() => updateConnection(deviceId, true));
   }
@@ -129,4 +148,57 @@ void main() {
       expect(r[2].characteristics, [nearBase]);
     },
   );
+
+  group('Bluetooth (FR-0226)', () {
+    test('Zustand: an, aus, sonst unbekannt', () async {
+      expect(await link.isBluetoothOn(), isTrue);
+      platform.availability = AvailabilityState.poweredOff;
+      expect(await link.isBluetoothOn(), isFalse);
+      for (final s in [
+        AvailabilityState.unknown,
+        AvailabilityState.resetting,
+        AvailabilityState.unsupported,
+        AvailabilityState.unauthorized,
+      ]) {
+        platform.availability = s;
+        expect(await link.isBluetoothOn(), isNull, reason: s.name);
+      }
+    });
+
+    test('Wechsel: erst beim Abonnieren, nur an und aus', () async {
+      final stream = link.bluetoothChanges();
+      await Future<void>.delayed(Duration.zero);
+      expect(platform.availabilityReads, 0);
+      platform.availability = AvailabilityState.poweredOff;
+      final got = <bool>[];
+      final sub = stream.listen(got.add);
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      // Das Plugin meldet beim Abonnieren den aktuellen Zustand.
+      expect(got, [false]);
+      platform
+        ..updateAvailability(AvailabilityState.resetting)
+        ..updateAvailability(AvailabilityState.poweredOn);
+      await Future<void>.delayed(Duration.zero);
+      expect(got, [false, true]);
+      await sub.cancel();
+    });
+
+    test('Einschalten über das Plugin', () async {
+      expect(await link.enableBluetooth(), isTrue);
+      platform.enableAnswer = false;
+      expect(await link.enableBluetooth(), isFalse);
+      expect(platform.enableRequests, 2);
+    });
+
+    test('connect reicht die Wartezeit durch', () async {
+      await link.connect(
+        'AA',
+        autoConnect: true,
+        closeGattOnDetach: true,
+        timeout: heartRateConnectDeadline,
+      );
+      expect(platform.timeout, heartRateConnectDeadline);
+    });
+  });
 }

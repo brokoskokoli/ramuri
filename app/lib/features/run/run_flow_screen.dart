@@ -430,6 +430,9 @@ class _RunFlowScreenState extends State<RunFlowScreen>
     _speedField.dispose();
     _inclineField.dispose();
     _controller?.dispose();
+    // Seite zu: Ein auf Bluetooth wartendes Auto-Verbinden verfällt, wenn
+    // keine Aufzeichnung offen ist (FR-0226).
+    widget.sensors?.releaseAutoConnect(AutoConnectSource.runFlow);
     super.dispose();
   }
 

@@ -9,8 +9,8 @@ import 'sensor_manager.dart';
 
 /// Sensorverwaltung (FR-0011 bis FR-0016): suchen, verbinden, trennen,
 /// bekannte Geräte, Bevorzugung, Puls und Batterie. Beim Öffnen wird nichts
-/// vom Sensor angefragt; Rechte folgen erst bei „Geräte suchen“ oder
-/// „Verbinden“.
+/// vom Sensor angefragt; Rechte und Bluetooth-Zustand folgen erst bei
+/// „Geräte suchen“ oder „Verbinden“ (FR-0226).
 class SensorsScreen extends StatefulWidget {
   const SensorsScreen({super.key, required this.manager});
 
@@ -46,12 +46,26 @@ class _SensorsScreenState extends State<SensorsScreen> {
         builder: (context, _) {
           final known = m.knownEntries;
           final found = m.foundEntries;
-          final problem = switch (m.problem) {
-            SensorProblem.permissionDenied => l10n.sensorsProblemPermission,
-            SensorProblem.bluetoothUnavailable => l10n.sensorsProblemBluetooth,
-            SensorProblem.connectFailed => l10n.sensorsProblemConnect,
-            null => null,
-          };
+          final status = m.connectionStatus;
+          // Fehlende Rechte zuerst (ADR-0006 Punkt 3), dann der Stand
+          // (FR-0226), sonst die übrigen Hinweise wie bisher.
+          final bluetoothOff =
+              m.problem != SensorProblem.permissionDenied &&
+              status == SensorConnectionStatus.bluetoothOff;
+          final problem = m.problem == SensorProblem.permissionDenied
+              ? l10n.sensorsProblemPermission
+              : bluetoothOff
+              ? l10n.sensorsProblemBluetoothOff
+              : status == SensorConnectionStatus.notFound
+              ? l10n.sensorsProblemNotFound
+              : switch (m.problem) {
+                  SensorProblem.permissionDenied =>
+                    l10n.sensorsProblemPermission,
+                  SensorProblem.bluetoothUnavailable =>
+                    l10n.sensorsProblemBluetooth,
+                  SensorProblem.connectFailed => l10n.sensorsProblemConnect,
+                  null => null,
+                };
           return ListView(
             padding: const EdgeInsets.all(20),
             children: [
@@ -60,7 +74,20 @@ class _SensorsScreenState extends State<SensorsScreen> {
                 const SizedBox(height: 12),
                 RamuriCard(
                   key: const Key('sensors_problem'),
-                  child: Text(problem, style: TextStyle(color: c.danger)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(problem, style: TextStyle(color: c.danger)),
+                      if (bluetoothOff) ...[
+                        const SizedBox(height: 8),
+                        RamuriSecondaryButton(
+                          key: const Key('sensors_bluetooth_enable'),
+                          onPressed: m.enableBluetooth,
+                          label: l10n.sensorsBluetoothEnable,
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
               ],
               const SizedBox(height: 16),
@@ -114,7 +141,9 @@ class _DeviceTile extends StatelessWidget {
       SensorLinkState.connected => l10n.sensorsStateConnected,
       SensorLinkState.reconnecting => l10n.sensorsStateReconnecting,
     };
-    final active = e.state != SensorLinkState.idle;
+    // Ein auf Bluetooth wartender Versuch steht auf „Nicht verbunden“, lässt
+    // sich aber trennen (FR-0226).
+    final active = e.state != SensorLinkState.idle || e.heldForBluetooth;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: RamuriCard(

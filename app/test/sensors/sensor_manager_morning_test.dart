@@ -18,14 +18,30 @@ class _Counting extends FakeHeartRateSensor {
   }
 }
 
+/// Bluetooth, dessen erstes Lesen auf [gate] wartet; danach eingeschaltet.
+class _GatedSwitch extends FakeBluetoothSwitch {
+  _GatedSwitch(this.gate);
+
+  final Future<bool> gate;
+  bool _first = true;
+
+  @override
+  Future<bool?> isOn() {
+    if (!_first) return super.isOn();
+    _first = false;
+    reads++;
+    return gate;
+  }
+}
+
 class _Rig {
-  _Rig({Future<bool> Function()? bluetooth, this.granted = true}) {
+  _Rig({BluetoothSwitch? bluetooth, this.granted = true}) {
     manager = SensorManager(
       sensor: sensor,
       clock: clock,
       requestPermissions: () async {},
       bluetoothGranted: () async => granted,
-      bluetoothAvailable: bluetooth,
+      bluetooth: bluetooth,
     );
   }
 
@@ -126,7 +142,7 @@ void main() {
     await b.open(preferred: 'g1');
     await b.manager.connectBestKnown();
     expect(b.sensor.calls, isEmpty);
-    final c = _Rig(bluetooth: () async => false);
+    final c = _Rig(bluetooth: FakeBluetoothSwitch(false));
     await c.open(preferred: 'g1');
     await c.manager.connectBestKnown();
     expect(c.sensor.calls, isEmpty);
@@ -170,7 +186,7 @@ void main() {
 
   test('Hand verbindet während Auto wartet: Auto lässt es dabei', () async {
     final gate = Completer<bool>();
-    final r = _Rig(bluetooth: () => gate.future);
+    final r = _Rig(bluetooth: _GatedSwitch(gate.future));
     await r.open(used: {'g1': t0});
     final auto = r.manager.connectBestKnown();
     await pumpEventQueue();
@@ -183,7 +199,7 @@ void main() {
 
   test('Lauf offen oder während des Wartens gestartet: kein Doppel', () async {
     final gate = Completer<bool>();
-    final r = _Rig(bluetooth: () => gate.future);
+    final r = _Rig(bluetooth: _GatedSwitch(gate.future));
     await r.open(used: {'g1': t0});
     final auto = r.manager.connectBestKnown();
     await pumpEventQueue();

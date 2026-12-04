@@ -55,3 +55,65 @@ class FakeHeartRateSensor implements HeartRateSensor {
     await c!.close();
   }
 }
+
+/// Bluetooth-Schalter für Tests (FR-0226): Zustand setzen, Lesen und
+/// Einschalten zählen, Lesefehler und ausbleibende Antwort simulieren.
+class FakeBluetoothSwitch implements BluetoothSwitch {
+  FakeBluetoothSwitch([this._on = true]);
+
+  bool? _on;
+  final _changes = StreamController<bool>.broadcast();
+
+  /// Anzahl der Lesevorgänge ([isOn]).
+  int reads = 0;
+
+  /// Anzahl der Abfragen zum Einschalten ([enable]).
+  int enableRequests = 0;
+
+  /// Lesen wirft.
+  bool readThrows = false;
+
+  /// Lesen antwortet nie.
+  bool readHangs = false;
+
+  /// Antwort des Nutzers auf die Abfrage zum Einschalten.
+  bool acceptEnable = true;
+
+  /// Die Abfrage zum Einschalten wirft.
+  bool enableThrows = false;
+
+  bool? get on => _on;
+
+  /// Jemand beobachtet die Wechsel.
+  bool get watched => _changes.hasListener;
+
+  /// Setzt den Zustand; ein Wechsel nach an/aus wird gemeldet.
+  set on(bool? value) {
+    final old = _on;
+    _on = value;
+    if (value != null && value != old) _changes.add(value);
+  }
+
+  /// Setzt den Zustand, ohne einen Wechsel zu melden (Meldung verspätet).
+  void setQuietly(bool? value) => _on = value;
+
+  @override
+  Future<bool?> isOn() {
+    reads++;
+    if (readThrows) return Future.error(StateError('Bluetooth unlesbar'));
+    if (readHangs) return Completer<bool?>().future;
+    return Future.value(_on);
+  }
+
+  @override
+  Stream<bool> changes() => _changes.stream;
+
+  @override
+  Future<bool> enable() async {
+    enableRequests++;
+    if (enableThrows) throw StateError('Abfrage gescheitert');
+    if (!acceptEnable) return false;
+    on = true;
+    return true;
+  }
+}

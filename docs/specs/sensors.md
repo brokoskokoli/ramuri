@@ -4,7 +4,7 @@ title: Sensoren und Fitnessgeräte
 status: Teilweise Approved
 owner: TBD
 source_refs: [SRC-001]
-related_requirements: [FR-0007, FR-0008, FR-0009, FR-0010, FR-0011, FR-0012, FR-0013, FR-0014, FR-0015, FR-0016, FR-0017, FR-0018, FR-0019, FR-0020, FR-0021, FR-0213]
+related_requirements: [FR-0007, FR-0008, FR-0009, FR-0010, FR-0011, FR-0012, FR-0013, FR-0014, FR-0015, FR-0016, FR-0017, FR-0018, FR-0019, FR-0020, FR-0021, FR-0213, FR-0226]
 ---
 
 # Sensoren und Fitnessgeräte
@@ -120,13 +120,14 @@ Der Batteriestand wird angezeigt, sofern das Gerät ihn bereitstellt.
 ### FR-0017 — Verbindungsabbrüche erkennen
 - **Status:** Approved | **Phase:** 1
 - **Quelle:** SRC-001 §3.2, Z. 92
-- **Verwandt:** FR-0036, FR-0056, ACC-03
+- **Verwandt:** FR-0036, FR-0056, ACC-03, FR-0226, PAR-250, OQ-0064
 
 Verbindungsabbrüche werden erkannt.
 
 **Akzeptanzkriterien:**
 - [ ] Ein Abbruch ist im Sensorstatus sichtbar.
 - [ ] Die Zeit ohne Werte wird nicht als Nullmessung gespeichert (FR-0056).
+- [ ] Nach einem Abbruch verbindet die App dasselbe Gerät neu: während einer Aufzeichnung ohne Frist, sonst höchstens bis zum Ablauf der Frist PAR-250 nach dem Abbruch bzw. nach dem Ende der Aufzeichnung. Danach gilt das Gerät als nicht gefunden (FR-0226).
 
 ### FR-0018 — Datenquelle während des Trainings wechseln
 - **Status:** Approved | **Phase:** 1
@@ -160,6 +161,28 @@ Die App dokumentiert, von welchem Gerät die Messwerte stammen.
 
 **Akzeptanzkriterien:**
 - [ ] Für einen gespeicherten Lauf ist das Quellgerät der Herzfrequenz abrufbar.
+
+### FR-0226 — Bluetooth-Zustand prüfen und Verbindungsversuch begrenzen
+- **Status:** Approved | **Phase:** 1
+- **Quelle:** SRC-003 (Maintainer 2026-12-04)
+- **Verwandt:** FR-0011, FR-0012, FR-0017, FR-0210, PAR-250, OQ-0064
+
+Vor jeder Gerätesuche und vor jedem Verbindungsversuch prüft die App, ob Bluetooth eingeschaltet ist. Das gilt für das Verbinden und Suchen von Hand in der Sensorverwaltung, für das automatische Verbinden bekannter Geräte beim Öffnen von „Lauf vorbereiten“ und der Tagesmessung und für das Neuverbinden nach einem Abbruch. Ist Bluetooth ausgeschaltet, beginnt die App weder Suche noch Versuch und zeigt statt „Verbindung wird aufgebaut“ den Hinweis „Bluetooth ist ausgeschaltet. Schalte Bluetooth ein, um den Pulssensor zu verbinden.“ mit dem Knopf „Bluetooth einschalten“. Ein Verbindungsversuch endet spätestens nach der Frist PAR-250; danach zeigt die App „Der Pulssensor wurde nicht gefunden. Prüfe, ob er angelegt und in der Nähe ist, und versuche es erneut.“
+
+**Festlegungen:**
+- Von Hand kommt zuerst die Bluetooth-Berechtigung (ADR-0006 Punkt 3), dann die Prüfung. Automatisch wird nur geprüft und verbunden, wenn ein Gerät gespeichert und die Berechtigung schon erteilt ist; sonst bleibt die Anzeige unverändert.
+- Lässt sich der Zustand nicht lesen, gilt Bluetooth als eingeschaltet.
+- Geht Bluetooth während einer Suche, eines Versuchs oder einer Verbindung aus, enden Suche und Versuch; es gilt der Hinweis „Bluetooth ist ausgeschaltet“, nicht „nicht gefunden“.
+- „Bluetooth einschalten“ öffnet die Abfrage des Systems. Sobald Bluetooth eingeschaltet ist – über den Knopf oder anders –, holt die App den zurückgehaltenen Verbindungsversuch von selbst nach. Eine Suche startet der Nutzer neu.
+- Der zurückgehaltene Versuch verfällt, wenn der Nutzer das Gerät trennt oder löscht, beim automatischen Verbinden außerdem, wenn die auslösende Seite ohne laufende Aufzeichnung geschlossen wird.
+- Nach „nicht gefunden“ bleibt das Gerät gespeichert. Einen neuen Versuch gibt es erst durch den Nutzer oder beim nächsten Öffnen von „Lauf vorbereiten“ bzw. der Tagesmessung.
+- Scheitert ein Versuch vor der Frist aus anderem Grund, bleibt es beim bisherigen Hinweis.
+
+**Akzeptanzkriterien:**
+- [ ] Bei ausgeschaltetem Bluetooth zeigt die Sensorverwaltung nach „Verbinden“ oder „Geräte suchen“ den Hinweis mit „Bluetooth einschalten“ und nie „Verbindung wird aufgebaut“.
+- [ ] Nach dem Einschalten verbindet die App das gewählte Gerät, ohne dass der Nutzer erneut tippt.
+- [ ] Ein Versuch zu einem nicht erreichbaren Gerät endet nach der Frist PAR-250 mit dem Hinweis „nicht gefunden“; danach läuft kein weiterer Versuch.
+- [ ] Ohne gespeichertes Gerät oder ohne Bluetooth-Berechtigung liest die App den Bluetooth-Zustand nicht von selbst.
 
 ### FR-0021 — Erweiterte Sensordaten aufzeichnen
 - **Status:** Draft | **Phase:** 4

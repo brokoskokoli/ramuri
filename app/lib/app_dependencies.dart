@@ -175,9 +175,9 @@ class AppDependencies {
       requestPermissions: sensor is BleHeartRateSensor
           ? sensor.requestPermissions
           : null,
-      bluetoothAvailable: sensor is BleHeartRateSensor
-          ? sensor.isBluetoothOn
-          : null,
+      // Bluetooth-Zustand, Wechsel und Einschalten (FR-0226): jeder Sensor,
+      // der es kennt, auch der Test-Sensor des Debug-Einstiegs.
+      bluetooth: sensor is BluetoothSwitch ? sensor as BluetoothSwitch : null,
       // Nur lesen (kein Dialog): Stand aus der Berechtigungsseite (WP05).
       bluetoothGranted: sensor is BleHeartRateSensor
           ? () async =>

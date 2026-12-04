@@ -1,6 +1,7 @@
 import 'package:core/core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:running_app/features/sensors/sensor_manager.dart';
 
 import 'app_harness.dart';
 
@@ -134,6 +135,47 @@ void main() {
       expect(d.sensorPermissionRequests, asked);
       expect(d.sensors.problem, isNull);
       expect(find.byType(AlertDialog), findsNothing);
+      await d.stop(tester);
+    });
+
+    /// h1 bekannt, Recht erteilt, Bluetooth aus; „Lauf vorbereiten“ offen.
+    Future<Device> heldOnRunFlow(WidgetTester tester) async {
+      final d = Device()..bluetoothOn = true;
+      d.runViaSensors = true;
+      await d.start(tester, const Locale('de'));
+      await d.skipSetup(tester);
+      await d.sensors.connect('h1', name: 'Gurt h1');
+      d.sensors.disconnect('h1');
+      await tester.pump();
+      d.permissions.states[AppPermission.bluetooth] = PermissionState.granted;
+      d.bluetoothOn = false;
+      d.locationAccess.current = LocationAccess.denied;
+      await tester.tap(key('home_start_run'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('run_start_ready'));
+      await tester.pumpAndSettle();
+      expect(d.sensors.connectionStatus, SensorConnectionStatus.bluetoothOff);
+      return d;
+    }
+
+    testWidgets('Bluetooth aus, Einschalten bei offener Seite: verbindet von '
+        'selbst (FR-0226)', (tester) async {
+      final d = await heldOnRunFlow(tester);
+      d.bluetoothOn = true;
+      await tester.pumpAndSettle();
+      expect(d.sensorFake.connectedIds, {'h1'});
+      await d.stop(tester);
+    });
+
+    testWidgets('Bluetooth aus, Seite ohne Lauf geschlossen: nach dem '
+        'Einschalten kein Versuch (FR-0226)', (tester) async {
+      final d = await heldOnRunFlow(tester);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(d.sensors.connectionStatus, SensorConnectionStatus.none);
+      d.bluetoothOn = true;
+      await tester.pumpAndSettle();
+      expect(d.sensorFake.connectedIds, isEmpty);
       await d.stop(tester);
     });
   });

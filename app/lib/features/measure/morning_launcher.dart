@@ -4,6 +4,7 @@ import 'package:adapters/adapters.dart';
 import 'package:core/core.dart';
 import 'package:flutter/material.dart';
 
+import '../sensors/sensor_manager.dart' show AutoConnectSource;
 import 'camera_finder_gate.dart';
 import 'morning_belt.dart';
 import 'morning_measure_controller.dart';
@@ -133,6 +134,9 @@ class _MorningMeasureHostState extends State<MorningMeasureHost> {
   @override
   void dispose() {
     _controller.dispose();
+    // Einstieg zu: Ein auf Bluetooth wartendes Auto-Verbinden verfällt, wenn
+    // keine Aufzeichnung offen ist (FR-0226).
+    widget.belt?.sensors?.releaseAutoConnect(AutoConnectSource.morning);
     widget.belt?.dispose();
     _soundOn.dispose();
     super.dispose();
