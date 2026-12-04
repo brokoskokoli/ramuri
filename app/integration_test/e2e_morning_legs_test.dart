@@ -74,6 +74,7 @@ Future<void> _ensurePlan(WidgetTester t, StorageSession s) async {
 
 /// Schreibt eine Fassung, in der die Einheit von heute [kind] ist (bzw. die
 /// Einheiten [units] ab heute, wenn gesetzt); sonst wie die letzte Fassung.
+/// Fehlt heute eine Einheit, wird bei [kind] eine eingefuegt.
 /// Ergebnis: die Einheiten ab heute vor dem Schreiben (zum Wiederherstellen).
 Future<List<PlanUnit>> _writeToday(
   StorageSession s, {
@@ -91,6 +92,24 @@ Future<List<PlanUnit>> _writeToday(
     for (final u in all)
       if (!u.day.isBefore(today)) u,
   ];
+  final base = [...(units ?? fromToday)];
+  // Ist heute kein Lauftag (Lauftage des Ziels), gibt es keine Einheit von
+  // heute: dann eine einfuegen, Phase und Woche von der naechsten Einheit.
+  if (kind != null && !base.any((u) => u.day == today)) {
+    final ref = fromToday.isNotEmpty ? fromToday.first : all.last;
+    base
+      ..add(
+        PlanUnit(
+          day: today,
+          kind: kind,
+          phase: ref.phase,
+          weekIndex: ref.weekIndex,
+          minutes: 45,
+          segments: const [],
+        ),
+      )
+      ..sort((a, b) => a.day.compareTo(b.day));
+  }
   await plans.writeVersion(
     PlanVersionDraft(
       createdAt: _clock.now(),
@@ -101,17 +120,28 @@ Future<List<PlanUnit>> _writeToday(
       inputs: last.inputs,
       summary: last.summary,
       units: [
-        for (final u in units ?? fromToday)
-          PlanUnit(
-            day: u.day,
-            kind: kind != null && u.day == today ? kind : u.kind,
-            phase: u.phase,
-            weekIndex: u.weekIndex,
-            minutes: u.minutes,
-            segments: u.segments,
-            pinned: u.pinned,
-            fixed: u.fixed,
-          ),
+        for (final u in base)
+          if (kind != null && u.day == today)
+            // Offen und nicht festgehalten, damit die Lockerung greifen darf.
+            PlanUnit(
+              day: u.day,
+              kind: kind,
+              phase: u.phase,
+              weekIndex: u.weekIndex,
+              minutes: u.minutes,
+              segments: u.segments,
+            )
+          else
+            PlanUnit(
+              day: u.day,
+              kind: u.kind,
+              phase: u.phase,
+              weekIndex: u.weekIndex,
+              minutes: u.minutes,
+              segments: u.segments,
+              pinned: u.pinned,
+              fixed: u.fixed,
+            ),
       ],
       readState: planUnitsFingerprint(all),
     ),
