@@ -132,7 +132,7 @@ Fester Text, Wortlaut vorbehaltlich der rechtlichen Prüfung (OQ-0048):
 - **Quelle:** SRC-003 (Maintainer 2026-11-13, K61/K62)
 - **Verwandt:** FR-0156, FR-0157, FR-0158, FR-0203, FR-0108, FR-0215
 
-Am Trainingsplan wählt der Nutzer, ob Gesundheitsdaten den Plan verändern: „adaptiv“ oder „fix“. Vorgabe ist „fix“. Bei „fix“ werden Gesundheitsdaten (Readiness, Schlaf, HRV, Ruhepuls) weiter erhoben und angezeigt, verändern den Plan aber nicht. Die Anpassungen aus Phase 2 (wöchentliche Prüfung, Rückmeldung „zu leicht, passt oder zu schwer?“, Pausen und Wiedereinstieg) gelten in beiden Fällen; das Warnsignal (FR-0203) wirkt immer. Bei „adaptiv“ gelten zusätzlich die erholungsbasierten Anpassungen aus FR-0157, FR-0158 und PAR-173 (Entscheidung des Maintainers, K61).
+Am Trainingsplan wählt der Nutzer, ob Gesundheitsdaten den Plan verändern: „adaptiv“ oder „fix“. Vorgabe ist „fix“. Bei „fix“ werden Gesundheitsdaten (Readiness, Schlaf, HRV, Ruhepuls) weiter erhoben und angezeigt, verändern den Plan aber nicht. Die Anpassungen aus Phase 2 (wöchentliche Prüfung, Rückmeldung „zu leicht, passt oder zu schwer?“, Pausen und Wiedereinstieg) gelten in beiden Fällen; das Warnsignal (FR-0203) wirkt immer. Bei „adaptiv“ gelten zusätzlich die erholungsbasierten Anpassungen aus FR-0157, FR-0158 und PAR-173 sowie die Lockerung nach Beintraining (PAR-241, FR-0224) (Entscheidung des Maintainers, K61).
 
 **Akzeptanzkriterien:**
 - [ ] Der Schalter steht am Trainingsplan; ein neuer Nutzer startet mit „fix“.
@@ -140,6 +140,7 @@ Am Trainingsplan wählt der Nutzer, ob Gesundheitsdaten den Plan verändern: „
 - [ ] Wochenprüfung, Rückmeldung und Pausenregeln aus Phase 2 wirken bei „fix“ und „adaptiv“ gleich.
 - [ ] Ein gemeldetes Warnsignal führt bei „fix“ und „adaptiv“ zu FR-0203.
 - [ ] Bei „adaptiv“ wird die intensive Einheit nach PAR-173 gelockert; der Wechsel des Schalters ändert bereits absolvierte Einheiten nicht.
+- [ ] Bei „adaptiv“ wird die harte Einheit an einem Abstandstag nach PAR-241 gelockert, bei „fix“ erscheint nur der Hinweis.
 - [ ] Auf Abweichungen vom Plan reagiert der Plan nur bei „adaptiv“ mit Umfang und Art (PAR-235); bei „fix“ wird höchstens die nächste intensive Einheit nach hinten getauscht.
 - [ ] Bei „adaptiv“ kann die App bei Unterforderung eine Steigerung anbieten (PAR-236); bei „fix“ nie.
 
