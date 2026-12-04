@@ -68,7 +68,7 @@ List<ReferenceSuggestion> suggestReferences({
     // Zweig 2 nur für Läufe ab dem Datum der aktiven Referenz: ein älterer
     // Lauf würde die geltende (jüngste) Referenz nie ablösen.
     if (activeReference != null &&
-        !calendarDay(run.date).isBefore(calendarDay(activeReference.date)) &&
+        !calendarDate(run.date).isBefore(calendarDate(activeReference.date)) &&
         activeReference.seconds > 0 &&
         activeReference.distanceMeters > 0) {
       final riegel = riegelWithParameters(

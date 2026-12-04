@@ -1,5 +1,5 @@
 import '../prediction/prediction_parameters.dart';
-import '../calendar/calendar_day.dart' show calendarDay;
+import '../calendar/calendar_day.dart' show calendarDate;
 
 /// Zielart (FR-0135): Strecke, Zeit oder offenes Fitnessziel.
 enum GoalType {
@@ -120,8 +120,9 @@ class TrainingGoal {
   /// Zielzeit in Sekunden, nur bei [GoalType.time].
   final double? targetSeconds;
 
-  /// Gewünschtes Zieldatum (lokaler Kalendertag). Optional außer beim offenen
-  /// Ziel, das keines hat.
+  /// Gewünschtes Zieldatum als Datumswert (Kalendertag als UTC-Mitternacht,
+  /// `calendar_day.dart`), in jeder Zone derselbe Tag. Optional außer beim
+  /// offenen Ziel, das keines hat.
   final DateTime? targetDate;
 
   /// Lauftage: Wochentage 1 (Montag) bis 7 (Sonntag), wie [DateTime.weekday].
@@ -170,8 +171,8 @@ class TrainingGoal {
   /// Zeitzielen, sonst aus.
   static bool defaultHardSession(GoalType type) => type == GoalType.time;
 
-  /// Erstes Problem oder `null`. `today` wird übergeben; ein Datum von heute
-  /// ist gültig. [standRequired]: ohne Wochenzeit und ohne Ja/Nein zu „30 min
+  /// Erstes Problem oder `null`. `today` (Datumswert des Prüftags, Ortstag
+  /// über die Uhr) wird übergeben; ein Datum von heute ist gültig. [standRequired]: ohne Wochenzeit und ohne Ja/Nein zu „30 min
   /// am Stück“ ist das Ziel unvollständig (PAR-192). Mit vorhandenen Läufen
   /// ersetzen diese die Angabe, dann `false`; beim Speichern des Ziels wird
   /// nicht danach gefragt.
@@ -194,7 +195,7 @@ class TrainingGoal {
     } else if (secs != null) {
       return GoalProblem.targetTimeNotAllowed;
     }
-    if (date != null && calendarDay(date).isBefore(calendarDay(today))) {
+    if (date != null && calendarDate(date).isBefore(calendarDate(today))) {
       return GoalProblem.targetDateInPast;
     }
     if (runDays.any((d) => d < DateTime.monday || d > DateTime.sunday)) {

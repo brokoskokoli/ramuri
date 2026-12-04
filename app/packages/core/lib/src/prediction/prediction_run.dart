@@ -11,7 +11,8 @@ class PredictionRun {
 
   final String id;
 
-  /// Datum des Laufs (lokaler Kalendertag).
+  /// Tag des Laufs (PAR-237) als Datumswert (UTC-Mitternacht,
+  /// `calendar_day.dart`), in jeder Zone derselbe Tag.
   final DateTime date;
 
   /// Bewegungszeit in Sekunden ohne Positionslücken (passt zur Distanz).

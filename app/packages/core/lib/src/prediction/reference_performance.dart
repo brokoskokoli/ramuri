@@ -1,4 +1,4 @@
-import '../calendar/calendar_day.dart';
+import '../calendar/calendar_day.dart' show calendarDate;
 import 'prediction_parameters.dart';
 
 /// Art der Referenzleistung (FR-0129, OQ-0034).
@@ -43,7 +43,8 @@ class ReferencePerformance {
   final double distanceMeters;
   final double seconds;
 
-  /// Datum der Leistung (lokaler Kalendertag).
+  /// Datum der Leistung: Datumswert (Kalendertag als UTC-Mitternacht,
+  /// `calendar_day.dart`), in jeder Zone derselbe Tag.
   final DateTime date;
 
   /// Zeitpunkt des Anlegens; bei gleichem Datum gewinnt der spätere.
@@ -53,8 +54,10 @@ class ReferencePerformance {
   final String? runId;
 
   /// Erstes Problem nach FR-0129, Festlegung WP20 und Tempospanne
-  /// (Maintainer 2026-11-11) oder `null`.
-  ReferenceProblem? validate(DateTime now, [PredictionParameters? p]) {
+  /// (Maintainer 2026-11-11) oder `null`. [today]: Datumswert des Tages, an
+  /// dem geprüft wird (Ortstag über die Uhr, `calendarDay(now, clock)`); ein
+  /// Datum danach liegt in der Zukunft.
+  ReferenceProblem? validate(DateTime today, [PredictionParameters? p]) {
     final params = p ?? const PredictionParameters();
     if (!(distanceMeters >= params.minimumReferenceMeters) ||
         !distanceMeters.isFinite) {
@@ -66,7 +69,7 @@ class ReferencePerformance {
     if (!referencePaceInRange(distanceMeters, seconds, params)) {
       return ReferenceProblem.paceOutOfRange;
     }
-    if (calendarDay(date).isAfter(calendarDay(now))) {
+    if (calendarDate(date).isAfter(calendarDate(today))) {
       return ReferenceProblem.dateInFuture;
     }
     return null;
@@ -119,7 +122,7 @@ ReferencePerformance? _newest(Iterable<ReferencePerformance> all) {
       best = r;
       continue;
     }
-    final c = calendarDay(r.date).compareTo(calendarDay(best.date));
+    final c = calendarDate(r.date).compareTo(calendarDate(best.date));
     if (c > 0 || (c == 0 && r.createdAt.isAfter(best.createdAt))) best = r;
   }
   return best;

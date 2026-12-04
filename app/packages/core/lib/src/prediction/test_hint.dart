@@ -1,3 +1,4 @@
+import '../../ports/clock.dart';
 import '../calendar/calendar_day.dart';
 import 'performance_prediction.dart';
 import 'prediction_level.dart';
@@ -11,11 +12,12 @@ import 'prediction_run.dart';
 /// die Läufe zählen dann nicht). Ohne Plan (`null`) gilt die Ersatzregel: mindestens
 /// [PredictionParameters.testHintMinimumRuns] Läufe in den letzten
 /// [PredictionParameters.testHintWindowDays] Tagen und ein Lauf von
-/// mindestens 30 min darin (Annahme WP20). Ohne Hinweis bleibt nur der Grund.
+/// mindestens 30 min darin (Annahme WP20). Tage zählen in der Zone von [clock]. Ohne Hinweis bleibt nur der Grund.
 /// Eine selbst eingetragene Zeit bleibt immer möglich.
 bool showFiveKilometerTestHint({
   required PerformancePrediction prediction,
   required DateTime now,
+  required Clock clock,
   required Iterable<PredictionRun> runs,
   bool? planAllowsTest,
   PredictionParameters parameters = const PredictionParameters(),
@@ -26,10 +28,11 @@ bool showFiveKilometerTestHint({
     return false;
   }
   if (planAllowsTest != null) return planAllowsTest;
+  final today = calendarDay(now, clock);
   var count = 0;
   var longest = 0.0;
   for (final r in runs) {
-    final age = daysBetween(r.date, now);
+    final age = daysBetweenDates(r.date, today);
     if (age < 0 || age >= p.testHintWindowDays) continue;
     count++;
     if (r.movingSeconds > longest) longest = r.movingSeconds;
