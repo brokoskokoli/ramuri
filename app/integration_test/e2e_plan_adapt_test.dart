@@ -15,6 +15,10 @@
 // "Kraft Beine/Hüfte", "mittel", gestern ueber den Verlauf; "adaptiv" lockert
 // die harte Einheit von heute mit Begruendung, "fix" stellt sie her und
 // "Heute" zeigt Text 1 mit "Locker laufen", Loeschen nimmt den Hinweis weg.
+// Danach eigener Fall Morgenfrage "Beine" (FR-0225, PAR-244): bei "adaptiv"
+// macht Angabe 5 die harte Einheit von heute locker (Grund legFeeling,
+// Begruendung im Plan), Angabe 3 holt sie zurueck; bei "fix" zeigt Angabe 5
+// nur den Hinweis mit "Locker laufen", der Plan bleibt; Angabe wird geloescht.
 // Ausgabe: Zeilen "E2E_<zeit> ...", synthetische Werte. Marker "SHOT <name>".
 import 'package:core/core.dart';
 import 'package:flutter/material.dart';
@@ -115,6 +119,42 @@ Future<DateTime> _seedPlan(
 }
 
 bool _any(DateTime _) => true;
+
+/// Wartet, bis die Einheit am Ortstag [d] [ok] erfuellt (die Pruefung laeuft
+/// nach dem Tippen im Hintergrund).
+Future<void> _waitKind(
+  WidgetTester t,
+  StorageSession s,
+  DateTime d,
+  bool Function(PlanUnit u) ok,
+  String what,
+) async {
+  final end = DateTime.now().add(const Duration(seconds: 40));
+  while (true) {
+    final u = await _unit(t, s, d);
+    if (u != null && ok(u)) return;
+    if (DateTime.now().isAfter(end)) fail('nach 40 s nicht erreicht: $what');
+    await pumpFor(t, const Duration(milliseconds: 200));
+  }
+}
+
+/// Stufe [level] der Morgenfrage "Beine" ist als gewaehlt dargestellt.
+bool _legsSelected(int level) => find
+    .descendant(
+      of: find.byKey(Key('home_legs_level_$level')),
+      matching: find.byType(FilledButton),
+    )
+    .evaluate()
+    .isNotEmpty;
+
+/// Keine Stufe der Morgenfrage "Beine" ist als gewaehlt dargestellt.
+bool _legsNoneSelected() => find
+    .descendant(
+      of: find.byKey(const Key('home_legs_card')),
+      matching: find.byType(FilledButton),
+    )
+    .evaluate()
+    .isEmpty;
 
 Future<PlanUnit?> _unit(WidgetTester t, StorageSession s, DateTime d) =>
     t.runAsync<PlanUnit?>(() => (s as PlanStorage).plans.unitOn(_planDay(d)));
@@ -332,6 +372,137 @@ void main() {
         'Karte nach plan_change_seen weg',
       );
       log('L4 ok');
+    }),
+  );
+
+  testWidgets(
+    'Morgenfrage Beine: adaptiv lockert bei 5 mit Begruendung, 3 holt die '
+    'harte Einheit zurueck, fix zeigt bei 5 nur den Hinweis',
+    reportingFailures((t) async {
+      step('PLANLEGSFEEL F0 start');
+      final w = buildWorld();
+      await startApp(t, w);
+      await setupIfShown(t);
+      final s = await session(t, w);
+      await t.pumpWidget(const SizedBox());
+      await pumpFor(t, const Duration(seconds: 1));
+      final today = _today(w.deps.clock);
+      final d = (await t.runAsync(() => _seedPlan(s, today)))!;
+      final clock = _FixedClock(_at(d, 0, 9));
+      log('F0 harter_tag=${_planDay(d).toIso8601String().substring(0, 10)}');
+      final store = SettingsPlanAdaptationStore(s.settings);
+      await t.runAsync(() async {
+        await s.settings.set(
+          planLastCheckDayKey,
+          isoDay(_planDay(d)),
+          at: clock.now(),
+        );
+        await store.set(PlanAdaptationMode.adaptive, at: clock.now());
+      });
+      final hard = (await _unit(t, s, d))!;
+      expect(hard.isHard, isTrue, reason: 'F0 harte Einheit heute');
+      expect(
+        await t.runAsync(
+          () => (s as LegFeelingStorage).legFeelings.legFeeling(_planDay(d)),
+        ),
+        isNull,
+        reason: 'F0 keine Angabe',
+      );
+
+      step('PLANLEGSFEEL F1 adaptiv_5');
+      final w1 = buildWorld(clock: clock);
+      await startApp(t, w1);
+      await waitFor(t, () => has('home_overview'), 'Heute');
+      await waitFor(t, () => has('home_legs_card'), 'Karte home_legs_card');
+      expect(
+        (await _unit(t, s, d))!.isHard,
+        isTrue,
+        reason: 'F1 ohne Angabe bleibt die Einheit hart',
+      );
+      await tapKey(t, 'home_legs_level_5');
+      await _waitKind(t, s, d, (u) => !u.isHard, 'locker nach Angabe 5');
+      expect(
+        (await _history(t, s)).last.reason,
+        planReasonLegFeeling,
+        reason: 'F1 Grund',
+      );
+      expect(
+        (await _unit(t, s, d))!.kind,
+        PlanUnitKind.easy,
+        reason: 'F1 lockerer Lauf heute',
+      );
+      await tapKey(t, 'home_plan');
+      await waitFor(t, () => has('plan_change_reason'), 'Begruendung im Plan');
+      final l = AppLocalizations.of(
+        t.element(find.byKey(const Key('plan_change_reason'))),
+      );
+      log('F1 grund=${txt('plan_change_reason')}');
+      expect(txt('plan_change_reason'), contains(l.planAdaptReasonLegFeeling));
+      await shot(t, 'f1_plan');
+
+      step('PLANLEGSFEEL F2 adaptiv_3');
+      await tapKey(t, 'home_today');
+      await waitFor(t, () => has('home_legs_card'), 'Karte home_legs_card');
+      await tapKey(t, 'home_legs_level_3');
+      await waitFor(t, () => _legsSelected(3), 'home_legs_level_3 gewaehlt');
+      await _waitKind(t, s, d, (u) => u.isHard, 'hart nach Angabe 3');
+      expect(
+        (await _unit(t, s, d))!.kind,
+        hard.kind,
+        reason: 'F2 urspruengliche Art',
+      );
+
+      step('PLANLEGSFEEL F3 fix_5');
+      await t.runAsync(
+        () => store.set(PlanAdaptationMode.fixed, at: clock.now()),
+      );
+      final versions = (await _history(t, s)).length;
+      await tapKey(t, 'home_legs_level_5');
+      await waitFor(t, () => _legsSelected(5), 'home_legs_level_5 gewaehlt');
+      await waitFor(
+        t,
+        () => has('home_recovery_easy'),
+        'Hinweis mit home_recovery_easy',
+      );
+      log('F3 hinweis=${txt('home_recovery_text')}');
+      expect(
+        txt('home_recovery_text'),
+        l.recoveryLegFeelingMuchWorse,
+        reason: 'F3 Text Stufe 5, fix',
+      );
+      expect(
+        (await _unit(t, s, d))!.kind,
+        hard.kind,
+        reason: 'F3 Plan bleibt bei fix',
+      );
+      expect(
+        await _history(t, s),
+        hasLength(versions),
+        reason: 'F3 fix schreibt keine Fassung',
+      );
+      await shot(t, 'f3_heute');
+
+      // Aufraeumen: Angabe loeschen (der naechste Fall beginnt ohne Angabe,
+      // Modus bleibt "fix" wie die Vorgabe), Karte "Plan angepasst" als
+      // gesehen bestaetigen.
+      await tapKey(t, 'home_legs_level_5');
+      await waitFor(t, _legsNoneSelected, 'keine Stufe mehr gewaehlt');
+      expect(
+        await t.runAsync(
+          () => (s as LegFeelingStorage).legFeelings.legFeeling(_planDay(d)),
+        ),
+        isNull,
+        reason: 'F4 Angabe geloescht',
+      );
+      if (has('plan_change_seen')) {
+        await tapKey(t, 'plan_change_seen');
+        await waitFor(
+          t,
+          () => !has('plan_change_card'),
+          'Karte nach plan_change_seen weg',
+        );
+      }
+      log('F4 ok');
     }),
   );
 

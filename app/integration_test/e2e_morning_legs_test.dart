@@ -2,12 +2,7 @@
 // Karte zu jeder Uhrzeit; eine Stufe wird gespeichert, dieselbe Stufe erneut
 // loescht sie, „Beschwerden melden“ oeffnet den Ablauf des Warnsignals
 // (FR-0203) und wird abgebrochen, nach einem Neustart der App steht die
-// Angabe von heute noch. Zweiter Fall (PAR-244): feste Planlage mit
-// Intervallen heute; bei „adaptiv“ macht Angabe 5 daraus einen lockeren Lauf
-// mit Begruendung im Plan, Angabe 3 holt die harte Einheit zurueck; bei „fix“
-// zeigt Angabe 5 nur den Hinweis mit „Locker laufen“, der Plan bleibt. Am Ende
-// werden Angabe, Modus und Einheiten wiederhergestellt.
-// Gepruft wird gegen den Speicher und sichtbare Keys.
+// Angabe von heute noch. Gepruft wird gegen den Speicher und sichtbare Keys.
 // Laeuft in der Sammlung (all_test.dart). Synthetische Daten, Ausgabe nur
 // Zaehler.
 import 'package:core/core.dart';
@@ -15,7 +10,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:running_app/features/plan/plan_controller.dart';
-import 'package:running_app/l10n/app_localizations.dart';
 import 'package:running_app/system_clock.dart';
 
 import 'support/e2e_support.dart';
@@ -70,103 +64,6 @@ Future<void> _ensurePlan(WidgetTester t, StorageSession s) async {
     ),
   );
   c.dispose();
-}
-
-/// Schreibt eine Fassung, in der die Einheit von heute [kind] ist (bzw. die
-/// Einheiten [units] ab heute, wenn gesetzt); sonst wie die letzte Fassung.
-/// Fehlt heute eine Einheit, wird bei [kind] eine eingefuegt.
-/// Ergebnis: die Einheiten ab heute vor dem Schreiben (zum Wiederherstellen).
-Future<List<PlanUnit>> _writeToday(
-  StorageSession s, {
-  PlanUnitKind? kind,
-  List<PlanUnit>? units,
-}) async {
-  final plans = (s as PlanStorage).plans;
-  final last = (await plans.history()).last;
-  final all = await plans.unitsBetween(
-    planDay(last.inputs.anchor),
-    planFarFuture,
-  );
-  final today = _today();
-  final fromToday = [
-    for (final u in all)
-      if (!u.day.isBefore(today)) u,
-  ];
-  final base = [...(units ?? fromToday)];
-  // Ist heute kein Lauftag (Lauftage des Ziels), gibt es keine Einheit von
-  // heute: dann eine einfuegen, Phase und Woche von der naechsten Einheit.
-  if (kind != null && !base.any((u) => u.day == today)) {
-    final ref = fromToday.isNotEmpty ? fromToday.first : all.last;
-    base
-      ..add(
-        PlanUnit(
-          day: today,
-          kind: kind,
-          phase: ref.phase,
-          weekIndex: ref.weekIndex,
-          minutes: 45,
-          segments: const [],
-        ),
-      )
-      ..sort((a, b) => a.day.compareTo(b.day));
-  }
-  await plans.writeVersion(
-    PlanVersionDraft(
-      createdAt: _clock.now(),
-      validFrom: today,
-      trigger: last.trigger,
-      reason: last.reason,
-      version: last.version,
-      inputs: last.inputs,
-      summary: last.summary,
-      units: [
-        for (final u in base)
-          if (kind != null && u.day == today)
-            // Offen und nicht festgehalten, damit die Lockerung greifen darf.
-            PlanUnit(
-              day: u.day,
-              kind: kind,
-              phase: u.phase,
-              weekIndex: u.weekIndex,
-              minutes: u.minutes,
-              segments: u.segments,
-            )
-          else
-            PlanUnit(
-              day: u.day,
-              kind: u.kind,
-              phase: u.phase,
-              weekIndex: u.weekIndex,
-              minutes: u.minutes,
-              segments: u.segments,
-              pinned: u.pinned,
-              fixed: u.fixed,
-            ),
-      ],
-      readState: planUnitsFingerprint(all),
-    ),
-  );
-  return fromToday;
-}
-
-Future<PlanUnit?> _unitToday(WidgetTester t, StorageSession s) =>
-    t.runAsync<PlanUnit?>(() => (s as PlanStorage).plans.unitOn(_today()));
-
-/// Wartet, bis die Einheit von heute [ok] erfuellt (Pruefung laeuft nach dem
-/// Tippen im Hintergrund).
-Future<void> _waitUnit(
-  WidgetTester t,
-  StorageSession s,
-  bool Function(PlanUnit u) ok,
-  String what,
-) async {
-  final end = DateTime.now().add(const Duration(seconds: 40));
-  while (true) {
-    final u = await _unitToday(t, s);
-    if (u != null && ok(u)) return;
-    if (DateTime.now().isAfter(end)) fail('nach 40 s nicht erreicht: $what');
-    await pumpFor(t, const Duration(milliseconds: 200));
-  }
 }
 
 void main() {
@@ -249,100 +146,4 @@ void main() {
     await waitFor(t, _noneSelected, 'home_legs_level_2 nicht mehr gewaehlt');
     expect(await _stored(t, s2), isNull);
   }, timeout: const Timeout(Duration(minutes: 5)));
-
-  testWidgets(
-    'Morgenfrage Beine wirkt auf den Plan: adaptiv lockert bei 5, 3 holt '
-    'die harte Einheit zurueck, fix zeigt bei 5 nur den Hinweis',
-    (t) async {
-      step('LEGSPLAN start');
-      final w = buildWorld();
-      await startApp(t, w);
-      await setupIfShown(t);
-      final s = await session(t, w);
-      await _ensurePlan(t, s);
-      final store = SettingsPlanAdaptationStore(s.settings);
-      final mode = (await t.runAsync(store.read))!;
-      await t.runAsync(
-        () =>
-            (s as LegFeelingStorage).legFeelings.setLegFeeling(_today(), null),
-      );
-      // Feste Planlage: heute Intervalle, offen; Modus „adaptiv“.
-      final original = (await t.runAsync(
-        () => _writeToday(s, kind: PlanUnitKind.intervals),
-      ))!;
-      await t.runAsync(
-        () => store.set(PlanAdaptationMode.adaptive, at: _clock.now()),
-      );
-      final w1 = buildWorld();
-      await startApp(t, w1);
-      await setupIfShown(t);
-      final s1 = await session(t, w1);
-      await waitFor(t, () => has('home_legs_card'), 'Karte home_legs_card');
-      expect((await _unitToday(t, s1))!.kind, PlanUnitKind.intervals);
-
-      step('LEGSPLAN adaptiv_5');
-      await tapKey(t, 'home_legs_level_5');
-      await _waitUnit(
-        t,
-        s1,
-        (u) => u.kind == PlanUnitKind.easy,
-        'lockerer Lauf nach Angabe 5',
-      );
-      final h = await t.runAsync(() => (s1 as PlanStorage).plans.history());
-      expect(h!.last.reason, planReasonLegFeeling);
-      await tapKey(t, 'home_plan');
-      await waitFor(t, () => has('plan_change_reason'), 'Begruendung im Plan');
-      final l = AppLocalizations.of(
-        t.element(find.byKey(const Key('plan_change_reason'))),
-      );
-      expect(txt('plan_change_reason'), contains(l.planAdaptReasonLegFeeling));
-      log('LEGSPLAN gelockert');
-
-      step('LEGSPLAN adaptiv_3');
-      await tapKey(t, 'home_today');
-      await waitFor(t, () => has('home_legs_card'), 'Karte home_legs_card');
-      await tapKey(t, 'home_legs_level_3');
-      await waitFor(t, () => _shownSelected(3), 'home_legs_level_3 gewaehlt');
-      await _waitUnit(
-        t,
-        s1,
-        (u) => u.kind == PlanUnitKind.intervals,
-        'harte Einheit nach Angabe 3',
-      );
-
-      step('LEGSPLAN fix_5');
-      await t.runAsync(
-        () => store.set(PlanAdaptationMode.fixed, at: _clock.now()),
-      );
-      final versions = (await t.runAsync(
-        () => (s1 as PlanStorage).plans.history(),
-      ))!.length;
-      await tapKey(t, 'home_legs_level_5');
-      await waitFor(t, () => _shownSelected(5), 'home_legs_level_5 gewaehlt');
-      await waitFor(
-        t,
-        () => has('home_recovery_easy'),
-        'Hinweis mit home_recovery_easy',
-      );
-      expect(
-        txt('home_recovery_text'),
-        l.recoveryLegFeelingMuchWorse,
-        reason: 'Text Stufe 5, fix',
-      );
-      expect((await _unitToday(t, s1))!.kind, PlanUnitKind.intervals);
-      expect(
-        (await t.runAsync(() => (s1 as PlanStorage).plans.history()))!,
-        hasLength(versions),
-        reason: 'fix schreibt keine Fassung',
-      );
-      log('LEGSPLAN fix_hinweis');
-
-      // Aufraeumen: Angabe loeschen, Modus und Einheiten wiederherstellen.
-      await tapKey(t, 'home_legs_level_5');
-      await waitFor(t, _noneSelected, 'home_legs_level_5 nicht mehr gewaehlt');
-      await t.runAsync(() => store.set(mode, at: _clock.now()));
-      await t.runAsync(() => _writeToday(s1, units: original));
-    },
-    timeout: const Timeout(Duration(minutes: 5)),
-  );
 }
