@@ -153,7 +153,8 @@ class MethodChannelHealthConnect implements HealthConnectPort {
   static double? _rpe(Object? v) {
     if (v is! num) return null;
     final d = v.toDouble();
-    return d.isFinite && d >= 0 && d <= 10 ? d : null;
+    // NaN und ±∞ fallen durch die Vergleiche.
+    return d >= 0 && d <= 10 ? d : null;
   }
 
   /// `[startMs, endMs, type, repetitions, setIndex, weightKg, rpe]`. Ausgelassen (`null`) wird ein Abschnitt mit
