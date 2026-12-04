@@ -859,6 +859,204 @@ void main() {
     });
   });
 
+  group('Morgenfrage „Beine“ auf „Heute“ (PAR-244)', () {
+    const text1 =
+        'Du hast deine Beine heute als schlechter als sonst angegeben. Du '
+        'kannst die Einheit heute auch locker laufen oder kürzen.';
+    const text2 =
+        'Du hast deine Beine heute als viel schlechter als sonst angegeben. '
+        'Für heute wird ein lockerer Lauf empfohlen. Die geplante Einheit '
+        'kannst du auf einen anderen Tag legen.';
+    const text3 =
+        'Du hast deine Beine heute als viel schlechter als sonst angegeben. '
+        'Den langen Lauf heute kannst du kürzen oder auf einen anderen Tag '
+        'legen.';
+    const text4 =
+        'Du hast deine Beine heute als viel schlechter als sonst angegeben, '
+        'deshalb ist die harte Einheit heute ein lockerer Lauf.';
+    final today = DateTime.utc(2026, 11, 11);
+
+    Future<void> adaptive(StorageSession s) =>
+        SettingsPlanAdaptationStore(s.settings)
+            .set(PlanAdaptationMode.adaptive, at: _now);
+    Future<void> feel(StorageSession s, LegFeeling? f) =>
+        (s as LegFeelingStorage).legFeelings.setLegFeeling(today, f);
+
+    testWidgets('„fix“, harte Einheit, Angabe 5: Text 2 mit „Locker '
+        'laufen“, Beleg nur die Stufe; Bestätigen ersetzt die Einheit wie '
+        'bei PAR-179', (tester) async {
+      final d = Device();
+      final s = await _preopen(d);
+      await _hardToday(s);
+      await feel(s, LegFeeling.muchWorse);
+      final versions = (await _history(s)).length;
+      await d.start(tester, const Locale('de'));
+      expect(text('home_recovery_text'), text2);
+      expect(await _history(s), hasLength(versions));
+      await tester.ensureVisible(key('home_recovery_basis'));
+      await tester.tap(key('home_recovery_basis'));
+      await tester.pumpAndSettle();
+      expect(
+        text('home_recovery_basis_0'),
+        'Beine heute angegeben: Stufe 5 von 5.',
+      );
+      expect(key('home_recovery_basis_1'), findsNothing);
+      await tester.tap(key('home_recovery_basis_close'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('home_recovery_easy'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('home_easy_confirm'));
+      await tester.pumpAndSettle();
+      expect((await plansOf(s).unitOn(today))!.kind, PlanUnitKind.easy);
+    });
+
+    for (final adapt in [false, true]) {
+      final mode = adapt ? 'adaptiv' : 'fix';
+      testWidgets('$mode, harte Einheit, Angabe 4: Text 1 mit „Locker '
+          'laufen“, der Plan bleibt', (tester) async {
+        final d = Device();
+        final s = await _preopen(d);
+        await _hardToday(s);
+        if (adapt) await adaptive(s);
+        await feel(s, LegFeeling.worse);
+        final versions = (await _history(s)).length;
+        await d.start(tester, const Locale('de'));
+        await _pumpSettle(tester);
+        expect(text('home_recovery_text'), text1);
+        expect(key('home_recovery_easy'), findsOne);
+        expect(await _history(s), hasLength(versions));
+        expect((await plansOf(s).unitOn(today))!.kind, PlanUnitKind.intervals);
+      });
+
+      for (final (f, t) in [
+        (LegFeeling.worse, text1),
+        (LegFeeling.muchWorse, text3),
+      ]) {
+        testWidgets('$mode, langer Lauf, Angabe ${f.level}: Text ohne Knopf, '
+            'der lange Lauf bleibt', (tester) async {
+          final d = Device();
+          final s = await _preopen(d);
+          await _kindToday(s, PlanUnitKind.long);
+          if (adapt) await adaptive(s);
+          await feel(s, f);
+          await d.start(tester, const Locale('de'));
+          await _pumpSettle(tester);
+          expect(text('home_recovery_text'), t);
+          expect(key('home_recovery_easy'), findsNothing);
+          expect((await plansOf(s).unitOn(today))!.kind, PlanUnitKind.long);
+        });
+      }
+
+      testWidgets('$mode, harte Einheit, Angabe 3: keine Karte, der Plan '
+          'bleibt', (tester) async {
+        final d = Device();
+        final s = await _preopen(d);
+        await _hardToday(s);
+        if (adapt) await adaptive(s);
+        await feel(s, LegFeeling.usual);
+        final versions = (await _history(s)).length;
+        await d.start(tester, const Locale('de'));
+        await _pumpSettle(tester);
+        expect(key('home_recovery_text'), findsNothing);
+        expect(await _history(s), hasLength(versions));
+      });
+    }
+
+    testWidgets('„adaptiv“, harte Einheit, Angabe 5: Öffnen lockert sie '
+        '(Grund legFeeling), kein Hinweis', (tester) async {
+      final d = Device();
+      final s = await _preopen(d);
+      await _hardToday(s);
+      await adaptive(s);
+      await feel(s, LegFeeling.muchWorse);
+      await d.start(tester, const Locale('de'));
+      await _pumpSettle(tester);
+      expect((await plansOf(s).unitOn(today))!.kind, PlanUnitKind.easy);
+      expect((await _history(s)).last.reason, planReasonLegFeeling);
+      expect(key('home_recovery_text'), findsNothing);
+    });
+
+    test('Begründung der Fassung (Text 4); kam die Einheit zurück, der '
+        'allgemeine Satz; als zusätzliche Lockerung bei anderem Grund '
+        'ebenfalls Text 4', () {
+      PlanVersionRecord version(String reason, bool eased) => PlanVersionRecord(
+        id: 2,
+        goalId: 1,
+        createdAt: _now,
+        validFrom: today,
+        trigger: PlanTrigger.feedback,
+        reason: reason,
+        version: const PlanVersion(),
+        inputsJson: '{}',
+        summaryJson: jsonEncode({
+          planRecoveryKey: [
+            if (eased)
+              RecoveryEased.legFeeling(
+                unit: WarningHeld(
+                  day: today,
+                  kind: PlanUnitKind.intervals,
+                  fixed: PlanUnitFixed.none,
+                  pinned: false,
+                ),
+                feeling: LegFeeling.muchWorse,
+              ).toJson(),
+          ],
+        }),
+      );
+      String reason(PlanVersionRecord v) => planChangeReasonText(
+        AppLocalizationsDe(),
+        explainPlanChange(v),
+        v,
+        previous: null,
+      );
+      expect(reason(version(planReasonLegFeeling, true)), text4);
+      expect(
+        reason(version(planReasonLegFeeling, false)),
+        'Der Plan wurde neu berechnet.',
+      );
+      expect(reason(version(planReasonReadiness, true)), contains(text4));
+    });
+
+    test('Texte de wörtlich, en übersetzt; keine Wörter aus PAR-174', () {
+      final forbidden = RegExp(
+        r'erholt|ermüdet|erholungszustand|sicher|verletzungsrisiko|'
+        r'überlastung|recovered|rested|fatigued|\bsafe|injury|overload|'
+        r'\bfit\b|verletz|muskelschaden|muscle damage|diagnos',
+        caseSensitive: false,
+      );
+      Hint hint(int level, HintAction? action) => Hint(
+        code: HintCode.legFeeling,
+        action: action,
+        evidence: [Evidence(EvidenceKey.legFeelingLevel, level)],
+      );
+      final de = AppLocalizationsDe();
+      expect(recoveryHintText(de, hint(4, HintAction.easyRun)), text1);
+      expect(recoveryHintText(de, hint(4, null)), text1);
+      expect(recoveryHintText(de, hint(5, HintAction.easyRun)), text2);
+      expect(recoveryHintText(de, hint(5, null)), text3);
+      expect(de.planAdaptReasonLegFeeling, text4);
+      final en = AppLocalizationsEn();
+      expect(
+        recoveryHintText(en, hint(5, HintAction.easyRun)),
+        'You rated your legs as much worse than usual today. An easy run is '
+        'recommended for today. You can move the planned session to another '
+        'day.',
+      );
+      for (final l in <AppLocalizations>[de, en]) {
+        final texts = [
+          recoveryHintText(l, hint(4, HintAction.easyRun)),
+          recoveryHintText(l, hint(5, HintAction.easyRun)),
+          recoveryHintText(l, hint(5, null)),
+          l.recoveryEvLegFeeling(5),
+          l.planAdaptReasonLegFeeling,
+        ];
+        for (final t in texts) {
+          expect(forbidden.hasMatch(t), isFalse, reason: t);
+        }
+      }
+    });
+  });
+
   group('Worauf beruht die heutige Einheit (FR-0179)', () {
     testWidgets('Heute zeigt die Belege zur geplanten Einheit', (tester) async {
       final d = Device();
