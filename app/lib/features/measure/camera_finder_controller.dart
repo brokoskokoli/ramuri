@@ -205,12 +205,8 @@ class CameraFinderController extends ChangeNotifier {
   void _on(PpgPreviewEvent e) {
     switch (e) {
       case PpgPreviewStarted(:final mode, :final textures):
-        // Ein zweiter Start (Rückfall in den Wechsel, PAR-227): ein voller Durchgang zählt erst
-        // ab hier; die Fenster der Kameras laufen weiter.
-        if (_mode != mode) {
-          _passed.clear();
-          _live = null;
-        }
+        // Ein zweiter Start kommt mit dem Rückfall in den Wechsel (PAR-227): Bis dahin gab es
+        // keinen Wechsel, ein voller Durchgang zählt also erst ab hier; die Fenster laufen weiter.
         _mode = mode;
         _textures = textures;
       case PpgPreviewTurn(camera: final ref):
