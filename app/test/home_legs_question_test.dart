@@ -10,6 +10,7 @@ import 'package:running_app/features/home/legs_question_card.dart';
 import 'package:running_app/features/plan/plan_controller.dart';
 import 'package:running_app/features/plan/plan_data_reader.dart';
 import 'package:running_app/features/plan/plan_recovery_trigger.dart';
+import 'package:running_app/features/readiness/readiness_service.dart';
 import 'package:running_app/features/readiness/readiness_today.dart';
 import 'package:running_app/features/recalculation/recalculation_controller.dart';
 import 'package:running_app/features/run/run_ports.dart';
@@ -485,45 +486,171 @@ void main() {
     });
   });
 
-  test('Keine Readiness: Snapshot mit und ohne Angabe 5 gleich', () async {
-    final clock = FakeClock(_at(11, 0));
-    final s = await FakeStorage().open(_appKey);
-    final recalculation = RecalculationService(
-      session: s,
-      clock: clock,
-      calculation: ValueCalculationService(
-        session: s,
-        clock: clock,
-        algorithms: AlgorithmRegistry.standard(),
-      ),
-    );
-    Future<String> snapshot() async {
-      final r = await loadReadinessToday(
-        session: s,
-        clock: clock,
-        recalculation: recalculation,
-      );
+  // FR-0225, PAR-243: Die Angabe geht in keinen Teil der Readiness ein
+  // (PAR-169 bis PAR-171K). Zwei feste Fälle, jeweils ohne und mit Angabe 5
+  // für heute: einer mit Zahl und Band, einer mit eingeschränkter
+  // Einschätzung. Die Uhr trägt den Versatz der Zone des Prozesses, weil die
+  // Readiness die Ortstage in dieser Zone bildet (Zeitzonen-Matrix des Gates).
+  group('Keine Readiness', () {
+    final now = DateTime(2026, 11, 14, 12).toUtc();
+    final offset = now.toLocal().timeZoneOffset;
+    final today = DateTime.utc(2026, 11, 14);
+    DateTime at(int i, int h) => DateTime(2026, 10, 17 + i, h).toUtc();
+
+    Future<StorageSession> open() => FakeStorage().open(_appKey);
+
+    String snapshotText(ReadinessSnapshot? r) {
       if (r == null) return 'null';
       final x = r.result;
       return [
+        r.today,
         x.state,
         x.value,
         x.band,
         x.level,
-        x.levelReasons,
+        x.levelReasons.map((e) => e.code).toList(),
         x.explanation.code,
         x.explanation.drivers,
-        x.factors.map((f) => (f.id, f.source)).toList(),
+        x.capped,
+        x.factors
+            .map((f) => (f.id, f.source, f.weight, f.score, f.mark))
+            .toList(),
         x.missing,
         x.blockers,
-        x.facts.map((f) => f.kind).toList(),
+        x.facts.map((f) => (f.kind, f.source, f.z, f.hours)).toList(),
+        x.markedFacts.map((f) => (f.kind, f.source, f.z)).toList(),
+        x.missingReasons,
         r.extended,
       ].join('|');
     }
 
-    final before = await snapshot();
-    await _legs(s).setLegFeeling(_day, LegFeeling.muchWorse);
-    expect(await snapshot(), before);
+    /// Lädt ohne und mit Angabe 5 für heute; liefert beide Snapshots.
+    Future<(ReadinessSnapshot?, ReadinessSnapshot?)> withAndWithout(
+      StorageSession s,
+      Future<ReadinessSnapshot?> Function() load,
+    ) async {
+      final before = await load();
+      await _legs(s).setLegFeeling(today, LegFeeling.muchWorse);
+      expect(await _legs(s).legFeeling(today), LegFeeling.muchWorse);
+      final after = await load();
+      return (before, after);
+    }
+
+    test('Fall mit Zahl (Health Connect, Einwilligung): Wert, Band und '
+        'Stufe gleich', () async {
+      final clock = FakeClock(now, utcOffset: offset);
+      final s = await open();
+      final h = (s as HealthStorage).health;
+      await h.upsertValues([
+        for (var i = 0; i < 29; i++)
+          HealthRecord(
+            kind: HealthDataKind.hrvRmssd,
+            id: 'hrv$i',
+            origin: 'app.a',
+            start: at(i, 3),
+            end: at(i, 3),
+            value: 40.0 + (i % 6) * 3,
+            unit: 'ms',
+          ),
+        for (var i = 0; i < 29; i++)
+          HealthRecord(
+            kind: HealthDataKind.restingHeartRate,
+            id: 'rhr$i',
+            origin: 'app.a',
+            start: at(i, 7),
+            end: at(i, 7),
+            value: 55.0 + (i % 5) * 2,
+            unit: 'bpm',
+          ),
+      ]);
+      await h.upsertSleep([
+        for (var i = 0; i < 29; i++)
+          HealthRecord(
+            kind: HealthDataKind.sleep,
+            id: 'sl$i',
+            origin: 'app.a',
+            start: at(i - 1, 22),
+            end: at(i, 6),
+          ),
+      ]);
+      for (final k in const [
+        HealthDataKind.hrvRmssd,
+        HealthDataKind.restingHeartRate,
+        HealthDataKind.sleep,
+      ]) {
+        await s.consents.set(healthSourceKey(k), ConsentState.granted, at: now);
+      }
+      final recalculation = RecalculationService(
+        session: s,
+        clock: clock,
+        calculation: ValueCalculationService(
+          session: s,
+          clock: clock,
+          algorithms: AlgorithmRegistry.standard(),
+        ),
+      );
+      final (before, after) = await withAndWithout(
+        s,
+        () => loadReadinessToday(
+          session: s,
+          clock: clock,
+          recalculation: recalculation,
+        ),
+      );
+      expect(before!.result.state, ReadinessState.number);
+      expect(before.result.value, isNotNull);
+      expect(before.result.band, isNotNull);
+      expect(after!.result.state, ReadinessState.number);
+      expect(after.result.value, before.result.value);
+      expect(after.result.band, before.result.band);
+      expect(after.result.level, before.result.level);
+      expect(snapshotText(after), snapshotText(before));
+    });
+
+    test('Fall mit eingeschränkter Einschätzung (Kamera, gesperrt): '
+        'Tatsachen gleich', () async {
+      final clock = FakeClock(now, utcOffset: offset);
+      final s = await open();
+      for (var i = 0; i < 29; i++) {
+        final t = DateTime(2026, 10, 17 + i, 7);
+        await (s as MorningStorage).morning.add(
+          MorningMeasurement(
+            measuredAt: t.toUtc(),
+            utcOffset: t.timeZoneOffset,
+            posture: RestingPosture.lying,
+            deviceManufacturer: 'H',
+            deviceModel: 'M1',
+            method: 'ppg',
+            methodVersion: 1,
+            quality: PpgQuality.good,
+            restingHrBpm: 55.0 + (i % 5) * 2,
+            rmssdMs: 40.0 + (i % 6) * 3,
+            timingNoiseMs: 10,
+            cameraIntervalsMs: const [],
+            beforeValidation: false,
+            outsideWindow: false,
+          ),
+        );
+      }
+      // Morgenmessung freigeschaltet, aber ohne Opt-in und mit „nicht
+      // bestandenem“ Ruhepuls: beide Kamerareihen sind nur markierte
+      // Tatsachen (PAR-171K), die Einschätzung bleibt eingeschränkt.
+      final service = ReadinessService(
+        session: s,
+        clock: clock,
+        validationState: const {
+          ValidationQuantity.restingHr: ValidationState.failed,
+          ValidationQuantity.lnRmssdSupine: ValidationState.passed,
+        },
+      );
+      final (before, after) = await withAndWithout(s, service.load);
+      expect(before!.result.state, ReadinessState.limited);
+      expect(before.result.value, isNull);
+      expect(before.result.markedFacts, isNotEmpty);
+      expect(after!.result.state, ReadinessState.limited);
+      expect(after.result.value, isNull);
+      expect(snapshotText(after), snapshotText(before));
+    });
   });
 
   // FR-0225, PAR-243: Wortlaut der Frage und der Stufen; keine Wörter aus
