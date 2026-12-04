@@ -77,7 +77,7 @@ void main() {
         utcOffset: const Duration(hours: 2),
       );
       final r = (await reader.load()).single;
-      expect(calendarDay(r.date), DateTime.utc(2030, 1, 6));
+      expect(r.date, DateTime.utc(2030, 1, 6));
     });
 
     test(

@@ -104,8 +104,7 @@ extension PlanGoalWorkflow on PlanWorkflowService {
     PlanWorkflowEvents events = PlanWorkflowEvents.none,
   }) async {
     final existed = await _goals.goal() != null;
-    // Zeitpunkt statt Ortstag: `validate` liest ihn im Ortstag.
-    await _goals.save(goal, today: clock.now());
+    await _goals.save(goal, today: _today());
     events.stored();
     try {
       final saved = await _goals.goal();
@@ -211,7 +210,7 @@ extension PlanGoalWorkflow on PlanWorkflowService {
   ) async {
     if (warning != null || history.isEmpty) return false;
     return planFeedbackDue(
-      created: calendarDay(history.first.createdAt),
+      created: calendarDay(history.first.createdAt, clock),
       lastAnswer: planParseDay(await session.settings.get(planFeedbackKey)),
       today: today,
       pauseOpen: await pauseQuestionOpen(),

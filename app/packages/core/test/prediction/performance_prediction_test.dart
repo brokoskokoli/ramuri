@@ -1,8 +1,12 @@
 import 'package:core/core.dart';
+import 'package:core/fakes.dart';
 import 'package:test/test.dart';
 
-final now = DateTime(2026, 11, 9, 12);
-DateTime day(int ago) => DateTime(2026, 11, 9 - ago, 8);
+/// Uhr in UTC: Kalendertage der Zeitpunkte sind ihre UTC-Tage.
+final _utc = FakeClock(DateTime.utc(2026));
+
+final now = DateTime.utc(2026, 11, 9, 12);
+DateTime day(int ago) => DateTime.utc(2026, 11, 9 - ago, 8);
 
 ReferencePerformance ref({
   ReferenceKind kind = ReferenceKind.race,
@@ -16,7 +20,7 @@ ReferencePerformance ref({
   distanceMeters: meters,
   seconds: seconds,
   date: day(age),
-  createdAt: createdAt ?? DateTime(2026, 1, 1),
+  createdAt: createdAt ?? DateTime.utc(2026, 1, 1),
   runId: runId,
 );
 
@@ -52,6 +56,7 @@ DistancePrediction predict10k(
   ReferencePerformance r,
   List<PredictionRun> runs,
 ) => predictPerformance(
+  clock: _utc,
   now: now,
   references: [r],
   runs: runs,
@@ -109,6 +114,7 @@ void main() {
 
     test('Prognose für alle vier Distanzen aus 5 km in 25 min', () {
       final p = predictPerformance(
+        clock: _utc,
         now: now,
         references: [ref(meters: 5000, seconds: 1500)],
         runs: dense(10),
@@ -135,7 +141,12 @@ void main() {
 
   group('nicht bestimmbar (PAR-143)', () {
     test('keine Referenz: keine Zeit, Grund', () {
-      final p = predictPerformance(now: now, references: [], runs: dense(30));
+      final p = predictPerformance(
+        clock: _utc,
+        now: now,
+        references: [],
+        runs: dense(30),
+      );
       for (final d in p.distances) {
         expect(d.seconds, isNull);
         expect(d.level, PredictionLevel.notDeterminable);
@@ -146,6 +157,7 @@ void main() {
 
     test('VO2max allein ergibt keine Zeit (FR-0134)', () {
       final p = predictPerformance(
+        clock: _utc,
         now: now,
         references: [],
         runs: dense(30),
@@ -161,11 +173,13 @@ void main() {
 
     test('VO2max neben einer Referenz ändert die Zeit nicht', () {
       final a = predictPerformance(
+        clock: _utc,
         now: now,
         references: [ref()],
         runs: dense(10),
       );
       final b = predictPerformance(
+        clock: _utc,
         now: now,
         references: [ref()],
         runs: dense(10),
@@ -232,6 +246,7 @@ void main() {
         (ref(age: -1), ReferenceProblem.dateInFuture),
       ]) {
         final all = predictPerformance(
+          clock: _utc,
           now: now,
           references: [bad],
           runs: dense(10),
@@ -275,6 +290,7 @@ void main() {
       // Prognose: eine unplausible Referenz (gespeichert oder importiert)
       // trägt nicht, die Anzeige nennt sie „ungültig“ mit Grund (K49).
       final all = predictPerformance(
+        clock: _utc,
         now: now,
         references: [ref(seconds: 999 * 3600)],
         runs: dense(10),
@@ -285,6 +301,7 @@ void main() {
       expect(p.seconds, isNull);
       // Ohne gespeicherte Referenz: keine Referenz, kein Grund.
       final none = predictPerformance(
+        clock: _utc,
         now: now,
         references: [],
         runs: dense(10),
@@ -309,6 +326,7 @@ void main() {
       expect(activeReference([valid, slow, fast]), same(valid));
       expect(activeReference([slow, fast]), isNull);
       final p = predictPerformance(
+        clock: _utc,
         now: now,
         references: [valid, slow],
         runs: dense(30),
@@ -321,6 +339,7 @@ void main() {
       );
       expect(
         predictPerformance(
+          clock: _utc,
           now: now,
           references: [valid, slow],
           runs: dense(30),
@@ -369,6 +388,7 @@ void main() {
     test('5-km-Referenz: Marathon nennt „immer vorläufig“, '
         'Halbmarathon das Verhältnis (PAR-144)', () {
       final all = predictPerformance(
+        clock: _utc,
         now: now,
         references: [ref(meters: 5000, seconds: 1500, age: 0)],
         runs: dense(10, seconds: 4000),
@@ -487,6 +507,7 @@ void main() {
 
     test('die 60 % beziehen sich auf die Zeit der Ziel-Distanz', () {
       final p = predictPerformance(
+        clock: _utc,
         now: now,
         references: [ref(age: 10, seconds: 3000)],
         runs: [...dense(10), run(5, seconds: 1900)],
@@ -540,6 +561,7 @@ void main() {
       for (final kind in ReferenceKind.values) {
         for (final m in [5000.0, 10000.0, 21097.5, 42195.0]) {
           final p = predictPerformance(
+            clock: _utc,
             now: now,
             references: [ref(kind: kind, meters: m, age: 0, seconds: m * 0.36)],
             runs: runs,
@@ -554,6 +576,7 @@ void main() {
         }
       }
       final best = predictPerformance(
+        clock: _utc,
         now: now,
         references: [ref(meters: 42195, seconds: 14400, age: 0)],
         runs: runs,
@@ -574,6 +597,7 @@ void main() {
             var previous = PredictionLevel.good.index;
             for (var age = 0; age <= 200; age++) {
               final p = predictPerformance(
+                clock: _utc,
                 now: now,
                 references: [
                   ref(
@@ -600,9 +624,9 @@ void main() {
 
   group('Referenz', () {
     test('jüngste nach Datum, bei gleichem Datum zuletzt angelegt', () {
-      final a = ref(age: 20, createdAt: DateTime(2026, 5, 1));
-      final b = ref(age: 10, createdAt: DateTime(2026, 4, 1));
-      final c = ref(age: 10, createdAt: DateTime(2026, 6, 1), meters: 5000);
+      final a = ref(age: 20, createdAt: DateTime.utc(2026, 5, 1));
+      final b = ref(age: 10, createdAt: DateTime.utc(2026, 4, 1));
+      final c = ref(age: 10, createdAt: DateTime.utc(2026, 6, 1), meters: 5000);
       expect(activeReference([a, b]), same(b));
       expect(activeReference([a, b, c]), same(c));
       expect(activeReference([c, b, a]), same(c));
@@ -636,6 +660,7 @@ void main() {
   group('Metadaten (FR-0053)', () {
     test('alle Angaben abrufbar', () {
       final p = predictPerformance(
+        clock: _utc,
         now: now,
         references: [ref(age: 10)],
         runs: [run(1), run(2), run(60)],
@@ -658,6 +683,7 @@ void main() {
 
     test('ohne Referenz: keine Messungen, kein Zeitraum', () {
       final m = predictPerformance(
+        clock: _utc,
         now: now,
         references: [],
         runs: dense(10),
@@ -679,7 +705,7 @@ void main() {
 
   group('Hinweis 5-km-Test (PAR-117)', () {
     PerformancePrediction none(List<PredictionRun> runs) =>
-        predictPerformance(now: now, references: [], runs: runs);
+        predictPerformance(clock: _utc, now: now, references: [], runs: runs);
     List<PredictionRun> twelve({double longest = 1800}) => [
       for (var i = 0; i < 11; i++) run(i * 2),
       run(5, seconds: longest),
@@ -688,21 +714,36 @@ void main() {
     test('12 Läufe und 30 min: Hinweis', () {
       final r = twelve();
       expect(
-        showFiveKilometerTestHint(prediction: none(r), now: now, runs: r),
+        showFiveKilometerTestHint(
+          clock: _utc,
+          prediction: none(r),
+          now: now,
+          runs: r,
+        ),
         isTrue,
       );
     });
     test('11 Läufe: kein Hinweis', () {
       final r = twelve()..removeAt(0);
       expect(
-        showFiveKilometerTestHint(prediction: none(r), now: now, runs: r),
+        showFiveKilometerTestHint(
+          clock: _utc,
+          prediction: none(r),
+          now: now,
+          runs: r,
+        ),
         isFalse,
       );
     });
     test('29:59 min: kein Hinweis', () {
       final r = twelve(longest: 1799);
       expect(
-        showFiveKilometerTestHint(prediction: none(r), now: now, runs: r),
+        showFiveKilometerTestHint(
+          clock: _utc,
+          prediction: none(r),
+          now: now,
+          runs: r,
+        ),
         isFalse,
       );
     });
@@ -710,20 +751,40 @@ void main() {
       final base = [for (var i = 0; i < 11; i++) run(i), run(5, seconds: 1800)];
       final in27 = [...base.sublist(0, 11), run(27, seconds: 1800)];
       expect(
-        showFiveKilometerTestHint(prediction: none(in27), now: now, runs: in27),
+        showFiveKilometerTestHint(
+          clock: _utc,
+          prediction: none(in27),
+          now: now,
+          runs: in27,
+        ),
         isTrue,
       );
       final in28 = [...base.sublist(0, 11), run(28, seconds: 1800)];
       expect(
-        showFiveKilometerTestHint(prediction: none(in28), now: now, runs: in28),
+        showFiveKilometerTestHint(
+          clock: _utc,
+          prediction: none(in28),
+          now: now,
+          runs: in28,
+        ),
         isFalse,
       );
     });
     test('nur bei nicht bestimmbar', () {
       final r = twelve();
-      final p = predictPerformance(now: now, references: [ref()], runs: r);
+      final p = predictPerformance(
+        clock: _utc,
+        now: now,
+        references: [ref()],
+        runs: r,
+      );
       expect(
-        showFiveKilometerTestHint(prediction: p, now: now, runs: r),
+        showFiveKilometerTestHint(
+          clock: _utc,
+          prediction: p,
+          now: now,
+          runs: r,
+        ),
         isFalse,
       );
     });

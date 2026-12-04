@@ -9,7 +9,7 @@ import 'weekly_time.dart' show planDay;
 /// Unterforderung (PAR-236): Lockere Läufe sind nach Puls hart, fühlen sich
 /// aber leicht an. Nur bei „adaptiv“ (FR-0216). Erstes Muster: Hinweis, die
 /// HFmax zu prüfen; erneutes Muster aus späteren Läufen: Frage „Plan etwas
-/// steigern?“. Alles rein: kein `DateTime.now()`, kein Speicher.
+/// steigern?“. Alles rein: keine Systemuhr, kein Speicher.
 
 /// Grund-Code der Fassung nach „Ja, steigern“ (PAR-236). Auslöser ist
 /// `feedback` wie bei der Rückmeldung (PAR-200).
