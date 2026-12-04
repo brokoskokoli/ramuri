@@ -85,6 +85,23 @@ class HealthConnectSource(private val context: Context) : HealthSource {
 internal fun toChannelMap(r: Record): Map<String, Any?> = when (r) {
     is ExerciseSessionRecord -> base(r, r.startTime, r.endTime, r.startZoneOffset) + mapOf(
         "exerciseType" to r.exerciseType.toLong(),
+        // Freier Text einer fremden App: nur gekürzt weitergeben, nie loggen (SEC-0001, SEC-0005).
+        "title" to r.title?.take(MAX_TITLE_CHARS),
+        "notes" to r.notes?.take(MAX_NOTES_CHARS),
+        // RPE 0 bis 10; null, wenn nicht geliefert oder das Gerät die Funktion nicht hat (ADR-0007, Nachtrag 2026-12-04).
+        "rpe" to r.rateOfPerceivedExertion?.toDouble(),
+        // [Beginn in ms, Ende in ms, Typ, Wiederholungen, Satznummer, Gewicht in kg, RPE] in der Reihenfolge von Health Connect.
+        "segments" to r.segments.take(MAX_SEGMENTS).map {
+            listOf(
+                it.startTime.toEpochMilli(),
+                it.endTime.toEpochMilli(),
+                it.segmentType.toLong(),
+                it.repetitions.toLong(),
+                it.setIndex?.toLong(),
+                it.weight?.inKilograms,
+                it.rateOfPerceivedExertion?.toDouble(),
+            )
+        },
     )
     is HeartRateRecord -> base(r, r.startTime, r.endTime, r.startZoneOffset) + mapOf(
         "unit" to "bpm",
@@ -106,6 +123,11 @@ internal fun toChannelMap(r: Record): Map<String, Any?> = when (r) {
     )
     else -> throw IllegalArgumentException("unsupported record")
 }
+
+/** Grenzen am Kanal für eine Trainingseinheit (Richtwerte): längere Texte werden gekürzt, weitere Abschnitte entfallen. */
+internal const val MAX_TITLE_CHARS = 200
+internal const val MAX_NOTES_CHARS = 2000
+internal const val MAX_SEGMENTS = 500
 
 private fun base(r: Record, start: Instant, end: Instant, offset: ZoneOffset?): Map<String, Any?> = mapOf(
     "id" to r.metadata.id,
