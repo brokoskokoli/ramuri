@@ -124,9 +124,10 @@ const int reminderHorizonDays = 60;
 
 /// Die nächsten Erinnerungen aus [units] (FR-0174): nur Lauf-Einheiten (keine
 /// Ruhetage), ohne schon zugeordneten Lauf, nicht nach [planEnd] (Zieldatum,
-/// ein Datumswert: zählt als Tag, nicht über eine Zone) und nur solche, deren Zeitpunkt nach [now] liegt. Zeitpunkt: Ortstag der
-/// Einheit zur Trainingszeit (Ortszeit in der Zone von [clock]) minus
-/// Vorlauf. Ausgeschaltet: keine.
+/// ein Datumswert: zählt als Tag, nicht über eine Zone) und nur solche, deren
+/// Zeitpunkt nach [now] liegt. Zeitpunkt: Ortstag der Einheit zur
+/// Trainingszeit (Ortszeit in der Zone von [clock]) minus Vorlauf.
+/// Ausgeschaltet: keine.
 List<TrainingReminder> planTrainingReminders({
   required List<PlanUnit> units,
   required ReminderSettings settings,

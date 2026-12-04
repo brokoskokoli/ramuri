@@ -61,7 +61,82 @@ class _Texts implements ReminderTexts, MorningReminderTexts {
   );
 }
 
+/// Uhr mit Sommerzeit wie in Mitteleuropa 2026: +2 h vom 29.03. 01:00 UTC
+/// bis 25.10. 01:00 UTC, sonst +1 h (Tage mit 23 h und 25 h).
+class _DstClock extends FakeClock {
+  _DstClock() : super(DateTime.utc(2026));
+
+  @override
+  Duration utcOffsetAt(DateTime at) {
+    final u = at.toUtc();
+    final summer =
+        !u.isBefore(DateTime.utc(2026, 3, 29, 1)) &&
+        u.isBefore(DateTime.utc(2026, 10, 25, 1));
+    return Duration(hours: summer ? 2 : 1);
+  }
+}
+
 void main() {
+  group('Kalendertag von Zeitpunkten (calendar_day)', () {
+    for (final (name, offset, midnight) in [
+      // Mitternacht des 11.11. der Uhr-Zone als UTC-Zeitpunkt.
+      ('+14 h', _east, DateTime.utc(2026, 11, 10, 10)),
+      ('−11 h', _west, DateTime.utc(2026, 11, 11, 11)),
+    ]) {
+      test('$name: calendarDay kurz vor und nach Mitternacht der Uhr-Zone', () {
+        final clock = _clock(midnight, offset);
+        final before = midnight.subtract(const Duration(minutes: 1));
+        expect(calendarDay(before, clock), DateTime.utc(2026, 11, 10));
+        expect(calendarDay(midnight, clock), DateTime.utc(2026, 11, 11));
+        expect(calendarDay(midnight, clock).isUtc, isTrue);
+      });
+
+      test('$name: daysBetween zählt Kalendertage der Uhr-Zone', () {
+        final clock = _clock(midnight, offset);
+        final before = midnight.subtract(const Duration(minutes: 1));
+        // Zwei Minuten, aber ein Tageswechsel der Uhr-Zone.
+        expect(
+          daysBetween(before, midnight.add(const Duration(minutes: 1)), clock),
+          1,
+        );
+        expect(daysBetween(midnight, before, clock), -1);
+        // 23 h 58 min innerhalb desselben Ortstags: kein Tageswechsel.
+        expect(
+          daysBetween(
+            midnight.add(const Duration(minutes: 1)),
+            midnight.add(const Duration(hours: 23, minutes: 59)),
+            clock,
+          ),
+          0,
+        );
+        expect(
+          daysBetween(before, before.add(const Duration(days: 30)), clock),
+          30,
+        );
+      });
+    }
+
+    test('Sommerzeit: 23-h-Tag (29.03.) und 25-h-Tag (25.10.) zählen je '
+        'einen Kalendertag, ganzzahlig', () {
+      final clock = _DstClock();
+      // 00:30 Ortszeit am 29.03. (+1 h) und am 30.03. (+2 h): 23 h dazwischen.
+      final a = DateTime.utc(2026, 3, 28, 23, 30);
+      final b = DateTime.utc(2026, 3, 29, 22, 30);
+      expect(calendarDay(a, clock), DateTime.utc(2026, 3, 29));
+      expect(calendarDay(b, clock), DateTime.utc(2026, 3, 30));
+      expect(daysBetween(a, b, clock), 1);
+      // 00:30 Ortszeit am 25.10. (+2 h) und 23:30 am 25.10. (+1 h): 24 h
+      // dazwischen, derselbe Kalendertag.
+      final c = DateTime.utc(2026, 10, 24, 22, 30);
+      final d = DateTime.utc(2026, 10, 25, 22, 30);
+      expect(calendarDay(c, clock), DateTime.utc(2026, 10, 25));
+      expect(calendarDay(d, clock), DateTime.utc(2026, 10, 25));
+      expect(daysBetween(c, d, clock), 0);
+      // Über beide Wechsel: Kalendertage, nicht Stunden / 24.
+      expect(daysBetween(a, d, clock), 210);
+    });
+  });
+
   group('Ortszeit-Hilfen', () {
     test('Wanduhrzeit und Ortstag in der Zone der Uhr', () {
       final t = DateTime.utc(2026, 11, 10, 12);
@@ -287,6 +362,32 @@ void main() {
         );
         expect(r.single.trainingAt, training);
         expect(r.single.at, training.subtract(const Duration(minutes: 30)));
+      });
+    }
+
+    // FR-0174: Erinnerungen bis zum Zieldatum. Das Zieldatum ist ein
+    // Datumswert (UTC-Mitternacht, wie aus dem Speicher) und zählt als Tag,
+    // nicht über eine Zone; „jetzt“ liegt so, dass Ortstag der Uhr und
+    // UTC-Tag verschieden sind.
+    for (final (name, offset, now) in [
+      // 00:30 des 12.11. bei +14 h = 11.11. 10:30 UTC.
+      ('+14 h', _east, DateTime.utc(2026, 11, 11, 10, 30)),
+      // 23:30 des 12.11. bei −11 h = 13.11. 10:30 UTC.
+      ('−11 h', _west, DateTime.utc(2026, 11, 13, 10, 30)),
+    ]) {
+      test('$name: Zieldatum 14.11.: Einheit am 14.11. mit Erinnerung, '
+          'am 15.11. ohne', () {
+        final r = planTrainingReminders(
+          units: [
+            _unit(DateTime.utc(2026, 11, 14), PlanUnitKind.long),
+            _unit(DateTime.utc(2026, 11, 15), PlanUnitKind.easy),
+          ],
+          settings: s,
+          now: now,
+          planEnd: DateTime.utc(2026, 11, 14),
+          clock: _clock(now, offset),
+        );
+        expect([for (final x in r) x.day], [DateTime.utc(2026, 11, 14)]);
       });
     }
 

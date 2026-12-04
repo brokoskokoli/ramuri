@@ -90,33 +90,36 @@ void main() {
       );
     });
 
-    test('Lauf am Vortag, jetzt 00:30 der Uhr-Zone: Alter in Kalendertagen', () {
-      final now = DateTime.utc(2026, 11, 11, 0, 30);
-      PredictionRun late(String id, int daysAgo) => PredictionRun(
-        id: id,
-        date: DateTime.utc(2026, 11, 11 - daysAgo),
-        movingSeconds: 1500,
-        distanceMeters: 5000,
-      );
-      final vortag = late('vortag', 1);
-      final rand = late('rand', 84);
-      final draussen = late('draussen', 85);
-      final today = calendarDay(now, _utc);
-      expect(daysBetweenDates(vortag.date, today), 1);
-      expect(daysBetweenDates(rand.date, today), 84);
-      expect(daysBetweenDates(draussen.date, today), 85);
-      expect(
-        [
-          for (final r in referenceRunChoices(
-            clock: _utc,
-            runs: [draussen, rand, vortag],
-            now: now,
-          ))
-            r.id,
-        ],
-        ['vortag', 'rand'],
-      );
-    });
+    test(
+      'Lauf am Vortag, jetzt 00:30 der Uhr-Zone: Alter in Kalendertagen',
+      () {
+        final now = DateTime.utc(2026, 11, 11, 0, 30);
+        PredictionRun late(String id, int daysAgo) => PredictionRun(
+          id: id,
+          date: DateTime.utc(2026, 11, 11 - daysAgo),
+          movingSeconds: 1500,
+          distanceMeters: 5000,
+        );
+        final vortag = late('vortag', 1);
+        final rand = late('rand', 84);
+        final draussen = late('draussen', 85);
+        final today = calendarDay(now, _utc);
+        expect(daysBetweenDates(vortag.date, today), 1);
+        expect(daysBetweenDates(rand.date, today), 84);
+        expect(daysBetweenDates(draussen.date, today), 85);
+        expect(
+          [
+            for (final r in referenceRunChoices(
+              clock: _utc,
+              runs: [draussen, rand, vortag],
+              now: now,
+            ))
+              r.id,
+          ],
+          ['vortag', 'rand'],
+        );
+      },
+    );
 
     test('ohne passende Läufe leer', () {
       expect(

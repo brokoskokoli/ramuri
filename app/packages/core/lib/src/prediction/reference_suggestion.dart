@@ -1,3 +1,4 @@
+import '../../ports/clock.dart';
 import '../calendar/calendar_day.dart';
 import '../fitness/fitness_parameters.dart';
 import 'pace_stability.dart';
@@ -33,8 +34,15 @@ class ReferenceSuggestion {
 /// Tempostabilität nicht bestimmbar, löst Zweig 1 nicht aus. Zweig 2 braucht
 /// Distanz, Zeit und mindestens [PredictionParameters.suggestionMinimumMeters]
 /// (Annahme WP20).
+///
+/// Nur Läufe der letzten [PredictionParameters.maxReferenceAgeDays]
+/// Kalendertage vor [now] kommen in Frage (Kalendertage in der Zone von
+/// [clock]); ältere haben keine Tempowerte, und die Referenz wäre schon zu
+/// alt.
 List<ReferenceSuggestion> suggestReferences({
   required Iterable<PredictionRun> runs,
+  required DateTime now,
+  required Clock clock,
   required ReferencePerformance? activeReference,
   Set<String> rejectedRunIds = const {},
   Set<String> storedRunIds = const {},
@@ -43,8 +51,10 @@ List<ReferenceSuggestion> suggestReferences({
 }) {
   final p = parameters;
   final stable = stability ?? const FitnessParameters.v5().sectionSelection;
+  final today = calendarDay(now, clock);
   final out = <ReferenceSuggestion>[];
   for (final run in runs) {
+    if (daysBetweenDates(run.date, today) > p.maxReferenceAgeDays) continue;
     if (rejectedRunIds.contains(run.id)) continue;
     if (activeReference?.runId == run.id || storedRunIds.contains(run.id)) {
       continue;

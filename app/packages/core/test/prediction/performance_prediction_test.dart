@@ -820,6 +820,8 @@ void main() {
       Set<String> stored = const {},
     }) => suggestReferences(
       runs: runs,
+      now: now,
+      clock: _utc,
       activeReference: ref,
       rejectedRunIds: rejected,
       storedRunIds: stored,

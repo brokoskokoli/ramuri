@@ -166,15 +166,10 @@ class PredictionController extends ChangeNotifier {
     final active = activeReference([
       for (final s in stored) s.reference,
     ], parameters);
-    // Nur Läufe der letzten 182 Tage kommen als Vorschlag in Frage; ältere
-    // haben keine Tempowerte und die Referenz wäre schon zu alt.
-    final recent = [
-      for (final r in runs)
-        if (daysBetweenDates(r.date, today) <= parameters.maxReferenceAgeDays)
-          r,
-    ];
     final suggestions = suggestReferences(
-      runs: recent,
+      runs: runs,
+      now: now,
+      clock: clock,
       activeReference: active,
       rejectedRunIds: rejectedIds,
       storedRunIds: storedRunIds,
