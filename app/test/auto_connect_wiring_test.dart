@@ -136,7 +136,7 @@ void main() {
       '(FR-0226, ADR-0006 Punkt 3)', () async {
     final (deps, link) = await wired({'bluetooth': 'granted'});
     await deps.sensors.reloadKnown();
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await pumpEventQueue();
     expect(link.bluetoothChecks, 0);
     expect(link.bluetoothWatches, 0);
     expect(link.enableRequests, 0);
@@ -149,7 +149,7 @@ void main() {
     final (deps, link) = await wired({'bluetooth': 'granted'});
     link.on = false;
     await deps.runPorts.connectSensors!();
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await pumpEventQueue();
     expect(link.bluetoothChecks, 1);
     expect(link.connects, 0);
     expect(deps.sensors.connectionStatus, SensorConnectionStatus.bluetoothOff);
