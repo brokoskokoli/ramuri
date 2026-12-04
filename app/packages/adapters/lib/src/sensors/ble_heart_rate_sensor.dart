@@ -20,11 +20,13 @@ class HeartRateConnectException implements Exception {
 /// Heart Rate Service `0x180D` mit Benachrichtigung `0x2A37`, optional
 /// Battery Service `0x180F` mit `0x2A19`. Ungültige Pakete ergeben kein
 /// Ereignis. Weder Kennungen noch Werte werden protokolliert (SEC).
-class BleHeartRateSensor implements HeartRateSensor {
+///
+/// Zugleich [BluetoothSwitch] über denselben [BleLink] (FR-0226).
+class BleHeartRateSensor implements HeartRateSensor, BluetoothSwitch {
   BleHeartRateSensor(
     this._link,
     this._clock, {
-    this.connectTimeout = const Duration(seconds: 60),
+    this.connectTimeout = heartRateConnectDeadline,
   });
 
   static const heartRateService = '180d';
@@ -36,16 +38,27 @@ class BleHeartRateSensor implements HeartRateSensor {
   final Clock _clock;
 
   /// Wartezeit des Verbindens. Mit `autoConnect` wartet das System so lange
-  /// auf ein gerade nicht erreichbares Gerät.
+  /// auf ein gerade nicht erreichbares Gerät; nie länger als die Frist
+  /// [heartRateConnectDeadline] (PAR-250).
   final Duration connectTimeout;
+
+  /// Dem Link übergebene Wartezeit: [connectTimeout], höchstens PAR-250.
+  Duration get linkTimeout => connectTimeout > heartRateConnectDeadline
+      ? heartRateConnectDeadline
+      : connectTimeout;
 
   /// Fragt die Bluetooth-Rechte ab. Aufrufen erst beim Einrichten eines
   /// Sensors, nie beim Start oder Lauf ohne Sensor (ADR-0006 Punkt 3).
   Future<void> requestPermissions() => _link.requestPermissions();
 
-  /// Ist Bluetooth eingeschaltet? Für den Hinweis nach einem gescheiterten
-  /// Verbinden.
-  Future<bool> isBluetoothOn() => _link.isBluetoothOn();
+  @override
+  Future<bool?> isOn() => _link.isBluetoothOn();
+
+  @override
+  Stream<bool> changes() => _link.bluetoothChanges();
+
+  @override
+  Future<bool> enable() => _link.enableBluetooth();
 
   @override
   Stream<HeartRateDevice> scan() {
@@ -73,7 +86,7 @@ class BleHeartRateSensor implements HeartRateSensor {
 
   @override
   Stream<HeartRateEvent> connect(String deviceId) {
-    final session = _Session(_link, _clock, deviceId, connectTimeout);
+    final session = _Session(_link, _clock, deviceId, linkTimeout);
     return session.events;
   }
 }

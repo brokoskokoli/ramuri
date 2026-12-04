@@ -42,8 +42,20 @@ class Device {
   int sensorPermissionRequests = 0;
   Object? sensorPermissionError;
 
-  /// Bluetooth-Schalter für [SensorManager.bluetoothAvailable]; `null`: unbekannt.
-  bool? bluetoothOn;
+  /// Bluetooth des Sensors ([SensorManager.bluetooth], FR-0226); `null` wie
+  /// ein Sensor ohne Bluetooth (gilt als eingeschaltet).
+  FakeBluetoothSwitch? bluetooth;
+
+  /// Kurzform für [bluetooth]: setzen legt den Schalter an bzw. schaltet ihn.
+  bool? get bluetoothOn => bluetooth?.on;
+  set bluetoothOn(bool? on) {
+    if (on == null) {
+      bluetooth = null;
+      return;
+    }
+    (bluetooth ??= FakeBluetoothSwitch(on)).on = on;
+  }
+
   Duration reconnectDelay = const Duration(seconds: 5);
   late SensorManager sensors;
 
@@ -145,7 +157,7 @@ class Device {
       bluetoothGranted: () async =>
           permissions.states[AppPermission.bluetooth] ==
           PermissionState.granted,
-      bluetoothAvailable: bluetoothOn == null ? null : () async => bluetoothOn!,
+      bluetooth: bluetooth,
       requestPermissions: () async {
         sensorPermissionRequests++;
         if (sensorPermissionError != null) throw sensorPermissionError!;

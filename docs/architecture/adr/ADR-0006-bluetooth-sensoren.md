@@ -15,7 +15,7 @@ Phase 1 verlangt kompatible Bluetooth-Pulssensoren ohne herstellerspezifische Ei
 
 **3. Berechtigungen:** `BLUETOOTH_SCAN` mit `neverForLocation` und `BLUETOOTH_CONNECT`, abgefragt erst, wenn der Nutzer einen Sensor einrichtet. Läufe ohne Sensor kommen ohne sie aus (FR-0035). Mit minSdk 31 entfallen die alten Rechte [5]; die Einträge des Plugins mit `maxSdkVersion` 30 sind wirkungslos.
 
-**4. Verbindung im Lauf:** Der Dienst aus ADR-0005 hält den Prozess und damit die Verbindung; eine Verbindung endet mit dem Prozess [6]. Empfohlen werden `autoConnect: true` und `closeGattOnDetach: true`, damit der Sensor nach dem Beenden frei wird [3]. Bis ein anderes Gerät aktiv wird, verbindet die App das bisherige neu.
+**4. Verbindung im Lauf:** Der Dienst aus ADR-0005 hält den Prozess und damit die Verbindung; eine Verbindung endet mit dem Prozess [6]. Empfohlen werden `autoConnect: true` und `closeGattOnDetach: true`, damit der Sensor nach dem Beenden frei wird [3]. Bis ein anderes Gerät aktiv wird, verbindet die App das bisherige neu. Außerhalb einer Aufzeichnung endet das Neuverbinden nach der Frist PAR-250 (FR-0226).
 
 **5. Fachlogik in `core`:** Vorrang, Wechsel, Rückfall und Herkunft sind reines Dart mit Fake-Sensor, unabhängig vom Plugin. Es speist immer nur eine Quelle die Messreihe, jeder Wert trägt sein Quellgerät (FR-0019, FR-0020). Zeit ohne Werte bleibt „nicht verfügbar“ (FR-0056).
 

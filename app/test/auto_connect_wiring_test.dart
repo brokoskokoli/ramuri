@@ -6,6 +6,8 @@ import 'package:core/fakes.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:running_app/app_dependencies.dart';
+import 'package:running_app/debug/debug_test_sensor.dart';
+import 'package:running_app/features/sensors/sensor_manager.dart';
 
 /// Bluetooth-Verbindung, die jeden Aufruf zählt.
 class _Link implements BleLink {
@@ -16,9 +18,26 @@ class _Link implements BleLink {
   @override
   Future<void> requestPermissions() async => permissionRequests++;
 
+  int bluetoothWatches = 0;
+  int enableRequests = 0;
+
   @override
-  Future<bool> isBluetoothOn() async {
+  Future<bool?> isBluetoothOn() async {
     bluetoothChecks++;
+    return on;
+  }
+
+  bool? on = true;
+
+  @override
+  Stream<bool> bluetoothChanges() {
+    bluetoothWatches++;
+    return const Stream.empty();
+  }
+
+  @override
+  Future<bool> enableBluetooth() async {
+    enableRequests++;
     return true;
   }
 
@@ -112,6 +131,37 @@ void main() {
       expect(link.permissionRequests, 0);
     },
   );
+
+  test('Erzeugen und Anbinden des Speichers lesen Bluetooth nicht '
+      '(FR-0226, ADR-0006 Punkt 3)', () async {
+    final (deps, link) = await wired({'bluetooth': 'granted'});
+    await deps.sensors.reloadKnown();
+    await pumpEventQueue();
+    expect(link.bluetoothChecks, 0);
+    expect(link.bluetoothWatches, 0);
+    expect(link.enableRequests, 0);
+    expect(link.permissionRequests, 0);
+    expect(deps.sensors.bluetooth, same(deps.heartRateSensor));
+  });
+
+  test('granted, Bluetooth aus: kein Verbinden, Stand „Bluetooth aus“ '
+      '(FR-0226)', () async {
+    final (deps, link) = await wired({'bluetooth': 'granted'});
+    link.on = false;
+    await deps.runPorts.connectSensors!();
+    await pumpEventQueue();
+    expect(link.bluetoothChecks, 1);
+    expect(link.connects, 0);
+    expect(deps.sensors.connectionStatus, SensorConnectionStatus.bluetoothOff);
+  });
+
+  test('Test-Sensor: Bluetooth hängt nicht am Typ des Adapters', () {
+    final sensor = DebugTestSensor(FakeClock(DateTime.utc(2026)));
+    final deps = AppDependencies.create(heartRateSensor: sensor);
+    addTearDown(deps.sensors.dispose);
+    expect(deps.sensors.bluetooth, same(sensor));
+    expect(deps.sensors.requestPermissions, isNull);
+  });
 
   group('Lauf-Ports der Produktion', () {
     test('Schrittfrequenz kommt vom Schrittsensor des Telefons', () async {

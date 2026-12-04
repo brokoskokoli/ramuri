@@ -25,8 +25,17 @@ abstract interface class BleLink {
   /// Fragt die Bluetooth-Rechte ab. Wirft, wenn sie verweigert werden.
   Future<void> requestPermissions();
 
-  /// `true`, wenn Bluetooth eingeschaltet und nutzbar ist.
-  Future<bool> isBluetoothOn();
+  /// `true`, wenn Bluetooth eingeschaltet ist, `false`, wenn ausgeschaltet;
+  /// `null`, wenn das System es nicht sagt (FR-0226).
+  Future<bool?> isBluetoothOn();
+
+  /// Wechsel nach eingeschaltet (`true`) oder ausgeschaltet (`false`), solange
+  /// abonniert. Das Plugin wird erst beim Abonnieren angesprochen.
+  Stream<bool> bluetoothChanges();
+
+  /// Öffnet die Abfrage des Systems zum Einschalten; `true`, wenn Bluetooth
+  /// danach eingeschaltet ist.
+  Future<bool> enableBluetooth();
 
   /// Meldungen von Geräten mit dem Dienst [serviceUuid], bis das Abo endet.
   Stream<BleAdvert> scan(String serviceUuid);

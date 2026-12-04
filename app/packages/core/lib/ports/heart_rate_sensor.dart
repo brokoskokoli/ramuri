@@ -1,5 +1,12 @@
 import '../src/preprocessing/measurement.dart' show SensorContact;
 
+/// Frist eines Verbindungsversuchs zu einem Pulssensor (PAR-250): Ein Versuch
+/// endet spätestens so lange nach seinem Beginn ohne Verbindung; das
+/// Neuverbinden nach einem Abbruch endet außerhalb einer Aufzeichnung so lange
+/// nach dem Abbruch bzw. dem Ende der Aufzeichnung. Der Sensordienst setzt sie
+/// durch, der Bluetooth-Adapter wartet nicht länger (FR-0226).
+const heartRateConnectDeadline = Duration(seconds: 30);
+
 /// Ein gefundener Herzfrequenzsensor.
 class HeartRateDevice {
   const HeartRateDevice({required this.id, this.name});
@@ -62,4 +69,22 @@ abstract interface class HeartRateSensor {
 
   /// Verbindet und liefert Ereignisse. Das Abbrechen des Abos trennt.
   Stream<HeartRateEvent> connect(String deviceId);
+}
+
+/// Port: Bluetooth des Pulssensors (FR-0226), unabhängig vom Sensortyp.
+///
+/// Nichts davon läuft beim Erzeugen; gelesen und beobachtet wird erst, wenn
+/// ein Versuch ansteht (ADR-0006 Punkt 3).
+abstract interface class BluetoothSwitch {
+  /// `true`: eingeschaltet, `false`: ausgeschaltet, `null`: unbekannt. Darf
+  /// werfen; der Aufrufer wertet das als unbekannt.
+  Future<bool?> isOn();
+
+  /// Wechsel des Zustands (`true` an, `false` aus), solange abonniert. Ein
+  /// unbekannter Zustand erscheint nicht.
+  Stream<bool> changes();
+
+  /// Öffnet die Abfrage des Systems zum Einschalten. `true`, wenn Bluetooth
+  /// danach eingeschaltet ist; `false` bei Ablehnung. Darf werfen.
+  Future<bool> enable();
 }

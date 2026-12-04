@@ -51,6 +51,81 @@ void main() {
     await tester.pump();
   });
 
+  group('Bluetooth und Erreichbarkeit (FR-0226)', () {
+    testWidgets('Bluetooth aus bricht Verbindungen ab und meldet den Wechsel; '
+        'danach antwortet kein Gerät', (tester) async {
+      final sensor = DebugTestSensor(
+        FakeClock(DateTime.utc(2030)),
+        interval: takt,
+      );
+      final power = <bool>[];
+      final psub = sensor.changes().listen(power.add);
+      final events = <HeartRateEvent>[];
+      var done = false;
+      sensor
+          .connect('fake-gurt-1')
+          .listen(events.add, onDone: () => done = true);
+      await tester.pump();
+      expect(await sensor.isOn(), isTrue);
+      sensor.bluetoothOn = false;
+      await tester.pump();
+      expect(power, [false]);
+      expect(await sensor.isOn(), isFalse);
+      expect((events.last as HeartRateDisconnected).lost, isTrue);
+      expect(done, isTrue);
+      final later = <HeartRateEvent>[];
+      final sub = sensor.connect('fake-gurt-1').listen(later.add);
+      await tester.pump(takt * 10);
+      expect(later, isEmpty);
+      unawaited(sub.cancel());
+      unawaited(psub.cancel());
+      await tester.pump();
+    });
+
+    testWidgets('Einschalten: angenommen schaltet ein, abgelehnt nicht', (
+      tester,
+    ) async {
+      final sensor = DebugTestSensor(FakeClock(DateTime.utc(2030)))
+        ..bluetoothOn = false
+        ..acceptEnable = false;
+      expect(await sensor.enable(), isFalse);
+      expect(sensor.bluetoothOn, isFalse);
+      sensor.acceptEnable = true;
+      final power = <bool>[];
+      final psub = sensor.changes().listen(power.add);
+      expect(await sensor.enable(), isTrue);
+      await tester.pump();
+      expect(sensor.bluetoothOn, isTrue);
+      expect(power, [true]);
+      unawaited(psub.cancel());
+      await tester.pump();
+    });
+
+    testWidgets('nicht erreichbar: Verbinden schweigt, zur Laufzeit '
+        'umschaltbar', (tester) async {
+      final sensor = DebugTestSensor(
+        FakeClock(DateTime.utc(2030)),
+        interval: takt,
+      )..unreachable.add('fake-gurt-2');
+      final silent = <HeartRateEvent>[];
+      var ended = false;
+      final s1 = sensor
+          .connect('fake-gurt-2')
+          .listen(silent.add, onDone: () => ended = true, onError: (_) {});
+      await tester.pump(takt * 20);
+      expect(silent, isEmpty);
+      expect(ended, isFalse);
+      sensor.unreachable.remove('fake-gurt-2');
+      unawaited(s1.cancel());
+      final back = <HeartRateEvent>[];
+      final s2 = sensor.connect('fake-gurt-2').listen(back.add);
+      await tester.pump(takt);
+      expect(back.first, isA<HeartRateConnected>());
+      unawaited(s2.cancel());
+      await tester.pump();
+    });
+  });
+
   testWidgets('rohes Paket läuft durch den Parser, ungültiges nicht', (
     tester,
   ) async {
@@ -213,6 +288,14 @@ void debugWiringTests() {
     await deps.sensors.startScan();
     await pumpEventQueue();
     expect(deps.sensors.foundEntries, isNotEmpty);
+    deps.sensors.dispose();
+  });
+
+  test('main_debug: der Test-Sensor ist der Bluetooth-Schalter des '
+      'Sensordienstes', () {
+    final sensor = DebugTestSensor(FakeClock(DateTime.utc(2030)));
+    final deps = AppDependencies.create(heartRateSensor: sensor);
+    expect(identical(deps.sensors.bluetooth, sensor), isTrue);
     deps.sensors.dispose();
   });
 
