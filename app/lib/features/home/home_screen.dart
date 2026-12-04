@@ -476,10 +476,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         unit.runId == null;
     final card = hints.card;
     final pause = hints.pause;
-    final session = widget.session;
-    final legs = session is LegFeelingStorage
-        ? (session as LegFeelingStorage).legFeelings
-        : null;
     final notice = ready ? s.changeNotice : null;
     final reminder = ready && s.warning != null && s.warningReminderDue
         ? planDay(_date(_today))
@@ -538,20 +534,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           notice: notice,
           onSeen: _busy ? null : () => _seeChange(notice),
           onHistory: _openHistory,
-        ),
-      // Morgenfrage „Beine“ (FR-0225, PAR-243): zu jeder Uhrzeit, nur mit
-      // Plan und ohne Warnsignal; die Angabe selbst ändert hier nichts am
-      // Plan, danach läuft nur die Prüfung von heute.
-      if (legs != null && ready && s.hasPlan && s.warning == null)
-        LegsQuestionCard(
-          key: ValueKey('home_legs_$_shownDay'),
-          store: legs,
-          clock: widget.clock,
-          onChanged: () {
-            final recovery = PlanRecoveryScope.maybeOf(context);
-            if (recovery != null) unawaited(recovery.recheck());
-          },
-          onReport: _busy ? null : _reportWarning,
         ),
       if (ready ? s.underloadPrompt : null case final prompt?)
         PlanUnderloadCard(
@@ -759,6 +741,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             // Der Zugang ist ohne Profil und ohne Freigaben offen (FR-0001,
             // CON-0007); nur der Standort wird geprüft (FR-0195).
             _startCard(context, l10n),
+            _legsCard(context),
             const SizedBox(height: 16),
             FutureBuilder<_Data>(
               future: _future,
@@ -788,6 +771,36 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// Morgenfrage „Beine“ (FR-0225, PAR-243): zu jeder Uhrzeit, nur mit Plan
+  /// und ohne Warnsignal, auf demselben Stand wie die Karten darüber. Sie
+  /// steht unter „Heute geplant“, damit „Einheit starten“ nicht nach unten
+  /// rutscht. Die Angabe selbst ändert hier nichts am Plan, danach läuft nur
+  /// die Prüfung von heute.
+  Widget _legsCard(BuildContext context) {
+    final s = _shownCards?.plan;
+    final session = widget.session;
+    if (s == null ||
+        session is! LegFeelingStorage ||
+        s.phase != PlanLoadPhase.ready ||
+        !s.hasPlan ||
+        s.warning != null) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: LegsQuestionCard(
+        key: ValueKey('home_legs_$_shownDay'),
+        store: (session as LegFeelingStorage).legFeelings,
+        clock: widget.clock,
+        onChanged: () {
+          final recovery = PlanRecoveryScope.maybeOf(context);
+          if (recovery != null) unawaited(recovery.recheck());
+        },
+        onReport: _busy ? null : _reportWarning,
       ),
     );
   }

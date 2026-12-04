@@ -279,6 +279,23 @@ void main() {
       expect(_key('home_legs_card'), findsNothing);
     });
 
+    testWidgets('Karte steht unter „Heute geplant“ und dem Startknopf', (
+      tester,
+    ) async {
+      final d = Device();
+      await _preopen(d, now: _at(11, 0));
+      await d.start(tester, const Locale('de'));
+      final card = tester.getTopLeft(_key('home_legs_card')).dy;
+      expect(
+        card,
+        greaterThan(tester.getBottomLeft(_key('home_today_title')).dy),
+      );
+      expect(
+        card,
+        greaterThan(tester.getBottomLeft(_key('home_start_run')).dy),
+      );
+    });
+
     testWidgets('mit aktivem Warnsignal keine Karte', (tester) async {
       final d = Device();
       await _preopen(d, now: _at(11, 0), warning: true);
