@@ -783,9 +783,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget _legsCard(BuildContext context) {
     final s = _shownCards?.plan;
     final session = widget.session;
+    // Ohne Stand „ready“ gibt es keine Fassung (`hasPlan` ist dann falsch).
     if (s == null ||
         session is! LegFeelingStorage ||
-        s.phase != PlanLoadPhase.ready ||
         !s.hasPlan ||
         s.warning != null) {
       return const SizedBox.shrink();
