@@ -627,8 +627,15 @@ Hint? _effort(HintInputs i, HintParameters p) {
   final recent = i.easyPlanned.where((e) => e.day.isBefore(i.today)).toList()
     ..sort((a, b) => b.day.compareTo(a.day));
   final considered = recent.take(p.effortLookback).toList();
+  // Eine Einheit an einem Abstandstag nach Beintraining bleibt im Fenster,
+  // zählt aber nicht als RPE ≥ 6 (PAR-242); Tag ist der Tag der Einheit.
   final above = considered
-      .where((e) => e.rpe != null && e.rpe! >= p.effortRpe)
+      .where(
+        (e) =>
+            e.rpe != null &&
+            e.rpe! >= p.effortRpe &&
+            !i.legRest.containsKey(e.day),
+      )
       .length;
   if (above < p.effortMinCount) return null;
   return Hint(

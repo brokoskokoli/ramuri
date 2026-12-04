@@ -84,20 +84,20 @@ abstract interface class PlanWorkflowReader {
 }
 
 /// Belege der Wochenprüfung ([PlanWorkflowReader.weekEvidence]): Minuten der
-/// bewerteten Woche (erledigt und geplant, `null` ohne Einheiten), RPE der
-/// letzten lockeren Läufe (ältester zuerst) und gemeldete Ermüdung
-/// (PAR-188).
+/// bewerteten Woche (erledigt und geplant, `null` ohne Einheiten), die
+/// letzten lockeren Läufe mit RPE und Abstandstag (ältester zuerst, PAR-242)
+/// und gemeldete Ermüdung (PAR-188).
 class WeekEvidence {
   const WeekEvidence({
     required this.doneMinutes,
     required this.plannedMinutes,
-    required this.recentEasyRpe,
+    required this.recentEasyRuns,
     required this.fatigueReported,
   });
 
   final double doneMinutes;
   final int? plannedMinutes;
-  final List<int?> recentEasyRpe;
+  final List<EasyRunEffort> recentEasyRuns;
   final bool fatigueReported;
 }
 
@@ -403,7 +403,7 @@ class PlanWorkflowService {
         today: today,
         doneMinutes: evidence.doneMinutes,
         plannedMinutes: evidence.plannedMinutes,
-        recentEasyRpe: evidence.recentEasyRpe,
+        recentEasyRuns: evidence.recentEasyRuns,
         fatigueReported: evidence.fatigueReported,
         parameters: parameters,
       );

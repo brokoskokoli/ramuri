@@ -160,7 +160,8 @@ class PlanDataReader implements PlanWorkflowReader {
   /// (PAR-233, Bewegungszeit), die geplanten Minuten der Woche (`null` ohne
   /// gespeicherte Einheiten), die RPE der lockeren Läufe (zugeordnet zu
   /// lockerer oder langer Einheit, auch ersetzte, ältester zuerst, `null`
-  /// ohne Angabe) und gemeldete
+  /// ohne Angabe; je Lauf, ob sein Tag ein Abstandstag nach Beintraining ist,
+  /// PAR-242) und gemeldete
   /// Ermüdung (PAR-188: Befinden 1 oder 2 beim letzten Lauf, höchstens
   /// 3 Tage alt).
   @override
@@ -213,9 +214,24 @@ class PlanDataReader implements PlanWorkflowReader {
       final d = _parseDay(r.day);
       return d != null && !d.isBefore(lastMonday) && d.isBefore(thisMonday);
     });
-    final easyRpe = <int?>[
+    // Abstandstage nach Beintraining (PAR-239) aus den Nachträgen, bei jeder
+    // Prüfung neu: Ein Lauf an einem solchen Tag zählt nicht als zu schwer
+    // (PAR-242). Tag des Laufs wie oben ([RunFigures.day]).
+    final legRest = windowInWeek
+        ? legRestDays([
+            for (final m in await session.manualTrainings.list()) m.training,
+          ], parameters: parameters)
+        : const <DateTime, LegRestDay>{};
+    final easy = <EasyRunEffort>[
       if (windowInWeek)
-        for (final r in easyRuns) subjective[r.runId]?.subjective.rpe,
+        for (final r in easyRuns)
+          EasyRunEffort(
+            subjective[r.runId]?.subjective.rpe,
+            legRest: switch (_parseDay(r.day)) {
+              final d? => legRest.containsKey(d),
+              null => false,
+            },
+          ),
     ];
     var fatigue = false;
     if (byTime.isNotEmpty) {
@@ -235,7 +251,7 @@ class PlanDataReader implements PlanWorkflowReader {
       plannedMinutes: week.isEmpty
           ? null
           : week.fold<int>(0, (a, u) => a + u.minutes),
-      recentEasyRpe: easyRpe,
+      recentEasyRuns: easy,
       fatigueReported: fatigue,
     );
   }

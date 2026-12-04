@@ -136,6 +136,33 @@ PlanInputs? applyPlanUnderloadRaise({
   return _reanchor(inputs, setup, next, target);
 }
 
+/// Ein lockerer Lauf als Beleg der RPE-Regel von PAR-201: seine RPE
+/// ([rpe], `null` ohne Angabe) und ob sein Tag ein Abstandstag nach
+/// Beintraining ist ([legRest], [legRestDays], PAR-239). Ein Lauf an einem
+/// Abstandstag bleibt im Fenster der letzten lockeren Läufe, seine RPE zählt
+/// aber nicht als zu schwer (PAR-242).
+class EasyRunEffort {
+  const EasyRunEffort(this.rpe, {this.legRest = false});
+
+  final int? rpe;
+  final bool legRest;
+
+  /// Zählt der Lauf zu den „zu schweren“ (RPE ≥ [PlanParameters.fatigueRpe],
+  /// nicht an einem Abstandstag, PAR-242)?
+  bool countsAsHard(PlanParameters p) =>
+      !legRest && rpe != null && rpe! >= p.fatigueRpe;
+
+  @override
+  bool operator ==(Object other) =>
+      other is EasyRunEffort && other.rpe == rpe && other.legRest == legRest;
+
+  @override
+  int get hashCode => Object.hash(rpe, legRest);
+
+  @override
+  String toString() => 'EasyRunEffort($rpe${legRest ? ', legRest' : ''})';
+}
+
 /// Ergebnis von [evaluateWeekAdjustment].
 class WeekAdjustment {
   const WeekAdjustment({
@@ -160,8 +187,10 @@ class WeekAdjustment {
 ///   (Zusatzläufe über den Plan hinaus erhöhen nichts: der Anteil ist höchstens 1).
 /// - [plannedMinutes]: geplante Minuten der Woche; `null`: Wochenzeit des
 ///   Verlaufs.
-/// - [recentEasyRpe]: RPE der letzten lockeren Läufe (die letzten
-///   [PlanParameters.fatigueWindowRuns] zählen), `null` für Läufe ohne Angabe.
+/// - [recentEasyRuns]: die letzten lockeren Läufe, ältester zuerst (die
+///   letzten [PlanParameters.fatigueWindowRuns] zählen), mit RPE (`null` ohne
+///   Angabe) und Abstandstag; ein Lauf an einem Abstandstag bleibt im Fenster,
+///   zählt aber nicht als zu schwer (PAR-242).
 /// - [fatigueReported]: gemeldete Ermüdung (PAR-188).
 ///
 /// Weniger als die Hälfte geschafft: Die nächste Woche hat dieselbe Wochenzeit
@@ -176,7 +205,7 @@ WeekAdjustment? evaluateWeekAdjustment({
   required DateTime today,
   required double doneMinutes,
   int? plannedMinutes,
-  List<int?> recentEasyRpe = const [],
+  List<EasyRunEffort> recentEasyRuns = const [],
   bool fatigueReported = false,
   PlanParameters parameters = const PlanParameters(),
 }) {
@@ -193,13 +222,12 @@ WeekAdjustment? evaluateWeekAdjustment({
   if (planned < 1 || doneMinutes.isNaN || doneMinutes < 0) return null;
   final share = doneMinutes >= planned ? 1.0 : doneMinutes / planned;
 
-  final window = recentEasyRpe.length > p.fatigueWindowRuns
-      ? recentEasyRpe.sublist(recentEasyRpe.length - p.fatigueWindowRuns)
-      : recentEasyRpe;
+  final window = recentEasyRuns.length > p.fatigueWindowRuns
+      ? recentEasyRuns.sublist(recentEasyRuns.length - p.fatigueWindowRuns)
+      : recentEasyRuns;
   final tired =
       fatigueReported ||
-      window.where((r) => r != null && r >= p.fatigueRpe).length >=
-          p.fatigueRuns;
+      window.where((r) => r.countsAsHard(p)).length >= p.fatigueRuns;
 
   final reasons = <WeekAdjustmentReason>{};
   // Wunsch-Wochenzeit der nächsten Woche (geplant, nach Verringerung der
