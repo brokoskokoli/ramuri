@@ -89,6 +89,9 @@ void main() {
             // kein `hc_id`, der Leser setzt null (Schema 12 bringt die Spalte mit).
             if (section == 'manual_trainings') {
               row.putIfAbsent('hc_id', () => null);
+              // Archive bis Schema 19 haben keine Stufe (Schema 20), der
+              // Leser setzt null.
+              row.putIfAbsent('leg_level', () => null);
             }
             // Vertrag archive.md 4.3: Archive bis Schema 13 haben die neuen
             // Spalten von Schema 14 nicht, der Leser setzt null.
@@ -311,6 +314,16 @@ void main() {
           'run_id': null,
         },
       ];
+      // Nachträge (ab Schema 20): Art und Stufe prüft der Leser.
+      for (final (i, r) in db['manual_trainings']!.indexed) {
+        final (kind, level) = switch (i) {
+          0 => ('strength_legs', 'hard'),
+          1 => ('strength_upper', null),
+          _ => ('other', null),
+        };
+        r['kind'] = kind;
+        r['leg_level'] = level;
+      }
       final handoff = FakeFileHandoff()..directory = dir.path;
       const password = 'synthetisches Testpasswort';
       final file = await ArchiveExporter(

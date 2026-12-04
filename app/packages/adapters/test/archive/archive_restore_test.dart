@@ -878,8 +878,8 @@ void main() {
     expect(easy.pinned, isTrue);
   });
 
-  // Ältere Archive bleiben lesbar (Format 2 mit Schema 5 bis 18; 19 ist
-  // das aktuelle). Format 1
+  // Archive bleiben lesbar (Format 2 mit Schema 5 bis 18 und 20; 19 hat
+  // keinen eigenen Vektor). Format 1
   // mit Schema 4 deckt archive_small ab. Die Abschnitte, die ein Schema nicht
   // kennt, sind danach leer.
   for (final (name, schema) in [
@@ -897,6 +897,7 @@ void main() {
     ('archive_v2_s16', 16),
     ('archive_v2_s17', 17),
     ('archive_v2_s18', 18),
+    ('archive_v2_s20', 20),
   ]) {
     test('$name (Format 2, Schema $schema, unabhängige Umsetzung) lässt sich '
         'importieren', () async {
@@ -1082,9 +1083,35 @@ void main() {
           expect(got[n], isEmpty, reason: n);
         }
       }
-      expect([
-        for (final r in got['manual_trainings']!) r['hc_id'],
-      ], schema >= 12 ? [null, 'hc-ex-1'] : [null, null]);
+      // Schema 20: vier Kraft-Nachträge dazu, Stufe genau bei strength_legs;
+      // ältere Archive lesen leg_level null (FR-0199, PAR-238).
+      expect(
+        [
+          for (final r in got['manual_trainings']!)
+            '${r['id']}:${r['kind']}:${r['leg_level']}:${r['hc_id']}',
+        ],
+        [
+          '1:other:null:null',
+          '2:run:null:${schema >= 12 ? 'hc-ex-1' : null}',
+          if (schema >= 20) ...[
+            '3:strength_upper:null:null',
+            '4:strength_legs:light:null',
+            '5:strength_legs:moderate:null',
+            '6:strength_legs:hard:null',
+          ],
+        ],
+      );
+      if (schema >= 20) {
+        final kinds = {
+          for (final t in await session.manualTrainings.list())
+            t.id: (t.training.kind, t.training.legLevel),
+        };
+        expect(kinds[6], (
+          ManualTrainingKind.strengthLegs,
+          LegTrainingLevel.hard,
+        ));
+        expect(kinds[3], (ManualTrainingKind.strengthUpper, null));
+      }
       // Morgenmessungen (WP33): Abschnitte 32 und 33 ab Schema 13, Werte exakt,
       // BLOB als Bytes; ältere Archive lassen die Tabellen leer.
       final morning = await (session as MorningStorage).morning.list();
@@ -1532,6 +1559,23 @@ void main() {
       'CHECK: Training unbekannte Art': (
         'manual_trainings',
         (d) => d['kind'] = 'swim',
+        0,
+      ),
+      'Leser: Kraft Beine ohne Stufe': (
+        'manual_trainings',
+        (d) => d['kind'] = 'strength_legs',
+        0,
+      ),
+      'Leser: Sonstiges mit Stufe': (
+        'manual_trainings',
+        (d) => d['leg_level'] = 'light',
+        0,
+      ),
+      'Leser: Kraft Beine mit unbekannter Stufe': (
+        'manual_trainings',
+        (d) => d
+          ..['kind'] = 'strength_legs'
+          ..['leg_level'] = 'heavy',
         0,
       ),
     };
