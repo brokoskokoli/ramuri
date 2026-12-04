@@ -547,7 +547,15 @@ final Map<String, List<Object>> parCodeValues = {
   ],
   'PAR-180': [_hint.pauseMinDays, _hint.longPauseDays / 7],
   'PAR-181': [_hint.longPauseDays / 7],
-  'PAR-182': [_hint.effortRpe, _hint.effortMinCount, _hint.effortLookback],
+  'PAR-182': [
+    _hint.effortRpe,
+    _hint.effortMinCount,
+    _hint.effortLookback,
+    // „Läufe an Abstandstagen zählen dabei nicht als RPE ≥ 6“ (PAR-242).
+    _hint.effortRpe,
+  ],
+  // RPE ≥ 6, die an einem Abstandstag nicht zählt (PAR-201 und PAR-182).
+  'PAR-242': [_plan.fatigueRpe],
   'PAR-183': [
     ..._doc([1], 'Unterste Stufe des Befindens.'),
     _hint.wellbeingMax,
