@@ -671,6 +671,48 @@ void main() {
     expect(await choice.readManual(), isNull);
   });
 
+  for (final purpose in [
+    CameraFinderPurpose.settings,
+    CameraFinderPurpose.measurement,
+  ]) {
+    testWidgets(
+      '„Erneut versuchen“ unter „Standardkamera verwenden“ '
+      '(${purpose.name}): zurück zu den Vorschaubildern, nichts gespeichert',
+      (tester) async {
+        final session = await FakeStorage().open(Uint8List(32));
+        final clock = FakeClock(DateTime.utc(2026, 11, 24));
+        final cam = FakePpgCamera()
+          ..cameraList = const [
+            PpgCameraInfo(ref: _std, isDefault: true, frameRate: 60),
+            PpgCameraInfo(ref: _second, frameRate: 30),
+          ];
+        final choice = SettingsPpgCameraChoiceStore(session.settings, clock);
+        await tester.pumpWidget(
+          localizedApp(
+            home: CameraFinderScreen(
+              camera: cam,
+              choice: choice,
+              purpose: purpose,
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        await cam.abortPreview(PpgCameraStopReason.error);
+        await tester.pump();
+        expect(find.byKey(const Key('camera_finder_default')), findsOneWidget);
+        await tester.tap(find.byKey(const Key('camera_finder_retry')));
+        await tester.pump();
+        await tester.pump();
+        expect(find.byKey(const Key('camera_finder_stopped')), findsNothing);
+        expect(_tile(_std), findsOneWidget);
+        expect(_tile(_second), findsOneWidget);
+        expect(cam.previewWith, hasLength(2));
+        expect(await choice.readAuto(), isNull);
+      },
+    );
+  }
+
   testWidgets('„Erneut versuchen“ ohne nutzbare Kamera: nach geänderter Liste '
       'Vorschaubilder', (tester) async {
     final session = await FakeStorage().open(Uint8List(32));
