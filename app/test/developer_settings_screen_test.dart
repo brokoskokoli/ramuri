@@ -397,6 +397,52 @@ class _FailingResetStore implements PpgCameraDiagnosticsStore {
   }
 }
 
+/// Diagnose-Schalter, deren Zurücksetzen mittendrin scheitert: [reset]
+/// stellt zuerst [resetFirst] über [_inner] auf den Standard und wirft dann.
+/// Mit [failReadAfterReset] scheitert danach auch das Lesen; mit
+/// [readAfterReset] wartet das Lesen danach auf diesen Abschluss.
+class _PartialResetStore implements PpgCameraDiagnosticsStore {
+  _PartialResetStore(
+    this._inner, {
+    required this.resetFirst,
+    this.failReadAfterReset = false,
+    this.readAfterReset,
+  });
+
+  final PpgCameraDiagnosticsStore _inner;
+  final PpgCameraDiagnostic resetFirst;
+  final bool failReadAfterReset;
+  final Completer<void>? readAfterReset;
+  int resetCalls = 0;
+  int readCalls = 0;
+
+  @override
+  Future<Set<PpgCameraDiagnostic>> read() async {
+    readCalls++;
+    if (resetCalls > 0) {
+      if (failReadAfterReset) {
+        throw const StorageException(StorageFailure.failed);
+      }
+      await readAfterReset?.future;
+    }
+    return _inner.read();
+  }
+
+  @override
+  Future<void> set(PpgCameraDiagnostic diagnostic, {required bool on}) =>
+      _inner.set(diagnostic, on: on);
+
+  @override
+  Future<void> reset() async {
+    resetCalls++;
+    await _inner.set(
+      resetFirst,
+      on: ppgCameraDiagnosticsDefault.contains(resetFirst),
+    );
+    throw const StorageException(StorageFailure.failed);
+  }
+}
+
 /// Diagnose-Schalter, deren Lesen scheitert.
 class _UnreadableDiagnosticsStore implements PpgCameraDiagnosticsStore {
   @override
@@ -986,6 +1032,113 @@ void diagnosticsTests() {
       expect(_resetEnabled(tester), isTrue);
       expect(tester.takeException(), isNull);
       expect(await base.diagnostics.read(), {...standard}..remove(d));
+    },
+  );
+
+  testWidgets(
+    'Diagnose: Zurücksetzen scheitert mittendrin, Snackbar, Anzeige zeigt den '
+    'gespeicherten Stand',
+    (tester) async {
+      const nr = PpgCameraDiagnostic.noiseReductionOff;
+      const awb = PpgCameraDiagnostic.awbFixed;
+      final base = await _cameraSetup();
+      await base.diagnostics.set(nr, on: false);
+      await base.diagnostics.set(awb, on: true);
+      final failing = _PartialResetStore(base.diagnostics, resetFirst: nr);
+      final s = _withStores(base, diagnostics: failing);
+      await _pumpCamera(tester, s);
+      expect(_diagOn(tester, nr), isFalse);
+      expect(_differs(nr), findsOneWidget);
+      expect(_diagOn(tester, awb), isTrue);
+      expect(_differs(awb), findsOneWidget);
+
+      await tester.ensureVisible(
+        find.byKey(PpgCameraDiagnosticsSection.resetKey),
+      );
+      await tester.tap(find.byKey(PpgCameraDiagnosticsSection.resetKey));
+      await tester.pumpAndSettle();
+      expect(failing.resetCalls, 1);
+      expect(
+        find.text('Die Einstellung konnte nicht gespeichert werden.'),
+        findsOneWidget,
+      );
+      expect(_diagOn(tester, nr), isTrue);
+      expect(_differs(nr), findsNothing);
+      expect(_diagOn(tester, awb), isTrue);
+      expect(_differs(awb), findsOneWidget);
+      expect(find.text('Abweicht vom Standard'), findsOneWidget);
+      expect(_resetEnabled(tester), isTrue);
+      expect(tester.takeException(), isNull);
+      expect(await base.diagnostics.read(), {...standard, awb});
+    },
+  );
+
+  testWidgets(
+    'Diagnose: Zurücksetzen und Neulesen scheitern, eine Snackbar, Anzeige '
+    'wie vorher',
+    (tester) async {
+      const nr = PpgCameraDiagnostic.noiseReductionOff;
+      const awb = PpgCameraDiagnostic.awbFixed;
+      final base = await _cameraSetup();
+      await base.diagnostics.set(nr, on: false);
+      await base.diagnostics.set(awb, on: true);
+      final failing = _PartialResetStore(
+        base.diagnostics,
+        resetFirst: nr,
+        failReadAfterReset: true,
+      );
+      final s = _withStores(base, diagnostics: failing);
+      await _pumpCamera(tester, s);
+
+      await tester.ensureVisible(
+        find.byKey(PpgCameraDiagnosticsSection.resetKey),
+      );
+      await tester.tap(find.byKey(PpgCameraDiagnosticsSection.resetKey));
+      await tester.pumpAndSettle();
+      expect(failing.resetCalls, 1);
+      expect(failing.readCalls, 2);
+      expect(
+        find.text('Die Einstellung konnte nicht gespeichert werden.'),
+        findsOneWidget,
+      );
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(_diagOn(tester, nr), isFalse);
+      expect(_differs(nr), findsOneWidget);
+      expect(_diagOn(tester, awb), isTrue);
+      expect(_differs(awb), findsOneWidget);
+      expect(find.text('Abweicht vom Standard'), findsNWidgets(2));
+      expect(_resetEnabled(tester), isTrue);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Diagnose: Zurücksetzen scheitert, Seite vor dem Neulesen geschlossen, '
+    'kein Fehler',
+    (tester) async {
+      const nr = PpgCameraDiagnostic.noiseReductionOff;
+      final base = await _cameraSetup();
+      await base.diagnostics.set(nr, on: false);
+      final readGate = Completer<void>();
+      final failing = _PartialResetStore(
+        base.diagnostics,
+        resetFirst: nr,
+        readAfterReset: readGate,
+      );
+      final s = _withStores(base, diagnostics: failing);
+      await _pumpCamera(tester, s);
+
+      await tester.ensureVisible(
+        find.byKey(PpgCameraDiagnosticsSection.resetKey),
+      );
+      await tester.tap(find.byKey(PpgCameraDiagnosticsSection.resetKey));
+      await tester.pump();
+      expect(failing.resetCalls, 1);
+      expect(failing.readCalls, 2);
+      await tester.pumpWidget(const SizedBox());
+      readGate.complete();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
     },
   );
 
