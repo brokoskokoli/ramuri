@@ -924,13 +924,33 @@ object PpgPreviewLogic {
     }
 
     /**
-     * PAR-227: Scheitert das Einrichten der gemeinsamen Sitzung ([mode] "simultaneous" mit mehr als
-     * einer Kamera, [cameras]) trotz Bestätigung, bevor ein Bild kam ([framesSeen] false), fällt die
-     * Suche einmal in den Wechsel zurück; [alreadyFellBack] true, im Wechsel, bei einer einzelnen Kamera
-     * oder nach dem ersten Bild nicht (Fehlerweg wie bisher).
+     * PAR-227: Scheitert die gemeinsame Sitzung ([mode] "simultaneous" mit mehr als einer Kamera,
+     * [cameras]) trotz Bestätigung – beim Einrichten, durch einen Gerätefehler, eine Trennung oder
+     * einen Fehler beim Verarbeiten eines Bildes, auch nachdem schon Bilder kamen –, fällt die Suche
+     * einmal in den Wechsel zurück; [alreadyFellBack] true, im Wechsel oder bei einer einzelnen Kamera
+     * nicht (Fehlerweg je Kamera wie bisher).
      */
-    fun fallbackAfterSharedFailure(mode: String, cameras: Int, alreadyFellBack: Boolean, framesSeen: Boolean): Boolean =
-        mode == "simultaneous" && cameras > 1 && !alreadyFellBack && !framesSeen
+    fun fallbackAfterSharedFailure(mode: String, cameras: Int, alreadyFellBack: Boolean): Boolean =
+        mode == "simultaneous" && cameras > 1 && !alreadyFellBack
+
+    /**
+     * PAR-227: Ein Scheitern der gemeinsamen Sitzung mit Grund "error" (Fehler des Geräts; nicht
+     * "busy", "disconnected" oder "permission_denied") setzt den Merker: Bis zum Neustart der App
+     * beginnt jede weitere Suche gleich im Wechsel ([trySharedSession]).
+     */
+    fun failureMarksSharedSessionBroken(reason: String): Boolean = reason == "error"
+
+    /**
+     * PAR-227: Die gemeinsame Sitzung wird versucht, wenn die Kameras eine Sitzung teilen können
+     * ([canShareSession]) und – bei mehr als einer Kamera – der Merker [sharedSessionBroken] nicht
+     * gesetzt ist; sonst beginnt die Suche im Wechsel. Eine einzelne Kamera läuft immer allein in
+     * ihrer Sitzung.
+     */
+    fun trySharedSession(live: List<PpgPreviewRef>, sharedSessionBroken: Boolean): Boolean = when {
+        live.size <= 1 -> true
+        sharedSessionBroken -> false
+        else -> canShareSession(live)
+    }
 
     /**
      * Nächste Kamera im Wechsel nach [current] (Reihenfolge der Anfrage, Standardkamera zuerst, endlos),

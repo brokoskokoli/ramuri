@@ -26,8 +26,10 @@ import io.flutter.view.TextureRegistry
  * mit Taschenlampe. Gleichzeitig, wenn alle Kameras zu derselben logischen Kamera gehören (die logische
  * selbst und ihre physischen Kameras, eine Sitzung) und das Gerät die Sitzung bestätigt
  * (isSessionConfigurationSupported), sonst im Wechsel je
- * PpgPreviewLogic.PREVIEW_TURN_NS. Scheitert die bestätigte gemeinsame Sitzung vor dem ersten Bild,
- * fällt die Suche einmal in den Wechsel zurück. Je Kamera ein kleiner YUV-Ausgang: R, G der Bildmitte
+ * PpgPreviewLogic.PREVIEW_TURN_NS. Scheitert die bestätigte gemeinsame Sitzung (Einrichten, Gerätefehler,
+ * Trennung, Fehler beim Verarbeiten eines Bildes, auch nach dem ersten Bild), fällt die Suche einmal in den
+ * Wechsel zurück; die Kameras gelten dabei nicht als ausgefallen. War der Grund "error", beginnt jede
+ * weitere Suche bis zum Neustart der App gleich im Wechsel (Merker nur im Speicher). Je Kamera ein kleiner YUV-Ausgang: R, G der Bildmitte
  * (PpgFrameStats), Belichtungszeit und ISO aus dem CaptureResult gehen als Zahlen an Dart; das Bild wird
  * nativ verkleinert in eine Flutter-Texture (SurfaceProducer) gezeichnet und sofort verworfen – keine
  * Pixel nach Dart, nichts gespeichert, nichts ins Log. Automatische Belichtung bleibt an.
@@ -41,6 +43,11 @@ object PpgCameraPreview {
 
     @Volatile
     private var current: Search? = null
+
+    // PAR-227: Die gemeinsame Sitzung scheiterte in diesem App-Lauf mit einem Gerätefehler; jede weitere
+    // Suche beginnt gleich im Wechsel. Nur im Speicher des Prozesses, nie gespeichert, nie geloggt.
+    @Volatile
+    private var sharedSessionBroken = false
 
     fun register(messenger: BinaryMessenger, context: Context, textures: TextureRegistry) {
         EventChannel(messenger, EVENT_CHANNEL).setStreamHandler(
@@ -74,9 +81,6 @@ object PpgCameraPreview {
         val exposureNs = HashMap<PpgPreviewRef, Long?>()
         val iso = HashMap<PpgPreviewRef, Int?>()
         var closed = false
-
-        // Ein Bild dieser Sitzung kam an (danach kein Rückfall in den Wechsel, PAR-227).
-        var framesSeen = false
     }
 
     private class Search(
@@ -103,6 +107,9 @@ object PpgCameraPreview {
         private val failed = HashSet<Int>()
         private var mode = "simultaneous"
         private var fellBack = false
+
+        // Texture-Kennungen je Kamera; gleich für den Start und den Rückfall in den Wechsel.
+        private var ids: Map<PpgPreviewRef, Long> = emptyMap()
         private val startNs = SystemClock.elapsedRealtimeNanos()
         private val pixels = IntArray(PpgPreviewLogic.PREVIEW_WIDTH * PpgPreviewLogic.PREVIEW_HEIGHT)
         private val bitmap = Bitmap.createBitmap(
@@ -138,18 +145,19 @@ object PpgCameraPreview {
                 p.setSize(PpgPreviewLogic.PREVIEW_WIDTH, PpgPreviewLogic.PREVIEW_HEIGHT)
                 producers[r] = p
             }
-            val ids = producers.mapValues { it.value.id() }
+            val textureIds = producers.mapValues { it.value.id() }
             handler.post {
                 live = plan.live
-                if (PpgPreviewLogic.canShareSession(live)) {
-                    open(Group(live), check = live.size > 1, ids = ids)
+                ids = textureIds
+                if (PpgPreviewLogic.trySharedSession(live, sharedSessionBroken)) {
+                    open(Group(live), check = live.size > 1, first = true)
                 } else {
-                    alternate(ids)
+                    alternate()
                 }
             }
         }
 
-        private fun alternate(ids: Map<PpgPreviewRef, Long>) {
+        private fun alternate() {
             mode = "alternating"
             send(PpgPreviewLogic.startedMap("alternating", ids))
             advance()
@@ -163,15 +171,28 @@ object PpgCameraPreview {
             val k = PpgPreviewLogic.nextTurn(turn, live.size, failed) ?: return finishFromThread("error")
             turn = k
             send(PpgPreviewLogic.turnMap(live[k]))
-            open(Group(listOf(live[k])), check = false, ids = null)
+            open(Group(listOf(live[k])), check = false, first = false)
             handler.postDelayed(nextTurn, PpgPreviewLogic.PREVIEW_TURN_NS / 1_000_000L)
         }
 
-        /** Fehler der geöffneten Sitzung: im Wechsel nur diese Kamera, sonst alle. */
+        /**
+         * Fehler der geöffneten Sitzung [u] (Einrichten, onError, onDisconnected, Verarbeiten eines Bildes).
+         * War es die gemeinsame Sitzung, fällt die Suche einmal in den Wechsel zurück (PAR-227,
+         * [PpgPreviewLogic.fallbackAfterSharedFailure]): Sitzung, Leser und Gerät zu (Taschenlampe aus),
+         * dann dieselbe Kameraliste im Wechsel mit neuem "started" und denselben Texturen; keine Kamera
+         * gilt als ausgefallen. Grund "error" setzt den Merker
+         * ([PpgPreviewLogic.failureMarksSharedSessionBroken]). Sonst im Wechsel nur diese Kamera, bei
+         * einer einzelnen Kamera bzw. nach dem Rückfall alle, und ohne übrige Kamera das Ende.
+         */
         private fun fail(u: Group, reason: String) {
             if (finished || u.closed) return
             close(u)
             if (unit === u) unit = null
+            if (PpgPreviewLogic.fallbackAfterSharedFailure(mode, u.refs.size, fellBack)) {
+                fellBack = true
+                if (PpgPreviewLogic.failureMarksSharedSessionBroken(reason)) sharedSessionBroken = true
+                return alternate()
+            }
             if (u.refs.size == 1 && live.size > 1) {
                 send(PpgPreviewLogic.failedMap(u.refs[0], reason))
                 failed.add(live.indexOf(u.refs[0]))
@@ -184,28 +205,11 @@ object PpgCameraPreview {
         }
 
         /**
-         * Einrichten der Sitzung [u] gescheitert (onConfigureFailed, Ausnahme beim Anlegen oder bei der
-         * Wiederholanfrage). War es die gemeinsame Sitzung vor dem ersten Bild, fällt die Suche einmal in
-         * den Wechsel zurück (PAR-227, [PpgPreviewLogic.fallbackAfterSharedFailure]): Sitzung, Leser und
-         * Gerät zu (Taschenlampe aus), dann dieselbe Kameraliste im Wechsel mit neuem "started". Sonst [fail].
-         */
-        private fun failSetup(u: Group, reason: String, ids: Map<PpgPreviewRef, Long>?) {
-            if (finished || u.closed) return
-            if (!PpgPreviewLogic.fallbackAfterSharedFailure(mode, u.refs.size, fellBack, u.framesSeen)) {
-                return fail(u, reason)
-            }
-            fellBack = true
-            close(u)
-            if (unit === u) unit = null
-            alternate(ids.orEmpty())
-        }
-
-        /**
          * Öffnet [u] (logische Kamera, je Kamera ein Ausgang). Mit [check] fragt sie vorher
-         * isSessionConfigurationSupported; lehnt das Gerät ab, geht es im Wechsel weiter. [ids] gesetzt:
-         * erste Sitzung, die "started" (gleichzeitig) meldet.
+         * isSessionConfigurationSupported; lehnt das Gerät ab, geht es im Wechsel weiter. [first]: erste
+         * Sitzung, die "started" (gleichzeitig) meldet.
          */
-        private fun open(u: Group, check: Boolean, ids: Map<PpgPreviewRef, Long>?) {
+        private fun open(u: Group, check: Boolean, first: Boolean) {
             unit = u
             try {
                 val m = manager ?: return fail(u, "error")
@@ -224,7 +228,7 @@ object PpgCameraPreview {
                         override fun onOpened(d: CameraDevice) {
                             u.device = d
                             if (finished || u.closed) return close(u)
-                            configure(u, d, check, ids)
+                            configure(u, d, check, first)
                         }
 
                         override fun onDisconnected(d: CameraDevice) {
@@ -244,7 +248,7 @@ object PpgCameraPreview {
             }
         }
 
-        private fun configure(u: Group, d: CameraDevice, check: Boolean, ids: Map<PpgPreviewRef, Long>?) {
+        private fun configure(u: Group, d: CameraDevice, check: Boolean, first: Boolean) {
             try {
                 val outputs = u.readers.map { (r, reader) ->
                     OutputConfiguration(reader.surface).also { o -> r.physicalCameraId?.let { o.setPhysicalCameraId(it) } }
@@ -262,13 +266,13 @@ object PpgCameraPreview {
                                 u.readers.values.forEach { b.addTarget(it.surface) }
                                 b.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_TORCH)
                                 s.setRepeatingRequest(b.build(), captureCallback(u), handler)
-                                if (ids != null) send(PpgPreviewLogic.startedMap("simultaneous", ids))
+                                if (first) send(PpgPreviewLogic.startedMap("simultaneous", ids))
                             } catch (e: Throwable) {
-                                failSetup(u, PpgCameraLogic.fromException(e), ids)
+                                fail(u, PpgCameraLogic.fromException(e))
                             }
                         }
 
-                        override fun onConfigureFailed(s: CameraCaptureSession) = failSetup(u, "error", ids)
+                        override fun onConfigureFailed(s: CameraCaptureSession) = fail(u, "error")
                     },
                 )
                 if (check) {
@@ -280,12 +284,12 @@ object PpgCameraPreview {
                     if (PpgPreviewLogic.previewMode(u.refs, supported) == "alternating") {
                         close(u)
                         unit = null
-                        return alternate(ids.orEmpty())
+                        return alternate()
                     }
                 }
                 d.createCaptureSession(config)
             } catch (e: Throwable) {
-                failSetup(u, PpgCameraLogic.fromException(e), ids)
+                fail(u, PpgCameraLogic.fromException(e))
             }
         }
 
@@ -308,7 +312,6 @@ object PpgCameraPreview {
             } ?: return
             try {
                 if (finished || u.closed) return
-                u.framesSeen = true
                 val p = img.planes
                 val y = PpgPlane(p[0].buffer, p[0].rowStride, p[0].pixelStride)
                 val cu = PpgPlane(p[1].buffer, p[1].rowStride, p[1].pixelStride)
