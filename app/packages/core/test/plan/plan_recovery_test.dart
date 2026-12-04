@@ -210,6 +210,60 @@ void main() {
       });
     }
 
+    test('„hart“ am Samstag 27.03.2027: harte Einheiten am Sonntag '
+        '(Zeitumstellung) und Montag (Wochenwechsel) werden locker, am '
+        'Dienstag nicht', () {
+      PlanUnit hard(int day) => PlanUnit(
+        day: DateTime.utc(2027, 3, day),
+        kind: PlanUnitKind.intervals,
+        phase: PlanPhase.values.first,
+        weekIndex: day < 29 ? 0 : 1,
+        minutes: 45,
+        segments: const [],
+      );
+      final legRest = legRestDays([
+        ManualTraining(
+          day: DateTime.utc(2027, 3, 27),
+          kind: ManualTrainingKind.strengthLegs,
+          duration: const Duration(minutes: 45),
+          rpe: 8,
+          legLevel: LegTrainingLevel.hard,
+        ),
+      ]);
+      // Heute ist jeweils der Ortstag nach Sonntag 00:01 (+1 h) bzw.
+      // Montag 00:01 (+2 h); der Plan rechnet mit Kalendertagen.
+      for (final today in [
+        DateTime.utc(2027, 3, 28),
+        DateTime.utc(2027, 3, 29),
+      ]) {
+        final out = applyRecoveryEase(
+          units: [
+            for (final d in [28, 29, 30]) hard(d),
+          ],
+          today: today,
+          mode: PlanAdaptationMode.adaptive,
+          ease: (x) => PlanUnit(
+            day: x.day,
+            kind: PlanUnitKind.easy,
+            phase: x.phase,
+            weekIndex: x.weekIndex,
+            minutes: x.minutes,
+            segments: const [],
+          ),
+          legRest: legRest,
+        );
+        final byDay = {for (final u in out.units) u.day.day: u.kind};
+        if (today.day == 28) {
+          expect(byDay[28], PlanUnitKind.easy, reason: 'Sonntag');
+        }
+        expect(byDay[29], PlanUnitKind.easy, reason: 'Montag');
+        expect(byDay[30], PlanUnitKind.intervals, reason: 'Dienstag');
+        expect(out.eased.map((e) => e.leg!.trainingDay).toSet(), {
+          DateTime.utc(2027, 3, 27),
+        });
+      }
+    });
+
     test('„hart“: die harte Einheit am übernächsten Tag ist schon heute '
         'gelockert; nach „mittel“ nicht', () async {
       final e = await _Env.open(mode: PlanAdaptationMode.adaptive);
