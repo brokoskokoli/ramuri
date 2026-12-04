@@ -118,6 +118,8 @@ class PlanParameters {
     this.pauseLongNoHardWeeks = 2,
     this.walkRunRepeatRpe = 6,
     this.walkRunRepeatMinDone = 2,
+    this.legRestModerateDays = 1,
+    this.legRestHardDays = 2,
   });
 
   /// PAR-193: Steigerung je Woche unter [midThresholdMinutes] (+10 %).
@@ -227,6 +229,13 @@ class PlanParameters {
   /// PAR-235: „Deutlich mehr“ ab so vielen RPE-Stufen über der Obergrenze der
   /// Vorgabe der Einheit (PAR-105), 3.
   final int deviationRpeSteps;
+
+  /// PAR-239: Abstandstage nach einem Beintraining der Stufe „mittel“
+  /// (Kalendertage nach dem Tag des Nachtrags), 1.
+  final int legRestModerateDays;
+
+  /// PAR-239: Abstandstage nach einem Beintraining der Stufe „hart“, 2.
+  final int legRestHardDays;
 
   /// PAR-058 für einen absolvierten Lauf: intensiv bei mindestens
   /// [completedIntensiveMinHighHrMinutes] Minuten bei mindestens 80 % HFmax

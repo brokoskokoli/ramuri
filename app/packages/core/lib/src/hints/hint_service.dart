@@ -4,7 +4,9 @@ import '../../ports/storage_derived.dart';
 import '../../ports/storage_plan.dart';
 import '../../ports/storage_runs.dart';
 import '../../ports/storage_warning.dart';
+import '../plan/leg_rest.dart';
 import '../plan/plan_pause.dart';
+import '../plan/plan_recovery.dart' show SettingsPlanAdaptationStore;
 import '../plan/plan_unit.dart';
 import '../calendar/run_day.dart' show dayOfRun;
 import '../settings/load_settings.dart';
@@ -18,8 +20,9 @@ const String hintShownKey = 'hints.shown';
 
 /// Baut die Eingaben aus dem Speicher, wählt den Hinweis des Tages
 /// ([selectHint]) und merkt sich ihn für die Sperre. Liest nur Läufe,
-/// Nachträge, Plan, Warnsignal, Pausenantwort und die Zusage „alles erfasst“;
-/// kein Ruhepuls, keine Gesundheitsdaten.
+/// Nachträge (mit der Stufe beim Beintraining, PAR-239), Plan, Plananpassung,
+/// Warnsignal, Pausenantwort und die Zusage „alles erfasst“; kein Ruhepuls,
+/// keine Gesundheitsdaten.
 class HintService implements PlanPauseSource {
   HintService({required this.session, required this.clock});
 
@@ -116,7 +119,8 @@ class HintService implements PlanPauseSource {
       trainings.add(t);
       byRunId[r.id] = t;
     }
-    for (final m in await s.manualTrainings.list()) {
+    final manual = await s.manualTrainings.list();
+    for (final m in manual) {
       trainings.add(
         HintTraining(
           day: m.training.day,
@@ -160,6 +164,8 @@ class HintService implements PlanPauseSource {
         await settings.get(planPauseRestartKey),
       ),
       shown: _parse(await settings.get(hintShownKey)),
+      legRest: legRestDays([for (final m in manual) m.training]),
+      adaptation: await SettingsPlanAdaptationStore(settings).read(),
     );
   }
 

@@ -13,8 +13,10 @@ import '../profile/profile_service.dart' show profileHrMaxChangedAtKey;
 import '../settings/display_settings.dart' show SettingKeys;
 import '../settings/reserve_zone_settings.dart';
 import '../statistics/run_figures.dart';
+import '../subjective/manual_training.dart' show ManualTraining;
 import 'build_plan_inputs.dart';
 import 'goal_feasibility.dart';
+import 'leg_rest.dart';
 import 'plan_adjust.dart';
 import 'plan_auto_assign.dart';
 import 'plan_change_notice.dart';
@@ -451,8 +453,16 @@ class PlanWorkflowService {
     markChecked: markChecked,
     readiness: readiness,
     runs: await reader.runFacts(today),
+    manualTrainings: await manualTrainings(),
     retryRejected: false,
   );
+
+  /// Die gespeicherten Nachträge für die Lockerung nach Beintraining
+  /// (PAR-241); jede Fassung rechnet mit ihnen, sonst fiele die Lockerung
+  /// zurück.
+  Future<List<ManualTraining>> manualTrainings() async => [
+    for (final m in await session.manualTrainings.list()) m.training,
+  ];
 
   /// Eingaben der Rechnung für [trigger]: beim Anlegen (oder ohne Fassung)
   /// die frischen aus [buildPlanInputs], sonst die der letzten Fassung mit den
@@ -475,12 +485,16 @@ class PlanWorkflowService {
     return recheckRecovery(goal, history.last);
   }
 
-  /// Lockerung der heutigen harten Einheit nach PAR-173: nur bei „adaptiv“
-  /// (FR-0216) und nur, wenn heute eine harte Einheit offen ist
-  /// ([recoveryEasable]) und der heutige Wert in einem Band liegt; dann eine
-  /// Fassung (`feedback`, Grund `readiness`), in der genau diese Einheit
-  /// locker ist. Sonst `null` (nichts gerechnet). Der Wert anderer Tage zählt
-  /// nicht.
+  /// Erholungsprüfung bei „adaptiv“ (FR-0216); sonst `null` (nichts
+  /// gerechnet):
+  ///
+  /// * PAR-173: Ist heute eine harte Einheit offen ([recoveryEasable]) und
+  ///   liegt der heutige Wert in einem Band, entsteht eine Fassung
+  ///   (`feedback`, Grund `readiness`), in der genau diese Einheit locker ist.
+  ///   Der Wert anderer Tage zählt nicht.
+  /// * Sonst PAR-241: Ändern sich die Lockerungen nach Beintraining ab heute
+  ///   ([recheckLegTraining]), entsteht eine Fassung mit Grund
+  ///   `legTraining`.
   Future<PlanRecalculation?> recheckRecovery(
     TrainingGoal goal,
     PlanVersionRecord last,
@@ -488,17 +502,64 @@ class PlanWorkflowService {
     if (await _adaptation.read() != PlanAdaptationMode.adaptive) return null;
     final today = _today();
     final unit = await _plans.unitOn(today);
-    if (unit == null || !recoveryEasable(unit)) return null;
-    final day = await readinessOn(today);
-    if (day == null || !day.eases) return null;
+    if (unit != null && recoveryEasable(unit)) {
+      final day = await readinessOn(today);
+      if (day != null && day.eases) {
+        return recalculate(
+          PlanTrigger.feedback,
+          goal,
+          last,
+          reason: planReasonReadiness,
+          readiness: [day],
+          markChecked: false,
+        );
+      }
+    }
+    return recheckLegTraining(goal, last);
+  }
+
+  /// Lockerung nach Beintraining (PAR-241, FR-0224), nur bei „adaptiv“:
+  /// Weichen die Tage, die nach den gespeicherten Nachträgen ab heute
+  /// gelockert sein müssten ([legRestDays]), von den Lockerungen mit Ursache
+  /// `legTraining` der neuesten Fassung ab, rechnet der Dienst neu
+  /// (`feedback`, Grund `legTraining`). Eine neue Fassung entsteht nur, wenn
+  /// sich Einheiten ändern ([recalculatePlan]). Sonst und unter Warnsignal
+  /// `null`.
+  Future<PlanRecalculation?> recheckLegTraining(
+    TrainingGoal goal,
+    PlanVersionRecord last,
+  ) async {
+    if (await _adaptation.read() != PlanAdaptationMode.adaptive) return null;
+    final warning = _warning;
+    if (warning != null && await warning.read() != null) return null;
+    final today = _today();
+    final rest = legRestDays(await manualTrainings(), parameters: parameters);
+    final units = await _plans.unitsBetween(today, planFarFuture);
+    if (!legEaseChanged(
+      units: units,
+      eased: recoveryEasedFromSummary(last.summary),
+      legRest: rest,
+      today: today,
+    )) {
+      return null;
+    }
     return recalculate(
       PlanTrigger.feedback,
       goal,
       last,
-      reason: planReasonReadiness,
-      readiness: [day],
+      reason: planReasonLegTraining,
       markChecked: false,
     );
+  }
+
+  /// Prüfung beim Öffnen von „Heute“ und Plan an jedem Tag (Tageswechsel,
+  /// PAR-241): wie [recheckLegTraining] mit Ziel und neuester Fassung; ohne
+  /// beide `null`.
+  Future<PlanRecalculation?> recheckLegTrainingToday() async {
+    final goal = await _goals.goal();
+    final history = await _plans.history();
+    if (goal == null || history.isEmpty) return null;
+    return recheckLegTraining(goal, history.last);
   }
 
   /// Wechsel der Plananpassung (FR-0216): Gleicher Modus ändert nichts.
@@ -518,8 +579,9 @@ class PlanWorkflowService {
       return recheckRecovery(goal, last);
     }
     final today = _today();
+    // Jede eigene Lockerung ab heute kehrt zurück (PAR-173, PAR-241).
     final easedToday = recoveryEasedFromSummary(last.summary)
-        .any((e) => planDay(e.day) == today);
+        .any((e) => !planDay(e.day).isBefore(today));
     if (!easedToday) return null;
     return recalculate(
       PlanTrigger.feedback,
@@ -556,6 +618,7 @@ class PlanWorkflowService {
       measuredInputs: (goal, today) async =>
           (await reader.read(goal: goal, today: today)).inputs,
       runFacts: reader.runFacts,
+      manualTrainings: manualTrainings,
     );
   }
 
