@@ -132,7 +132,7 @@ Fester Text, Wortlaut vorbehaltlich der rechtlichen Prüfung (OQ-0048):
 - **Quelle:** SRC-003 (Maintainer 2026-11-13, K61/K62)
 - **Verwandt:** FR-0156, FR-0157, FR-0158, FR-0203, FR-0108, FR-0215
 
-Am Trainingsplan wählt der Nutzer, ob Gesundheitsdaten den Plan verändern: „adaptiv“ oder „fix“. Vorgabe ist „fix“. Bei „fix“ werden Gesundheitsdaten (Readiness, Schlaf, HRV, Ruhepuls) weiter erhoben und angezeigt, verändern den Plan aber nicht. Die Anpassungen aus Phase 2 (wöchentliche Prüfung, Rückmeldung „zu leicht, passt oder zu schwer?“, Pausen und Wiedereinstieg) gelten in beiden Fällen; das Warnsignal (FR-0203) wirkt immer. Bei „adaptiv“ gelten zusätzlich die erholungsbasierten Anpassungen aus FR-0157, FR-0158 und PAR-173 sowie die Lockerung nach Beintraining (PAR-241, FR-0224) (Entscheidung des Maintainers, K61).
+Am Trainingsplan wählt der Nutzer, ob Gesundheitsdaten den Plan verändern: „adaptiv“ oder „fix“. Vorgabe ist „fix“. Bei „fix“ werden Gesundheitsdaten (Readiness, Schlaf, HRV, Ruhepuls) weiter erhoben und angezeigt, verändern den Plan aber nicht. Die Anpassungen aus Phase 2 (wöchentliche Prüfung, Rückmeldung „zu leicht, passt oder zu schwer?“, Pausen und Wiedereinstieg) gelten in beiden Fällen; das Warnsignal (FR-0203) wirkt immer. Bei „adaptiv“ gelten zusätzlich die erholungsbasierten Anpassungen aus FR-0157, FR-0158 und PAR-173 sowie die Lockerung nach Beintraining (PAR-241, FR-0224) und nach der Morgenfrage „Beine“ (PAR-244, FR-0225) (Entscheidung des Maintainers, K61).
 
 **Akzeptanzkriterien:**
 - [ ] Der Schalter steht am Trainingsplan; ein neuer Nutzer startet mit „fix“.
@@ -147,7 +147,7 @@ Am Trainingsplan wählt der Nutzer, ob Gesundheitsdaten den Plan verändern: „
 ### FR-0225 — Morgenfrage „Beine“
 - **Status:** Approved | **Phase:** 3
 - **Quelle:** SRC-003 (Maintainer 2026-11-21, DEC-0077)
-- **Verwandt:** FR-0216, FR-0203, FR-0163, PAR-243, DEC-0074, OQ-0006
+- **Verwandt:** FR-0216, FR-0203, FR-0163, PAR-243, PAR-244, DEC-0074, OQ-0006
 
 Die App fragt täglich freiwillig, wie sich die Beine anfühlen (Muskelkater, Schwere), in 5 Stufen mit der Mitte „wie sonst“ (PAR-243). Die Frage braucht keine Tagesmessung, keine Kamera und keine Uhr. Die Angabe gilt nur für ihren Ortstag. Sie geht nicht in die Readiness ein, ist kein Warnsignal (FR-0203) und kürzt keine Woche. Sie erweitert E4 (DEC-0074, DEC-0077).
 
@@ -156,6 +156,9 @@ Die App fragt täglich freiwillig, wie sich die Beine anfühlen (Muskelkater, Sc
 - [ ] Unter der Frage führt ein Weg zu „Beschwerden melden“ (FR-0203); die Angabe selbst ist nie ein Warnsignal.
 - [ ] Die Angabe geht in keinen Teil der Readiness ein (PAR-169 bleibt).
 - [ ] Die Angabe wird gespeichert, exportiert und wieder eingelesen.
+- [ ] Angabe 4: Hinweis bei geplanter harter Einheit oder langem Lauf, in beiden Modi (PAR-244).
+- [ ] Angabe 5: Bei „adaptiv“ wird die harte Einheit des Tages locker, mit Begründung; bei „fix“ erscheint nur ein Hinweis; der lange Lauf bekommt nur einen Hinweis (PAR-244, FR-0216).
+- [ ] Die Wirkung gilt nur für den Ortstag der Angabe und folgt einer Änderung der Angabe.
 
 ## Planungsregeln
 
