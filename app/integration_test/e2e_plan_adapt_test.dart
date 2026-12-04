@@ -322,6 +322,15 @@ void main() {
         hard.kind,
         reason: 'L4 harte Einheit bleibt',
       );
+      // Karte "Plan angepasst" als gesehen bestaetigen: der folgende Fall
+      // beginnt ohne offene Karte.
+      await waitFor(t, () => has('plan_change_seen'), 'Karte Plan angepasst');
+      await tapKey(t, 'plan_change_seen');
+      await waitFor(
+        t,
+        () => !has('plan_change_card'),
+        'Karte nach plan_change_seen weg',
+      );
       log('L4 ok');
     }),
   );
