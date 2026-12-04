@@ -47,7 +47,7 @@ Future<LegFeeling?> _stored(WidgetTester t, StorageSession s) async =>
 Future<void> _ensurePlan(WidgetTester t, StorageSession s) async {
   if (await t.runAsync(() => (s as GoalStorage).goals.goal()) != null) return;
   final c = PlanController(session: s, clock: _clock);
-  final today = calendarDay(_clock.now());
+  final today = calendarDay(_clock.now(), _clock);
   await t.runAsync(
     () => c.saveGoal(
       TrainingGoal(

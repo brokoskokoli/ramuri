@@ -30,7 +30,7 @@ TrainingGoal _goal({
 }) => TrainingGoal(
   type: GoalType.distance,
   distance: GoalDistance.tenKilometers,
-  targetDate: target ?? DateTime(2027, 3, 14),
+  targetDate: target ?? DateTime.utc(2027, 3, 14),
   runDays: days,
   maxSessionSeconds: 120 * 60,
   weeklyCapSeconds: 4 * 3600,
@@ -240,7 +240,7 @@ void main() {
     final goal = (await (session as GoalStorage).goals.goal())!;
     expect(goal.type, GoalType.distance);
     expect(goal.distance, GoalDistance.tenKilometers);
-    expect(goal.targetDate, DateTime(2026, 11, 28));
+    expect(goal.targetDate, DateTime.utc(2026, 11, 28));
     expect(goal.runDays, {1, 3, 5});
     expect(goal.maxSessionSeconds, 50 * 60);
     expect(goal.currentWeeklySeconds, 120 * 60);
@@ -295,10 +295,10 @@ void main() {
       await checkAndSave(tester);
 
       final date = (await (session as GoalStorage).goals.goal())!.targetDate!;
-      expect(date, DateTime(2026, 11, 14));
-      expect(date.isUtc, isFalse);
-      // Derselbe Tag im Ortstag, auch westlich von UTC.
-      expect(calendarDay(date), DateTime.utc(2026, 11, 14));
+      // Datumswert: UTC-Mitternacht des gewählten Tags, in jeder Zone.
+      expect(date, DateTime.utc(2026, 11, 14));
+      expect(date.isUtc, isTrue);
+      expect(isoDay(date), '2026-11-14');
 
       await tapFinderAfterSettle(
         tester,
@@ -318,15 +318,14 @@ void main() {
 
       expect(find.text(de.planFormErrorDatePast), findsNothing);
       final goal = (await (session as GoalStorage).goals.goal())!;
-      expect(goal.targetDate, DateTime(2026, 11, 11));
-      expect(calendarDay(goal.targetDate!), DateTime.utc(2026, 11, 11));
+      expect(goal.targetDate, DateTime.utc(2026, 11, 11));
     });
 
     testWidgets('Gestern als Zieldatum wird als „in der Vergangenheit“ '
         'abgelehnt, auch westlich von UTC', (tester) async {
       final clock = LocalFakeClock(DateTime(2026, 11, 1, 12));
       final session = await _withPlan(
-        _goal(target: DateTime(2026, 11, 10), createdAt: clock.now()),
+        _goal(target: DateTime.utc(2026, 11, 10), createdAt: clock.now()),
         clock,
       );
       clock.set(localNow);
@@ -379,7 +378,7 @@ void main() {
     final goal = (await (session as GoalStorage).goals.goal())!;
     expect(goal.runDays, {1, 2, 4, 6});
     expect(goal.createdAt, DateTime.utc(2026, 11, 1));
-    expect(goal.targetDate, DateTime(2027, 3, 14));
+    expect(goal.targetDate, DateTime.utc(2027, 3, 14));
     final history = await (session as PlanStorage).plans.history();
     expect(history.length, 2);
     expect(history.last.trigger, PlanTrigger.goalChange);
@@ -640,7 +639,7 @@ void main() {
     final clock = LocalFakeClock(DateTime.utc(2026, 11, 1, 12));
     final session = await _withPlan(
       _goal(
-        target: DateTime(2026, 11, 5),
+        target: DateTime.utc(2026, 11, 5),
         createdAt: DateTime.utc(2026, 11, 1),
       ),
       clock,
@@ -742,7 +741,7 @@ void main() {
   ) async {
     final clock = LocalFakeClock(_now);
     final session = await _withPlan(
-      _goal(target: DateTime(2026, 11, 25)),
+      _goal(target: DateTime.utc(2026, 11, 25)),
       clock,
     );
     final c = _controller(session, clock);
@@ -778,13 +777,12 @@ void main() {
           .data,
       de.planAssessFits,
     );
-    // Gespeichert wird der angebotene Tag als lokaler Kalendertag, so wie
-    // ihn auch die Wahl im Kalender liefert (FR-0136); als UTC-Mitternacht
-    // läge er westlich von UTC auf dem Vortag.
+    // Gespeichert wird der angebotene Tag als Datumswert (UTC-Mitternacht),
+    // so wie ihn auch die Wahl im Kalender liefert (FR-0136).
     await tapFinderAfterSettle(tester, find.byKey(const Key('plan_form_save')));
     final saved = (await (session as GoalStorage).goals.goal())!.targetDate!;
-    expect(saved, DateTime(offer.year, offer.month, offer.day));
-    expect(saved.isUtc, isFalse);
+    expect(saved, DateTime.utc(offer.year, offer.month, offer.day));
+    expect(saved.isUtc, isTrue);
     expect(
       (saved.year, saved.month, saved.day),
       (offer.year, offer.month, offer.day),
@@ -1310,6 +1308,7 @@ void main() {
         date: DateTime.utc(2026, 10, 4),
         createdAt: _now,
       ),
+      today: calendarDay(clock.now(), clock),
     );
     final c = _controller(session, clock);
     await _pump(tester, session: session, clock: clock, controller: c);
@@ -1556,7 +1555,7 @@ void main() {
       expect(r.runId, '$id');
       expect(r.distanceMeters, closeTo(5040, 60));
       expect(r.seconds, closeTo(24 * 60, 5));
-      expect(calendarDay(r.date), DateTime.utc(2026, 11, 8));
+      expect(r.date, DateTime.utc(2026, 11, 8));
       expect(
         tester.widget<Text>(find.byKey(const Key('plan_form_reference'))).data,
         startsWith('Gilt: 5,0'),
