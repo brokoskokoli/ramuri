@@ -910,6 +910,34 @@ void main() {
       expect((await plansOf(s).unitOn(today))!.kind, PlanUnitKind.easy);
     });
 
+    Future<void> tapLevel(WidgetTester tester, int n) async {
+      await tester.ensureVisible(key('home_legs_level_$n'));
+      await tester.tap(key('home_legs_level_$n'));
+      await _pumpSettle(tester);
+    }
+
+    testWidgets('„fix“, harte Einheit: Tippen auf Stufe 5 zeigt Text 2 mit '
+        '„Locker laufen“ ohne Neustart, Stufe 4 Text 1, Löschen nimmt ihn '
+        'weg; der Plan bleibt', (tester) async {
+      final d = Device();
+      final s = await _preopen(d);
+      await _hardToday(s);
+      final versions = (await _history(s)).length;
+      await d.start(tester, const Locale('de'));
+      await _pumpSettle(tester);
+      expect(key('home_recovery_easy'), findsNothing);
+      await tapLevel(tester, 5);
+      expect(text('home_recovery_text'), text2);
+      expect(key('home_recovery_easy'), findsOne);
+      await tapLevel(tester, 4);
+      expect(text('home_recovery_text'), text1);
+      await tapLevel(tester, 4);
+      expect(key('home_recovery_easy'), findsNothing);
+      expect(find.text(text1), findsNothing);
+      expect(await _history(s), hasLength(versions));
+      expect((await plansOf(s).unitOn(today))!.kind, PlanUnitKind.intervals);
+    });
+
     for (final adapt in [false, true]) {
       final mode = adapt ? 'adaptiv' : 'fix';
       testWidgets('$mode, harte Einheit, Angabe 4: Text 1 mit „Locker '

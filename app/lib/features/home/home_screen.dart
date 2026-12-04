@@ -779,7 +779,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// und ohne Warnsignal, auf demselben Stand wie die Karten darüber. Sie
   /// steht unter „Heute geplant“, damit „Einheit starten“ nicht nach unten
   /// rutscht. Die Angabe selbst ändert hier nichts am Plan, danach läuft nur
-  /// die Prüfung von heute.
+  /// die Prüfung von heute; danach werden die Hinweise neu geladen.
   Widget _legsCard(BuildContext context) {
     final s = _shownCards?.plan;
     final session = widget.session;
@@ -798,7 +798,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         clock: widget.clock,
         onChanged: () {
           final recovery = PlanRecoveryScope.maybeOf(context);
-          if (recovery != null) unawaited(recovery.recheck());
+          unawaited(() async {
+            if (recovery != null) await recovery.recheck();
+            // Hinweise neu laden, auch ohne neue Fassung: bei „fix“ oder
+            // Angabe 4 bleibt der Plan, der Hinweis aber wechselt (PAR-244).
+            if (!mounted) return;
+            setState(() => _renewCards(hints: true));
+          }());
         },
         onReport: _busy ? null : _reportWarning,
       ),

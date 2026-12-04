@@ -453,9 +453,16 @@ void main() {
       );
 
       step('PLANLEGSFEEL F3 fix_5');
-      await t.runAsync(
-        () => store.set(PlanAdaptationMode.fixed, at: clock.now()),
-      );
+      await _switchTo(t, 'plan_adapt_fixed');
+      final end3 = DateTime.now().add(const Duration(seconds: 40));
+      while (await _mode(t, s) != PlanAdaptationMode.fixed) {
+        if (DateTime.now().isAfter(end3)) {
+          fail('nach 40 s nicht erreicht: Modus fix');
+        }
+        await pumpFor(t, const Duration(milliseconds: 200));
+      }
+      await tapKey(t, 'home_today');
+      await waitFor(t, () => has('home_legs_card'), 'Karte home_legs_card');
       final versions = (await _history(t, s)).length;
       await tapKey(t, 'home_legs_level_5');
       await waitFor(t, () => _legsSelected(5), 'home_legs_level_5 gewaehlt');
