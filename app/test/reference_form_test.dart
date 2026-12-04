@@ -260,8 +260,8 @@ void main() {
       final runDay = DateFormat.yMMMd('de').format(_day(20));
       expect(runDay, isNot(DateFormat.yMMMd('de').format(_day(0))));
       // Der Lauf liegt vor dem Sommerzeitende (Mitteleuropa 25.10., Los
-      // Angeles 01.11.); erwartet wird trotzdem lokale Mitternacht seines
-      // Kalendertags.
+      // Angeles 01.11.); erwartet wird trotzdem der Datumswert seines
+      // Kalendertags (UTC-Mitternacht).
       expect(_day(20), DateTime.utc(2026, 10, 22));
       await _tapKey(tester, 'prediction_form_from_run');
       await _tapKey(tester, 'reference_run_0');

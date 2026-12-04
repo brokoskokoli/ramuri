@@ -288,27 +288,30 @@ void main() {
       );
     }
 
-    testWidgets('Wahl des 14.11.: gespeichert als lokaler 14.11., beim '
-        'Ändern wieder der 14.11.', (tester) async {
-      final (session, _) = await openForm(tester);
-      await _pickDay(tester, 14);
-      await checkAndSave(tester);
+    testWidgets(
+      'Wahl des 14.11.: gespeichert als 14.11. (UTC-Mitternacht), beim '
+      'Ändern wieder der 14.11.',
+      (tester) async {
+        final (session, _) = await openForm(tester);
+        await _pickDay(tester, 14);
+        await checkAndSave(tester);
 
-      final date = (await (session as GoalStorage).goals.goal())!.targetDate!;
-      // Datumswert: UTC-Mitternacht des gewählten Tags, in jeder Zone.
-      expect(date, DateTime.utc(2026, 11, 14));
-      expect(date.isUtc, isTrue);
-      expect(isoDay(date), '2026-11-14');
+        final date = (await (session as GoalStorage).goals.goal())!.targetDate!;
+        // Datumswert: UTC-Mitternacht des gewählten Tags, in jeder Zone.
+        expect(date, DateTime.utc(2026, 11, 14));
+        expect(date.isUtc, isTrue);
+        expect(isoDay(date), '2026-11-14');
 
-      await tapFinderAfterSettle(
-        tester,
-        find.byKey(const Key('plan_edit_goal')),
-      );
-      expect(
-        tester.widget<Text>(find.byKey(const Key('plan_form_date'))).data,
-        DateFormat.yMMMd('de').format(DateTime(2026, 11, 14)),
-      );
-    });
+        await tapFinderAfterSettle(
+          tester,
+          find.byKey(const Key('plan_edit_goal')),
+        );
+        expect(
+          tester.widget<Text>(find.byKey(const Key('plan_form_date'))).data,
+          DateFormat.yMMMd('de').format(DateTime(2026, 11, 14)),
+        );
+      },
+    );
 
     testWidgets('Heute als Zieldatum wird angenommen, nicht als '
         '„in der Vergangenheit“ abgelehnt', (tester) async {

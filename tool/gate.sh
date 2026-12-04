@@ -433,7 +433,8 @@ release_rechte() {
 }
 
 # Tageszuordnung (Ortstag von Health-Werten, Schlaf, Readiness, Läufen und Erinnerungen) unter mehreren Zeitzonen.
-# Die Aufbereitung nutzt die Ortszeit des Prozesses; ohne TZ liefen die Tests nur in der Zone des Rechners (CI: UTC).
+# core bildet den Ortstag über die Uhr; Datumswerte (Zieldatum, Tag einer Referenz) sind UTC-Mitternacht und müssen in
+# jeder Prozesszone derselbe Tag bleiben. Ohne TZ liefen die Tests nur in der Zone des Rechners (CI: UTC).
 # Zonen: westlich von UTC mit Sommerzeit, weit östlich auf der Südhalbkugel (Sommerzeit gegenläufig) und UTC.
 # Fehlen die Zonendaten, fiele TZ still auf UTC zurück; der Test "TZ wirkt" in core/test/health macht das rot.
 GATE_TZ_ZONES="America/Los_Angeles Pacific/Auckland UTC"
@@ -447,7 +448,10 @@ GATE_TZ_APP_TESTS="test/system_clock_test.dart test/readiness_home_test.dart tes
   test/plan_calendar_test.dart test/plan_started_unit_test.dart test/plan_warning_page_test.dart test/home_hints_test.dart
   test/plan_change_page_test.dart test/prediction_card_test.dart test/plan_goal_form_test.dart test/reminder_wiring_test.dart
   test/measure/resting_measure_screen_test.dart test/reference_form_test.dart test/plan_underload_test.dart
-  test/home_legs_question_test.dart"
+  test/home_legs_question_test.dart test/plan_open_assign_lock_test.dart test/plan_recalculate_today_test.dart
+  test/plan_write_queue_test.dart"
+# Gespeicherte Tage (Text JJJJ-MM-TT von Ziel und Referenzleistung) lesen und schreiben, in jeder Zone derselbe Tag.
+GATE_TZ_ADAPTERS_TESTS="test/storage/stored_day_test.dart"
 zeitzonen_tests() {
   for z in $GATE_TZ_ZONES; do
     echo "== TZ=$z"
@@ -455,6 +459,8 @@ zeitzonen_tests() {
     ( cd app/packages/core && TZ=$z dart test $GATE_TZ_CORE_TESTS ) || { echo "rot unter TZ=$z (core)"; return 1; }
     # shellcheck disable=SC2086
     ( cd app && TZ=$z flutter test $GATE_TZ_APP_TESTS ) || { echo "rot unter TZ=$z (app)"; return 1; }
+    # shellcheck disable=SC2086
+    ( cd app/packages/adapters && TZ=$z flutter test $GATE_TZ_ADAPTERS_TESTS ) || { echo "rot unter TZ=$z (adapters)"; return 1; }
   done
 }
 
