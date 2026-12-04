@@ -370,6 +370,19 @@ class _FailingResetStore implements PpgCameraDiagnosticsStore {
   }
 }
 
+/// Diagnose-Schalter, deren Lesen scheitert.
+class _UnreadableDiagnosticsStore implements PpgCameraDiagnosticsStore {
+  @override
+  Future<Set<PpgCameraDiagnostic>> read() async =>
+      throw const StorageException(StorageFailure.failed);
+
+  @override
+  Future<void> set(PpgCameraDiagnostic diagnostic, {required bool on}) async {}
+
+  @override
+  Future<void> reset() async {}
+}
+
 _CameraSetup _withStores(
   _CameraSetup s, {
   PpgCameraChoiceStore? choice,
@@ -830,6 +843,16 @@ void diagnosticsTests() {
       expect(await base.diagnostics.read(), {...standard}..remove(d));
     },
   );
+
+  testWidgets('Diagnose: Lesen scheitert, Anzeige wie der Standard', (
+    tester,
+  ) async {
+    final base = await _cameraSetup();
+    final s = _withStores(base, diagnostics: _UnreadableDiagnosticsStore());
+    await _pumpCamera(tester, s);
+    _expectStandardShown(tester);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('Diagnose: Speichern scheitert', (tester) async {
     const d = PpgCameraDiagnostic.noiseReductionOff;
