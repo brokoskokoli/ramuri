@@ -152,9 +152,13 @@ class TrainingLoadService {
     final subjective = await session.subjective.readAll();
 
     final units = <LoadUnit>[];
+    // Tage der Trainings, die eine Pause beenden (PAR-202): Läufe und
+    // Sporteinheiten, Nachträge außer Krafttraining (DEC-0077).
+    final pauseEndingDays = <DateTime>[];
     final factorRuns = <FactorRun>[];
     for (final run in runs) {
       final day = DateTime.parse('${dayOfRun(run)}T00:00:00Z');
+      pauseEndingDays.add(day);
       final trimp = trimps[run.id]?[trimpRunValueKey];
       final srpe = subjective[run.id]?.srpe;
       final rpe = subjective[run.id]?.subjective.rpe;
@@ -186,6 +190,10 @@ class TrainingLoadService {
       }
     }
     for (final t in await session.manualTrainings.list()) {
+      // Krafttraining zählt mit seiner Last an seinem Tag, beendet aber keine
+      // Pause: die bestätigten Pausentage beginnen nach dem letzten Lauf bzw.
+      // anderen Nachtrag (PAR-202, DEC-0077).
+      if (!t.training.kind.isStrength) pauseEndingDays.add(t.training.day);
       units.add(
         LoadUnit.manual(
           day: t.training.day,
@@ -219,7 +227,7 @@ class TrainingLoadService {
       expectedUnitsPerDay: expected,
       confirmedPauseDays: confirmedPauseDays(
         answer: pauseAnswer,
-        unitDays: [for (final u in units) u.day],
+        unitDays: pauseEndingDays,
       ),
     );
     return TrainingLoadReport(

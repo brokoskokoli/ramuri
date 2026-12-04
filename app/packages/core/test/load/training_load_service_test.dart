@@ -1085,5 +1085,121 @@ void main() {
       ).setPauseAnswer(PauseAnswer(paused: false, on: ago(1)), at: recalcNow);
       expect(missing(await svc.load()), isTrue);
     });
+
+    group('Pausenbeginn ohne Krafttraining (PAR-202, DEC-0077)', () {
+      Future<void> manual(int daysAgo, ManualTrainingKind kind) =>
+          w.session.manualTrainings.add(
+            ManualTraining(
+              day: ago(daysAgo),
+              kind: kind,
+              duration: const Duration(minutes: 50),
+              rpe: 7,
+              legLevel: kind == ManualTrainingKind.strengthLegs
+                  ? LegTrainingLevel.hard
+                  : null,
+            ),
+          );
+
+      Future<void> run(int daysAgo) => addRun(
+        ago(daysAgo).add(const Duration(hours: 9)),
+        trimp: trimpValue(80),
+      );
+
+      Future<void> pauseYes() => WarningState(w.session.settings)
+          .setPauseAnswer(PauseAnswer(paused: true, on: today), at: recalcNow);
+
+      // Faktor 2,0: 50 min RPE 7 ergeben 700 Punkte.
+      const strengthLoad = 50 * 7 * 2.0;
+
+      void expectPause(TrainingLoadReport r, Iterable<int> daysAgo) {
+        for (final n in daysAgo) {
+          final d = dayOf(r, ago(n));
+          expect(d.load, 0, reason: 'vor $n Tagen');
+          expect(d.flags, isNot(contains(LoadDayFlag.emptyUnchanged)));
+        }
+      }
+
+      test('Lauf vor 10, Kraft vor 6 Tagen, „ja“ heute: alle Tage nach dem '
+          'Lauf außer dem Krafttag bekannt leer', () async {
+        await seedFactorRuns(2.0);
+        await run(10);
+        await manual(6, ManualTrainingKind.strengthLegs);
+        await pauseYes();
+        final r = await service.load();
+        expect(r.factor.value, closeTo(2.0, 1e-9));
+        expect(r.seriesEnd, ago(1));
+        expectPause(r, [9, 8, 7]);
+        final strength = dayOf(r, ago(6));
+        expect(strength.load, closeTo(strengthLoad, 1e-9));
+        expect(strength.unitCount, 1);
+        expectPause(r, [5, 4, 3, 2, 1]);
+      });
+
+      test('ohne Faktor: der Krafttag bleibt unbewertet, die Tage um ihn '
+          'herum sind Pausentage', () async {
+        await run(10);
+        await manual(6, ManualTrainingKind.strengthUpper);
+        await pauseYes();
+        final r = await service.load();
+        expect(r.factor.value, isNull);
+        expectPause(r, [9, 8, 7, 5, 4, 3, 2, 1]);
+        final strength = dayOf(r, ago(6));
+        expect(strength.load, isNull);
+        expect(strength.flags, contains(LoadDayFlag.unrated));
+      });
+
+      test('„Sonstiges“ statt Kraft beendet die Pause: die Tage davor bleiben '
+          'ohne Zusage unbekannt', () async {
+        await seedFactorRuns(2.0);
+        await run(10);
+        await manual(6, ManualTrainingKind.other);
+        await pauseYes();
+        final r = await service.load();
+        for (final n in [9, 8, 7]) {
+          final d = dayOf(r, ago(n));
+          expect(d.load, isNull, reason: 'vor $n Tagen');
+          expect(d.flags, contains(LoadDayFlag.emptyUnchanged));
+        }
+        expect(dayOf(r, ago(6)).load, closeTo(strengthLoad, 1e-9));
+        expectPause(r, [5, 4, 3, 2, 1]);
+      });
+
+      test('nur Kraft-Nachträge, kein Lauf und kein anderer Nachtrag: keine '
+          'Pausentage', () async {
+        await manual(8, ManualTrainingKind.strengthLegs);
+        await manual(5, ManualTrainingKind.strengthUpper);
+        await pauseYes();
+        final r = await service.load();
+        expect(r.series.days, isNotEmpty);
+        for (final d in r.series.days) {
+          expect(d.load, isNull, reason: '${d.day}');
+        }
+      });
+
+      test('Lauf und Kraft am selben Tag vor 10 Tagen: Pausentage ab dem '
+          'Folgetag', () async {
+        await seedFactorRuns(2.0);
+        await run(10);
+        await manual(10, ManualTrainingKind.strengthLegs);
+        await pauseYes();
+        final r = await service.load();
+        final first = dayOf(r, ago(10));
+        expect(first.unitCount, 2);
+        expect(first.load, greaterThan(strengthLoad));
+        expectPause(r, [for (var n = 9; n >= 1; n--) n]);
+      });
+
+      test('Kraft am Tag der Antwort, Lauf davor: die Tage dazwischen sind '
+          'Pausentage, heute trägt die Last des Krafttrainings', () async {
+        await seedFactorRuns(2.0);
+        await run(10);
+        await manual(0, ManualTrainingKind.strengthUpper);
+        await pauseYes();
+        final r = await service.load();
+        expect(r.seriesEnd, today);
+        expectPause(r, [for (var n = 9; n >= 1; n--) n]);
+        expect(dayOf(r, today).load, closeTo(strengthLoad, 1e-9));
+      });
+    });
   });
 }

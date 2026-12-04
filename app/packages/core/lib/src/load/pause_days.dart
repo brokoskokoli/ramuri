@@ -1,13 +1,16 @@
 import '../../ports/storage_warning.dart';
 
 /// Bestätigte Pausentage (PAR-202) aus der Antwort „ja“ auf die Pausenfrage:
-/// die Tage ohne Einheit nach der letzten Einheit bis einschließlich dem Tag
-/// der Antwort. Der Belastungsdienst zählt sie als bekannt leer (Last 0, auch
-/// ohne Zusage „alles erfasst“); erwartete Einheiten fallen dort weg.
+/// die Tage nach dem letzten Training in [unitDays] bis einschließlich dem Tag
+/// der Antwort. [unitDays] enthält nur Trainings, die eine Pause beenden; der
+/// Belastungsdienst lässt Krafttraining weg (DEC-0077). Er zählt die Tage als
+/// bekannt leer (Last 0, auch ohne Zusage „alles erfasst“); erwartete
+/// Einheiten fallen dort weg. Ein Pausentag mit Einheit (Krafttraining) behält
+/// deren Last.
 ///
-/// Keine Antwort, Antwort „nein“ oder keine frühere Einheit: keine Tage (der
-/// Anfang der Pause ist dann unbekannt). Eine Einheit am Tag der Antwort ist
-/// kein Pausentag. Tage sind Ortstage als UTC-Mitternacht.
+/// Keine Antwort, Antwort „nein“ oder kein früheres Training: keine Tage (der
+/// Anfang der Pause ist dann unbekannt). Ein Training am Tag der Antwort: keine
+/// Pausentage. Tage sind Ortstage als UTC-Mitternacht.
 Set<DateTime> confirmedPauseDays({
   required PauseAnswer? answer,
   required Iterable<DateTime> unitDays,
