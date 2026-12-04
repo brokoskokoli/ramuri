@@ -1083,6 +1083,20 @@ void main() {
       expect(await e.service.recheckLegTrainingToday(), isNull);
       expect(await e.plans.history(), hasLength(n));
     });
+
+    test('Warnsignal aufheben mit Angabe 5: neue Fassung lockert die harte '
+        'Einheit heute (Grund legFeeling)', () async {
+      final (e, day) = await hardDay();
+      await e.reportWarning();
+      await legs(e, day, LegFeeling.muchWorse);
+      await e.service.liftWarning();
+      expect((await e.plans.unitOn(day))!.isHard, isFalse);
+      final eased = recoveryEasedFromSummary(
+        (await e.plans.history()).last.summary,
+      ).where((x) => planDay(x.day) == day).single;
+      expect(eased.cause, RecoveryEaseCause.legFeeling);
+      expect(eased.feeling, LegFeeling.muchWorse);
+    });
   });
 }
 
