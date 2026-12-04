@@ -9,12 +9,21 @@
 //      der Frist „nicht gefunden“ und „Nicht verbunden“.
 //   4. Gurt 1 verbunden, Abbruch ohne Lauf und nicht erreichbar: nach der Frist
 //      „Nicht verbunden“ mit „nicht gefunden“.
+//   5. Lauf vorbereiten mit gespeicherten Gurten und Bluetooth aus: Zeile
+//      „Pulssensor“ „Bluetooth aus“, start_sensor_bluetooth → „Verbunden“.
+//   6. Lauf vorbereiten, Gurte nicht erreichbar: „Verbinde …“, nach der Frist
+//      „Nicht gefunden“; start_sensor_retry bei erreichbaren Gurten →
+//      „Verbunden“.
+//   7. Laufender Lauf, Bluetooth aus: Chip „Bluetooth aus“ und
+//      run_bluetooth_enable; einschalten → wieder Pulswerte; Lauf beenden und
+//      speichern (FR-0210, FR-0036).
 // Die Frist läuft in echter Zeit (30 s); die Wartegrenze des Tests ist 45 s.
 // Ausgabe nur Schlüssel und Schrittmarken. Läuft in der Sammlung (all_test.dart).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:running_app/l10n/app_localizations.dart';
+import 'package:running_app/ui/ui.dart';
 
 import 'support/e2e_support.dart';
 
@@ -30,7 +39,7 @@ void main() {
   testWidgets(
     'Sensorverwaltung: Bluetooth aus und Frist des Verbindens',
     reportingFailures(_flow),
-    timeout: const Timeout(Duration(minutes: 6)),
+    timeout: const Timeout(Duration(minutes: 10)),
   );
 }
 
@@ -138,11 +147,121 @@ Future<void> _flow(WidgetTester t) async {
   );
   expect(_tileSays(_gurt1, l10n.sensorsStateReconnecting), isFalse);
 
-  step('SENSOR ende');
   w.sensor.unreachable.clear();
   await back(t);
   await back(t);
+
+  step('SENSOR S5 lauf vorbereiten bluetooth aus');
+  // Beide Gurte sind gespeichert und getrennt; das Öffnen verbindet sie
+  // (connectKnown), bei ausgeschaltetem Bluetooth wird zurückgehalten.
+  expect(w.deps.sensors.connectedIds, isEmpty);
+  w.sensor.bluetoothOn = false;
+  await openStartPage(t);
+  await waitFor(
+    t,
+    () => _sensorRowSays(l10n, l10n.startSensorBluetoothOff),
+    'Pulssensor: Bluetooth aus',
+  );
+  expect(has('start_sensor_bluetooth'), isTrue);
+  expect(has('start_sensor_pair'), isFalse);
+  expect(_sensorRowSays(l10n, l10n.startSensorConnecting), isFalse);
+  await tapKey(t, 'start_sensor_bluetooth');
+  await waitFor(
+    t,
+    () => _sensorRowSays(l10n, l10n.startSensorConnected),
+    'Pulssensor: Verbunden nach Einschalten',
+  );
+  expect(w.sensor.bluetoothOn, isTrue);
+  expect(has('start_sensor_pair'), isTrue);
+  await back(t);
+
+  step('SENSOR S6 lauf vorbereiten nicht gefunden');
+  for (final id in [_gurt1, _gurt2]) {
+    w.deps.sensors.disconnect(id);
+  }
+  await waitFor(t, () => w.deps.sensors.connectedIds.isEmpty, 'Gurte getrennt');
+  w.sensor.unreachable.addAll([_gurt1, _gurt2]);
+  await openStartPage(t);
+  await waitFor(
+    t,
+    () => _sensorRowSays(l10n, l10n.startSensorConnecting),
+    'Pulssensor: Verbinde',
+  );
+  await waitFor(
+    t,
+    () => _sensorRowSays(l10n, l10n.startSensorNotFound),
+    'Pulssensor: Nicht gefunden nach der Frist',
+    timeout: _fristGrenze,
+  );
+  expect(has('start_sensor_retry'), isTrue);
+  expect(has('start_sensor_pair'), isFalse);
+  w.sensor.unreachable.clear();
+  await tapKey(t, 'start_sensor_retry');
+  await waitFor(
+    t,
+    () => _sensorRowSays(l10n, l10n.startSensorConnected),
+    'Pulssensor: Verbunden nach Erneut versuchen',
+  );
+  await back(t);
+
+  step('SENSOR S7 lauf bluetooth aus');
+  final before = (await countRuns(t, w)).length;
+  await startRun(t);
+  await waitFor(
+    t,
+    () => txt('live_chip_hr') == l10n.livePulseConnected,
+    'Puls verbunden im Lauf',
+  );
+  w.sensor.bluetoothOn = false;
+  await waitFor(
+    t,
+    () =>
+        txt('live_chip_hr') == l10n.livePulseBluetoothOff &&
+        has('run_bluetooth_enable'),
+    'Chip Bluetooth aus und Knopf im Lauf',
+  );
+  expect(txt('run_sensor_status'), l10n.runSensorBluetoothOff);
+  expect(txt('live_chip_hr'), isNot(l10n.livePulseReconnecting));
+  await pumpFor(t, const Duration(seconds: 3));
+  await tapKey(t, 'run_bluetooth_enable');
+  await waitFor(
+    t,
+    () =>
+        txt('live_chip_hr') == l10n.livePulseConnected &&
+        !has('run_bluetooth_enable'),
+    'Puls wieder verbunden nach Einschalten',
+  );
+  expect(w.sensor.bluetoothOn, isTrue);
+  await pumpFor(t, const Duration(seconds: 4));
+  await finishRun(t);
+  final after = await countRunsFinished(t, w);
+  expect(after.length, before + 1, reason: 'genau ein neuer Lauf');
+  expect(after.first.heartRates, greaterThan(0), reason: 'Pulswerte');
+  log('SENSOR S7 pulswerte=${after.first.heartRates > 0}');
+
+  step('SENSOR ende');
+  await tapKey(t, 'run_done_close');
+  // Wie vorher: beide Test-Gurte getrennt für die folgenden Gruppen.
+  for (final id in [_gurt1, _gurt2]) {
+    w.deps.sensors.disconnect(id);
+  }
+  await waitFor(
+    t,
+    () => w.deps.sensors.connectedIds.isEmpty,
+    'Gurte am Ende getrennt',
+  );
 }
+
+/// Die Zeile „Pulssensor“ auf „Lauf vorbereiten“ zeigt [text].
+bool _sensorRowSays(AppLocalizations l10n, String text) => find
+    .descendant(
+      of: find.byWidgetPredicate(
+        (w) => w is RamuriReadinessRow && w.title == l10n.startSensor,
+      ),
+      matching: find.text(text),
+    )
+    .evaluate()
+    .isNotEmpty;
 
 bool _tileSays(String id, String text) => find
     .descendant(of: find.byKey(Key('sensor_$id')), matching: find.text(text))

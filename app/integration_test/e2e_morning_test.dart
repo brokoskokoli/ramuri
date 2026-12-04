@@ -14,6 +14,8 @@
 // (Fenster ueber den Einstellungsspeicher gesetzt, die Uhr der App ist die
 // Systemuhr), Morgenwerte: Haltungsmarke gefuellt/hohl und Bildschirmfotos
 // hell/dunkel, 5b Gurtzeile ohne bekannten Gurt (Test-Speicher ohne Geraete),
+// 5c Gurtzeile mit getrenntem Gurt: Bluetooth aus -> einschalten -> verbunden,
+// nicht erreichbar -> nach der Frist nicht gefunden -> Erneut versuchen (FR-0226),
 // 6 Gurt bekannt, aber getrennt: Autoverbinden beim Oeffnen („verbunden“, auch
 // nach erneutem Oeffnen), Gurt-Paar gespeichert + Zaehler + Teilen-Warnung,
 // 6b Kamera gegen Gurt: je Gurt-Paar eine Zeile, die von S6 mit Zuordnung (Gurt
@@ -1216,6 +1218,97 @@ void main() {
     await back(t);
     await waitFor(t, () => has('morning_start'), 'zurueck im Einstieg');
     await tapKey(t, 'measure_back');
+    await back(t);
+
+    step('MORNING S5c gurt_bluetooth_nicht_gefunden');
+    // 5c) Verbindungsstand der Gurtzeile (FR-0226) mit gespeichertem, getrenntem
+    // Gurt im Test-Speicher: Einstieg bei ausgeschaltetem Bluetooth zeigt
+    // „Bluetooth aus“ mit morning_gurt_bluetooth, der Knopf schaltet ein und
+    // der Gurt verbindet von selbst; zweiter Einstieg mit nicht erreichbarem
+    // Gurt: „verbinde …“, nach der Frist „nicht gefunden“ mit
+    // morning_gurt_retry, Tipp bei erreichbarem Gurt: „verbunden“. Danach wie
+    // vorher: Gurt getrennt, für S6.
+    const gurt = 'fake-gurt-1';
+    await t.runAsync(
+      () => testDevices.upsert(
+        gurt,
+        displayName: DebugTestSensor.devices[gurt],
+        at: DateTime.now().toUtc(),
+      ),
+    );
+    await t.runAsync(sensors.reloadKnown);
+    expect(sensors.connectedIds, isEmpty, reason: 'S5c Gurt getrennt');
+    w.sensor.bluetoothOn = false;
+    await tapKey(t, 'home_overview');
+    await tapKey(t, 'overview_morning');
+    await waitFor(t, () => has('morning_start'), 'S5c Einstieg Bluetooth aus');
+    final ml = AppLocalizations.of(
+      await elementWhen(
+        t,
+        find.byKey(const Key('morning_gurt_text')),
+        'S5c Text morning_gurt_text',
+      ),
+    );
+    await waitFor(
+      t,
+      () =>
+          txt('morning_gurt_text') == ml.morningGurtBluetoothOff &&
+          has('morning_gurt_bluetooth'),
+      'S5c Gurtzeile Bluetooth aus',
+    );
+    expect(txt('morning_gurt_note'), ml.morningGurtNoteBluetoothOff);
+    expect(has('morning_start'), isTrue, reason: 'S5c Messung startbar');
+    await tapKey(t, 'morning_gurt_bluetooth');
+    await waitFor(
+      t,
+      () =>
+          sensors.connectedIds.contains(gurt) &&
+          txt('morning_gurt_text') != ml.morningGurtBluetoothOff &&
+          txt('morning_gurt_text') != ml.morningGurtConnecting,
+      'S5c Gurt verbindet nach Einschalten von selbst',
+    );
+    expect(w.sensor.bluetoothOn, isTrue);
+    expect(has('morning_gurt_bluetooth'), isFalse);
+    log('S5c bluetooth_aus_dann_verbunden=true');
+    await tapKey(t, 'measure_back');
+    sensors.disconnect(gurt);
+    await waitFor(t, () => sensors.connectedIds.isEmpty, 'S5c Gurt getrennt');
+    w.sensor.unreachable.add(gurt);
+    await tapKey(t, 'overview_morning');
+    await waitFor(
+      t,
+      () => has('morning_start'),
+      'S5c Einstieg nicht erreichbar',
+    );
+    await waitFor(
+      t,
+      () => txt('morning_gurt_text') == ml.morningGurtConnecting,
+      'S5c Gurtzeile verbinde',
+    );
+    await waitFor(
+      t,
+      () =>
+          txt('morning_gurt_text') == ml.morningGurtNotFound &&
+          has('morning_gurt_retry'),
+      'S5c Gurtzeile nicht gefunden nach der Frist',
+      timeout: const Duration(seconds: 45),
+    );
+    expect(txt('morning_gurt_note'), ml.morningGurtNoteNotFound);
+    expect(has('morning_start'), isTrue, reason: 'S5c Messung startbar');
+    w.sensor.unreachable.clear();
+    await tapKey(t, 'morning_gurt_retry');
+    await waitFor(
+      t,
+      () =>
+          sensors.connectedIds.contains(gurt) &&
+          txt('morning_gurt_text') != ml.morningGurtNotFound &&
+          txt('morning_gurt_text') != ml.morningGurtConnecting,
+      'S5c Gurt verbunden nach Erneut versuchen',
+    );
+    log('S5c nicht_gefunden_dann_verbunden=true');
+    await tapKey(t, 'measure_back');
+    sensors.disconnect(gurt);
+    await waitFor(t, () => sensors.connectedIds.isEmpty, 'S5c Gurt getrennt');
     await back(t);
 
     step('MORNING S6 gurt_paar');
