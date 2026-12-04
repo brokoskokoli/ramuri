@@ -979,7 +979,11 @@ void main() {
     test('Begründung der Fassung (Text 4); kam die Einheit zurück, der '
         'allgemeine Satz; als zusätzliche Lockerung bei anderem Grund '
         'ebenfalls Text 4', () {
-      PlanVersionRecord version(String reason, bool eased) => PlanVersionRecord(
+      PlanVersionRecord version(
+        String reason,
+        bool eased, {
+        List<DateTime>? days,
+      }) => PlanVersionRecord(
         id: 2,
         goalId: 1,
         createdAt: _now,
@@ -991,15 +995,16 @@ void main() {
         summaryJson: jsonEncode({
           planRecoveryKey: [
             if (eased)
-              RecoveryEased.legFeeling(
-                unit: WarningHeld(
-                  day: today,
-                  kind: PlanUnitKind.intervals,
-                  fixed: PlanUnitFixed.none,
-                  pinned: false,
-                ),
-                feeling: LegFeeling.muchWorse,
-              ).toJson(),
+              for (final day in days ?? [today])
+                RecoveryEased.legFeeling(
+                  unit: WarningHeld(
+                    day: day,
+                    kind: PlanUnitKind.intervals,
+                    fixed: PlanUnitFixed.none,
+                    pinned: false,
+                  ),
+                  feeling: LegFeeling.muchWorse,
+                ).toJson(),
           ],
         }),
       );
@@ -1015,6 +1020,25 @@ void main() {
         'Der Plan wurde neu berechnet.',
       );
       expect(reason(version(planReasonReadiness, true)), contains(text4));
+      final yesterday = today.subtract(const Duration(days: 1));
+      // Lockerung nur vor dem Gültigkeitsbeginn: der allgemeine Satz.
+      expect(
+        reason(version(planReasonLegFeeling, true, days: [yesterday])),
+        'Der Plan wurde neu berechnet.',
+      );
+      // Mehrere neue Lockerungen nach der Morgenfrage: Text 4 nur einmal.
+      expect(
+        text4.allMatches(
+          reason(
+            version(
+              planReasonReadiness,
+              true,
+              days: [today, today.add(const Duration(days: 1))],
+            ),
+          ),
+        ),
+        hasLength(1),
+      );
     });
 
     test('Texte de wörtlich, en übersetzt; keine Wörter aus PAR-174', () {
