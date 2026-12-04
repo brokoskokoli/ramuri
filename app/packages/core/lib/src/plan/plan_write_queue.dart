@@ -40,7 +40,9 @@ class PlanWriteQueue {
         done.completeError(e, s);
       }
     });
-    if (!_draining) _drain();
+    // Die Reihe läuft unabhängig vom Aufrufer weiter; Fehler einer Aktion
+    // gehen über [done] an ihren Aufrufer, _drain selbst wirft nicht.
+    if (!_draining) unawaited(_drain());
     return done.future;
   }
 

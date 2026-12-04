@@ -316,7 +316,7 @@ void main() {
         UnavailableReason.noHeartRate,
       );
     }
-    expect(z.zoneFor(basis, 1, p), isA<FitnessAvailable>());
+    expect(z.zoneFor(basis, 1, p), isA<FitnessAvailable<dynamic>>());
   });
 
   group('Reserve im Ergebnis', () {
