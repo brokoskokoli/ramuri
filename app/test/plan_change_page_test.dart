@@ -1,9 +1,11 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:core/core.dart';
 import 'package:core/fakes.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:running_app/features/plan/plan_change_card.dart';
 import 'package:running_app/l10n/app_localizations_de.dart';
 import 'package:running_app/l10n/app_localizations_en.dart';
@@ -471,13 +473,13 @@ void main() {
         evidence: [],
       );
       expect(
-        planChangeReasonText(AppLocalizationsDe(), e, v),
+        planChangeReasonText(AppLocalizationsDe(), e, v, previous: null),
         'Dein Ziel hat sich geändert, deshalb wurde der Plan neu berechnet. '
         'Du hast 0 % der geplanten Wochenzeit geschafft, deshalb bleibt die '
         'Wochenzeit auf dem Stand der letzten Woche.',
       );
       expect(
-        planChangeReasonText(AppLocalizationsEn(), e, v),
+        planChangeReasonText(AppLocalizationsEn(), e, v, previous: null),
         'Your goal changed, so the plan was recalculated. You completed 0 % '
         "of the planned weekly time, so the weekly time stays at last week's "
         'level.',
@@ -495,13 +497,21 @@ void main() {
       code: 'ruleVersion,repeatWeek',
       evidence: [],
     );
-    final withWeek = planChangeReasonText(AppLocalizationsDe(), e, v);
+    final withWeek = planChangeReasonText(
+      AppLocalizationsDe(),
+      e,
+      v,
+      previous: null,
+    );
     const plain = Explanation(
       kind: ExplanationKind.planChange,
       code: 'repeatWeek',
       evidence: [],
     );
-    expect(withWeek, planChangeReasonText(AppLocalizationsDe(), plain, v));
+    expect(
+      withWeek,
+      planChangeReasonText(AppLocalizationsDe(), plain, v, previous: null),
+    );
     expect(
       withWeek,
       isNot(
@@ -513,6 +523,7 @@ void main() {
             evidence: [],
           ),
           v,
+          previous: null,
         ),
       ),
     );
@@ -664,5 +675,237 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+  });
+
+  group('Begründung neuer Lockerungen in Karte und Verlauf (FR-0224, '
+      'PAR-241 Text 3, PAR-173)', () {
+    // Synthetische Fassungen: Beintraining „hart“ am Sonntag, Prüfung am
+    // Montag. Nur Stufe und Tage, keine Messwerte.
+    final sunday = DateTime.utc(2026, 11, 15);
+    final monday = DateTime.utc(2026, 11, 16);
+    final tuesday = DateTime.utc(2026, 11, 17);
+    WarningHeld held(DateTime day) => WarningHeld(
+      day: day,
+      kind: PlanUnitKind.intervals,
+      fixed: PlanUnitFixed.none,
+      pinned: false,
+    );
+    Map<String, Object?> leg(DateTime day) => RecoveryEased.legTraining(
+      unit: held(day),
+      leg: LegRestCause(trainingDay: sunday, level: LegTrainingLevel.hard),
+    ).toJson();
+    Map<String, Object?> low(DateTime day) => RecoveryEased(
+      unit: held(day),
+      band: ReadinessBand.recoveryAdvised,
+      drivers: const [ReadinessFactorId.sleep],
+    ).toJson();
+    PlanVersionRecord rec(
+      int id,
+      PlanTrigger trigger,
+      String reason,
+      DateTime validFrom,
+      List<Map<String, Object?>> eased,
+    ) => PlanVersionRecord(
+      id: id,
+      goalId: 1,
+      createdAt: validFrom.add(Duration(hours: id)),
+      validFrom: validFrom,
+      trigger: trigger,
+      reason: reason,
+      version: const PlanVersion(),
+      inputsJson: '{}',
+      summaryJson: jsonEncode({'larger': true, planRecoveryKey: eased}),
+    );
+    final created = rec(
+      1,
+      PlanTrigger.create,
+      'create',
+      DateTime.utc(2026, 11, 9),
+      const [],
+    );
+
+    Future<String> cardText(
+      WidgetTester tester,
+      List<PlanVersionRecord> history,
+      String locale,
+    ) async {
+      await tester.pumpWidget(
+        localizedApp(
+          locale: Locale(locale),
+          home: Scaffold(
+            body: PlanChangeCard(
+              notice: planChangeNotice(history)!,
+              onSeen: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return tester.widget<Text>(key('plan_change_reason')).data!;
+    }
+
+    Future<void> openHistory(
+      WidgetTester tester,
+      List<PlanVersionRecord> history,
+    ) async {
+      tester.view.physicalSize = const Size(411, 4000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        localizedApp(home: PlanHistoryScreen(load: () async => history)),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Finder inRow(int id, String text) =>
+        find.descendant(of: key('plan_history_$id'), matching: find.text(text));
+
+    const weeklyDe =
+        'Die wöchentliche Prüfung hat den Plan angepasst. '
+        'Nach deinem harten Beintraining am So., 15. Nov. ist die harte '
+        'Einheit am Mo., 16. Nov. ein lockerer Lauf. '
+        'Nach deinem harten Beintraining am So., 15. Nov. ist die harte '
+        'Einheit am Di., 17. Nov. ein lockerer Lauf.';
+    const weeklyEn =
+        'The weekly check adjusted the plan. '
+        'After your hard leg workout on Sun, Nov 15, the hard session on '
+        'Mon, Nov 16 is an easy run. '
+        'After your hard leg workout on Sun, Nov 15, the hard session on '
+        'Tue, Nov 17 is an easy run.';
+
+    testWidgets('Wochenprüfung mit Lockerung nach PAR-241: Satz der '
+        'Wochenprüfung, danach Text 3 je Einheit (de, en)', (tester) async {
+      final weekly = rec(2, PlanTrigger.weekly, 'weekly', monday, [
+        leg(monday),
+        leg(tuesday),
+      ]);
+      expect(await cardText(tester, [created, weekly], 'de'), weeklyDe);
+      expect(await cardText(tester, [created, weekly], 'en'), weeklyEn);
+    });
+
+    testWidgets('Wochenprüfung mit Lockerung nach PAR-173: Satz der '
+        'Wochenprüfung, danach einmal die Begründung', (tester) async {
+      final weekly = rec(2, PlanTrigger.weekly, 'weekly', monday, [
+        low(monday),
+        low(tuesday),
+      ]);
+      expect(
+        await cardText(tester, [created, weekly], 'de'),
+        '${AppLocalizationsDe().planChangeReasonWeekly} '
+        '${AppLocalizationsDe().planAdaptReasonReadiness}',
+      );
+      expect(
+        await cardText(tester, [created, weekly], 'en'),
+        '${AppLocalizationsEn().planChangeReasonWeekly} '
+        '${AppLocalizationsEn().planAdaptReasonReadiness}',
+      );
+    });
+
+    testWidgets('Fassung „run“ nach „legTraining“ mit derselben Lockerung: '
+        'nur der Satz zum Lauf, Text 3 nicht noch einmal', (tester) async {
+      final legVersion = rec(
+        2,
+        PlanTrigger.feedback,
+        planReasonLegTraining,
+        monday,
+        [leg(monday)],
+      );
+      final run = rec(3, PlanTrigger.run, 'run', monday, [leg(monday)]);
+      expect(
+        await cardText(tester, [created, legVersion, run], 'de'),
+        AppLocalizationsDe().planChangeReasonRun,
+      );
+      // Eine neue Lockerung in derselben Fassung nennt sie dagegen.
+      final runNew = rec(3, PlanTrigger.run, 'run', monday, [
+        leg(monday),
+        leg(tuesday),
+      ]);
+      expect(
+        await cardText(tester, [created, legVersion, runNew], 'de'),
+        '${AppLocalizationsDe().planChangeReasonRun} '
+        'Nach deinem harten Beintraining am So., 15. Nov. ist die harte '
+        'Einheit am Di., 17. Nov. ein lockerer Lauf.',
+      );
+    });
+
+    testWidgets('Fassung „legTraining“ und „readiness“: Text wie bisher, '
+        'ohne Dopplung', (tester) async {
+      final legVersion = rec(
+        2,
+        PlanTrigger.feedback,
+        planReasonLegTraining,
+        monday,
+        [leg(monday)],
+      );
+      expect(
+        await cardText(tester, [created, legVersion], 'de'),
+        'Nach deinem harten Beintraining am So., 15. Nov. ist die harte '
+        'Einheit am Mo., 16. Nov. ein lockerer Lauf.',
+      );
+      final readiness = rec(
+        2,
+        PlanTrigger.feedback,
+        planReasonReadiness,
+        monday,
+        [low(monday)],
+      );
+      expect(
+        await cardText(tester, [created, readiness], 'de'),
+        AppLocalizationsDe().planAdaptReasonReadiness,
+      );
+    });
+
+    testWidgets('Verlauf: die Fassung „weekly“ zeigt dieselben Sätze wie die '
+        'Karte; die weitertragende Fassung keinen Text 3', (tester) async {
+      final weekly = rec(2, PlanTrigger.weekly, 'weekly', monday, [
+        leg(monday),
+        leg(tuesday),
+      ]);
+      final run = rec(3, PlanTrigger.run, 'run', monday, [
+        leg(monday),
+        leg(tuesday),
+      ]);
+      await openHistory(tester, [created, weekly, run]);
+      expect(inRow(2, weeklyDe), findsOneWidget);
+      expect(
+        inRow(3, AppLocalizationsDe().planChangeReasonRun),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Beintraining'),
+        findsOneWidget,
+        reason: 'nur die Fassung „weekly“ nennt die Lockerung',
+      );
+    });
+
+    testWidgets('die Sätze nennen nur Stufe und Tage, keine Messwerte', (
+      tester,
+    ) async {
+      // Datumsdaten der Sprachen wie in der App laden.
+      await tester.pumpWidget(localizedApp(home: const SizedBox()));
+      await tester.pumpWidget(
+        localizedApp(locale: const Locale('en'), home: const SizedBox()),
+      );
+      await tester.pumpAndSettle();
+      final weekly = rec(2, PlanTrigger.weekly, 'weekly', monday, [
+        leg(monday),
+        low(tuesday),
+      ]);
+      for (final l in [AppLocalizationsDe(), AppLocalizationsEn()]) {
+        final text = planChangeReasonText(
+          l,
+          explainPlanChange(weekly),
+          weekly,
+          previous: created,
+        );
+        final format = DateFormat.MMMEd(l.localeName);
+        final rest = [
+          sunday,
+          monday,
+        ].fold(text, (t, d) => t.replaceAll(format.format(d), ''));
+        expect(rest, isNot(matches(RegExp(r'\d'))), reason: text);
+        expect(text, contains(l.planAdaptReasonReadiness));
+      }
+    });
   });
 }

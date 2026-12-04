@@ -18,11 +18,16 @@ bool isLargerPlanChange(PlanVersionRecord v) =>
 /// in `hints/explanations.dart` über `explainPlanChange`), der Satz entsteht
 /// in der Oberfläche aus ihrem Code.
 class PlanChangeNotice {
-  const PlanChangeNotice({required this.version});
+  const PlanChangeNotice({required this.version, this.previous});
 
   /// Kennung der Fassung: das „gesehen“ der Karte.
   int get planId => version.id;
   final PlanVersionRecord version;
+
+  /// Die Fassung davor (nach Anlage geordnet) oder `null` bei der ersten:
+  /// daraus folgt, welche Lockerungen [version] neu angelegt hat
+  /// (`newRecoveryEased`).
+  final PlanVersionRecord? previous;
 }
 
 /// Die jüngste größere Änderung in [history] (nach Anlage geordnet), die
@@ -32,10 +37,14 @@ PlanChangeNotice? planChangeNotice(
   List<PlanVersionRecord> history, {
   int? seenPlanId,
 }) {
-  for (final v in history.reversed) {
+  for (var i = history.length - 1; i >= 0; i--) {
+    final v = history[i];
     if (seenPlanId != null && v.id <= seenPlanId) return null;
     if (isLargerPlanChange(v)) {
-      return PlanChangeNotice(version: v);
+      return PlanChangeNotice(
+        version: v,
+        previous: i > 0 ? history[i - 1] : null,
+      );
     }
   }
   return null;

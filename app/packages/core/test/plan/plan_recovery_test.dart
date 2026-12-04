@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -113,7 +114,117 @@ ManualTraining _legs(int n, LegTrainingLevel level) => ManualTraining(
   legLevel: level,
 );
 
+WarningHeld _held(int n) => WarningHeld(
+  day: _day(n),
+  kind: PlanUnitKind.intervals,
+  fixed: PlanUnitFixed.none,
+  pinned: false,
+);
+
+RecoveryEased _legEase(int n) => RecoveryEased.legTraining(
+  unit: _held(n),
+  leg: LegRestCause(trainingDay: _day(-1), level: LegTrainingLevel.hard),
+);
+
+RecoveryEased _readinessEase(int n) =>
+    RecoveryEased(unit: _held(n), band: ReadinessBand.recoveryAdvised);
+
+/// Fassung ab Tag [from] mit den Lockerungen [eased] im `summary`.
+PlanVersionRecord _withEased(
+  int id,
+  int from,
+  List<Map<String, Object?>> eased,
+) => PlanVersionRecord(
+  id: id,
+  goalId: 1,
+  createdAt: _now(from),
+  validFrom: _day(from),
+  trigger: PlanTrigger.weekly,
+  reason: 'weekly',
+  version: const PlanVersion(),
+  inputsJson: '{}',
+  summaryJson: jsonEncode({planRecoveryKey: eased}),
+);
+
 void main() {
+  group('newRecoveryEased (neue Lockerungen einer Fassung)', () {
+    List<(DateTime, RecoveryEaseCause)> fresh(
+      PlanVersionRecord v,
+      PlanVersionRecord? previous,
+    ) => [for (final e in newRecoveryEased(v, previous)) (e.day, e.cause)];
+
+    test('neu gegenüber der vorigen Fassung: enthalten', () {
+      final prev = _withEased(1, 0, [_legEase(0).toJson()]);
+      final v = _withEased(2, 0, [_legEase(0).toJson(), _legEase(1).toJson()]);
+      expect(fresh(v, prev), [(_day(1), RecoveryEaseCause.legTraining)]);
+    });
+
+    test('schon in der vorigen Fassung mit derselben Ursache: nicht '
+        'enthalten', () {
+      final prev = _withEased(1, 0, [
+        _legEase(1).toJson(),
+        _readinessEase(2).toJson(),
+      ]);
+      final v = _withEased(2, 0, [
+        _legEase(1).toJson(),
+        _readinessEase(2).toJson(),
+      ]);
+      expect(fresh(v, prev), isEmpty);
+    });
+
+    test('gleicher Tag, andere Ursache: enthalten', () {
+      final prev = _withEased(1, 0, [_readinessEase(1).toJson()]);
+      final v = _withEased(2, 0, [_legEase(1).toJson()]);
+      expect(fresh(v, prev), [(_day(1), RecoveryEaseCause.legTraining)]);
+      final prev2 = _withEased(1, 0, [_legEase(1).toJson()]);
+      final v2 = _withEased(2, 0, [_readinessEase(1).toJson()]);
+      expect(fresh(v2, prev2), [(_day(1), RecoveryEaseCause.readiness)]);
+    });
+
+    test('Tag vor validFrom: nicht enthalten, Tag gleich validFrom: '
+        'enthalten', () {
+      final v = _withEased(2, 1, [
+        _legEase(0).toJson(),
+        _legEase(1).toJson(),
+        _readinessEase(0).toJson(),
+      ]);
+      expect(fresh(v, null), [(_day(1), RecoveryEaseCause.legTraining)]);
+      expect(fresh(v, _withEased(1, 0, const [])), [
+        (_day(1), RecoveryEaseCause.legTraining),
+      ]);
+    });
+
+    test('ohne vorige Fassung: alle ab validFrom, in der Reihenfolge des '
+        'summary', () {
+      final v = _withEased(1, 0, [
+        _readinessEase(0).toJson(),
+        _legEase(1).toJson(),
+        _legEase(2).toJson(),
+      ]);
+      expect(fresh(v, null), [
+        (_day(0), RecoveryEaseCause.readiness),
+        (_day(1), RecoveryEaseCause.legTraining),
+        (_day(2), RecoveryEaseCause.legTraining),
+      ]);
+    });
+
+    test('alte Fassung ohne cause gilt als readiness', () {
+      final old = _readinessEase(1).toJson()..remove('cause');
+      final prev = _withEased(1, 0, [old]);
+      expect(
+        fresh(_withEased(2, 0, [_readinessEase(1).toJson()]), prev),
+        isEmpty,
+      );
+      expect(fresh(_withEased(2, 0, [_legEase(1).toJson()]), prev), [
+        (_day(1), RecoveryEaseCause.legTraining),
+      ]);
+      // Auch in der neuen Fassung selbst.
+      expect(fresh(_withEased(2, 0, [old]), null), [
+        (_day(1), RecoveryEaseCause.readiness),
+      ]);
+    });
+  });
+
   group('legEaseChanged (Prüfung nach einem Nachtrag, PAR-241)', () {
     PlanUnit unit(int n, PlanUnitKind kind) => PlanUnit(
       day: _day(n),

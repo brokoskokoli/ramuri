@@ -104,6 +104,21 @@ void main() {
       },
     );
 
+    test('die Karte trägt die vorige Fassung (nach Anlage) für die neuen '
+        'Lockerungen; die erste Fassung hat keine', () {
+      expect(planChangeNotice(h)?.previous?.id, 1);
+      final h2 = [
+        ...h,
+        _rec(4, PlanTrigger.pause, {'larger': true}),
+      ];
+      expect(planChangeNotice(h2)?.previous?.id, 3);
+      final first = [
+        _rec(1, PlanTrigger.weekly, {'larger': true}),
+      ];
+      expect(planChangeNotice(first)?.planId, 1);
+      expect(planChangeNotice(first)?.previous, isNull);
+    });
+
     test('ohne größere Änderung keine Karte', () {
       expect(planChangeNotice([h[0], h[2]]), isNull);
       expect(planChangeNotice(const []), isNull);

@@ -725,8 +725,12 @@ void main() {
               ],
             }),
           );
-      String reason(PlanVersionRecord v) =>
-          planChangeReasonText(AppLocalizationsDe(), explainPlanChange(v), v);
+      String reason(PlanVersionRecord v) => planChangeReasonText(
+        AppLocalizationsDe(),
+        explainPlanChange(v),
+        v,
+        previous: null,
+      );
       expect(
         reason(
           version([

@@ -1,3 +1,4 @@
+import '../../ports/storage_plan.dart' show PlanVersionRecord;
 import '../../ports/storage_settings.dart';
 import '../readiness/readiness_explanation.dart' show ReadinessDirection;
 import '../readiness/readiness_model.dart' show readinessBandOf;
@@ -223,6 +224,31 @@ List<RecoveryEased> recoveryEasedFromSummary(Map<String, Object?> summary) {
   final raw = summary[planRecoveryKey];
   if (raw is! List) return const [];
   return [for (final e in raw) ?RecoveryEased.fromJson(e)];
+}
+
+/// Die Lockerungen, die [version] neu angelegt hat (FR-0224, PAR-241 Text 3,
+/// PAR-173 „mit Begründung“): Tag ab `validFrom` der Fassung, und [previous]
+/// (die Fassung davor, nach Anlage geordnet) trägt an diesem Tag keine
+/// Lockerung mit derselben Ursache. Ohne [previous] sind alle Lockerungen ab
+/// `validFrom` neu. Vergleicht Tag und Ursache allgemein, nicht einzelne
+/// Ursachen. Reihenfolge wie im `summary` von [version].
+List<RecoveryEased> newRecoveryEased(
+  PlanVersionRecord version,
+  PlanVersionRecord? previous,
+) {
+  final from = planDay(version.validFrom);
+  final before = previous == null
+      ? const <(DateTime, RecoveryEaseCause)>{}
+      : {
+          for (final e in recoveryEasedFromSummary(previous.summary))
+            (planDay(e.day), e.cause),
+        };
+  return [
+    for (final e in recoveryEasedFromSummary(version.summary))
+      if (!planDay(e.day).isBefore(from) &&
+          !before.contains((planDay(e.day), e.cause)))
+        e,
+  ];
 }
 
 /// Kann die Lockerung [u] treffen? Geplant intensiv nach PAR-058 (Intervalle,
