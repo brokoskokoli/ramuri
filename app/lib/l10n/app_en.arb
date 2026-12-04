@@ -2151,6 +2151,8 @@
   "@recoveryPauseKept": {"description": "WP23 Teil D2, Heute: PAR-180/181 ohne Planänderung (Plan blieb, z. B. Geh-Lauf-Abfolge)", "placeholders": {"n": {"type": "int"}}},
   "recoveryLongPause": "Your last recorded training was {n} days ago. We suggest a new start for you. You can choose how you start.",
   "@recoveryLongPause": {"description": "WP23 Teil D2, Heute: PAR-181", "placeholders": {"n": {"type": "int"}}},
+  "recoveryStrengthNotCounted": "Strength training does not count here.",
+  "@recoveryStrengthNotCounted": {"description": "Heute: Zusatz zu PAR-180/181, wenn seit dem letzten gezählten Training ein Krafttraining nachgetragen ist (DEC-0077)"},
   "recoveryEffort": "Your last easy runs felt harder than planned. An easy run without a pace target is recommended for today.",
   "@recoveryEffort": {"description": "WP23 Teil D2, Heute: PAR-182"},
   "recoveryLowWellbeing": "You rated how you felt on your last run as low. An easy run or a rest day is recommended for today.",

@@ -8,6 +8,7 @@ import 'package:running_app/features/home/home_recovery.dart';
 import 'package:running_app/features/plan/plan_controller.dart';
 import 'package:running_app/features/plan/plan_goal_form.dart';
 import 'package:running_app/l10n/app_localizations_de.dart';
+import 'package:running_app/l10n/app_localizations_en.dart';
 import 'package:running_app/features/plan/plan_data_reader.dart';
 
 import 'app_harness.dart';
@@ -262,6 +263,93 @@ void main() {
       await tester.tap(key('home_recovery_basis'));
       await tester.pumpAndSettle();
       expect(find.text('Du hast zugesagt, alles zu erfassen.'), findsOneWidget);
+    });
+
+    testWidgets('Pause mit Kraft-Nachtrag danach: Text endet mit dem Satz '
+        'zum Krafttraining (DEC-0077)', (tester) async {
+      final d = Device();
+      final s = await _preopen(d);
+      await _run(s, 9);
+      await LoadSettings.saveAllRecorded(s.settings, true, at: _now);
+      final day = DateTime(_now.year, _now.month, _now.day - 2);
+      await s.manualTrainings.add(
+        ManualTraining(
+          day: DateTime.utc(day.year, day.month, day.day),
+          kind: ManualTrainingKind.strengthLegs,
+          duration: const Duration(minutes: 50),
+          rpe: 7,
+          legLevel: LegTrainingLevel.hard,
+        ),
+      );
+      await d.start(tester, const Locale('de'));
+      expect(
+        text('home_recovery_text'),
+        allOf(
+          startsWith('Dein letztes erfasstes Training liegt 9 Tage zurück.'),
+          endsWith(' Krafttraining zählt dafür nicht mit.'),
+        ),
+      );
+    });
+
+    group('Satz zum Krafttraining an allen drei Pausentexten (PAR-180, '
+        'PAR-181, DEC-0077)', () {
+      Hint hint(HintCode code, {bool? strength, bool restarted = true}) => Hint(
+        code: code,
+        action: code == HintCode.longPause && restarted
+            ? HintAction.newStart
+            : null,
+        evidence: [
+          Evidence(EvidenceKey.daysSinceTraining, 60),
+          Evidence(EvidenceKey.planRestarted, restarted),
+          if (strength != null)
+            Evidence(EvidenceKey.strengthSinceTraining, strength),
+        ],
+      );
+      for (final (lang, l, sentence) in [
+        ('de', AppLocalizationsDe(), 'Krafttraining zählt dafür nicht mit.'),
+        ('en', AppLocalizationsEn(), 'Strength training does not count here.'),
+      ]) {
+        final variants = {
+          'Neustart (PAR-180)': hint(HintCode.pause, strength: true),
+          'Plan blieb (PAR-180)': hint(
+            HintCode.pause,
+            strength: true,
+            restarted: false,
+          ),
+          'neuer Einstieg (PAR-181)': hint(HintCode.longPause, strength: true),
+          'Plan blieb (PAR-181)': hint(
+            HintCode.longPause,
+            strength: true,
+            restarted: false,
+          ),
+        };
+        for (final MapEntry(key: name, value: h) in variants.entries) {
+          test('$lang, $name: mit Kraft angehängt, ohne nicht', () {
+            final withS = recoveryHintText(l, h);
+            expect(withS, endsWith(' $sentence'));
+            final plain = Hint(
+              code: h.code,
+              action: h.action,
+              evidence: [
+                for (final e in h.evidence)
+                  if (e.key != EvidenceKey.strengthSinceTraining) e,
+              ],
+            );
+            final without = recoveryHintText(l, plain);
+            expect(without, isNot(contains(sentence)));
+            expect(withS, '$without $sentence');
+            final no = Hint(
+              code: h.code,
+              action: h.action,
+              evidence: [
+                ...plain.evidence,
+                Evidence(EvidenceKey.strengthSinceTraining, false),
+              ],
+            );
+            expect(recoveryHintText(l, no), without);
+          });
+        }
+      }
     });
 
     testWidgets(
