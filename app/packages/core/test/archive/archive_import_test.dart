@@ -58,6 +58,19 @@ Map<String, Object?> _row(ArchiveSectionSpec s, int i, {int schema = 4}) => {
       c.name: switch ((s.name, c.name)) {
         ('manual_trainings', 'kind') => 'other',
         ('manual_trainings', 'leg_level') => null,
+        // Schema 22: gültige Wertemengen (FR-0023, FR-0199).
+        ('manual_trainings', 'hc_auto') => 1,
+        ('health_exercises', 'rpe') => (i % 10) + 0.5,
+        ('health_exercises' || 'health_planned_exercises', 'strength_area') =>
+          'legs',
+        ('health_exercises' || 'health_planned_exercises', 'leg_level') =>
+          'hard',
+        ('health_exercises', 'auto_state') => 'declined',
+        ('health_exercises', 'auto_day') ||
+        (
+          'health_planned_exercises',
+          'day',
+        ) => '2026-01-${'$i'.padLeft(2, '0')}',
         // Ortstag vor heute, Stufe 1 bis 5 (PAR-243).
         ('morning_legs', 'day') => '2026-01-${'$i'.padLeft(2, '0')}',
         ('morning_legs', 'level') => (i - 1) % 5 + 1,
@@ -527,12 +540,12 @@ void main() {
 
   group('Manifest und Schema', () {
     test(
-      'Schema größer als 21: neueres Archiv, auch mit fremden Schlüsseln',
+      'Schema größer als 22: neueres Archiv, auch mit fremden Schlüsseln',
       () async {
-        final lines = valid()..[0] = _manifest(schema: 22);
+        final lines = valid()..[0] = _manifest(schema: 23);
         await c.rejectsLines(lines, ArchiveImportFailure.newerSchema);
         c = _Case(dir);
-        lines[0] = '{"type":"manifest","format":1,"schema_version":22,"created_at_us":1,"neu":true}';
+        lines[0] = '{"type":"manifest","format":1,"schema_version":23,"created_at_us":1,"neu":true}';
         await c.rejectsLines(lines, ArchiveImportFailure.newerSchema);
       },
     );
@@ -1262,7 +1275,10 @@ void main() {
         mt20('strength_legs', 'hard', id: 6),
       ];
       await c.run(await file(v20(rows)));
-      expect(c.sink.rows['manual_trainings'], rows);
+      // Vor Schema 22 gilt der Merker „automatisch übernommen“ als 0.
+      expect(c.sink.rows['manual_trainings'], [
+        for (final r in rows) {...r, 'hc_auto': 0},
+      ]);
     });
 
     Future<void> rejectsV2(
@@ -1504,8 +1520,8 @@ void main() {
       },
     );
 
-    test('archiveSectionsFor: Schema außerhalb von 4 bis 21 wirft', () {
-      for (final bad in [-1, 0, 1, 2, 3, 22, 100]) {
+    test('archiveSectionsFor: Schema außerhalb von 4 bis 22 wirft', () {
+      for (final bad in [-1, 0, 1, 2, 3, 23, 100]) {
         expect(() => archiveSectionsFor(bad), throwsRangeError, reason: '$bad');
       }
       expect(archiveSectionsFor(4), hasLength(19));
@@ -2211,8 +2227,21 @@ void main() {
           ),
         );
         expect(c.sink.commits, 1);
+        // Vor Schema 22 sind RPE, Bereich, Stufe und Übernahme-Stand leer.
+        Map<String, Object?> read(String n, int i) => {
+          ...hcRows(n, i),
+          if (n == 'health_exercises')
+            for (final k in [
+              'rpe',
+              'strength_area',
+              'leg_level',
+              'auto_state',
+              'auto_day',
+            ])
+              k: null,
+        };
         for (final n in health) {
-          expect(c.sink.rows[n], [hcRows(n, 1), hcRows(n, 2)], reason: n);
+          expect(c.sink.rows[n], [read(n, 1), read(n, 2)], reason: n);
         }
         expect(
           [for (final r in c.sink.rows['manual_trainings']!) r['hc_id']],
@@ -3036,9 +3065,9 @@ void main() {
       await c.rejectsLines(l, ArchiveImportFailure.damaged);
     });
 
-    test('Schema 22: neueres Archiv', () async {
+    test('Schema 23: neueres Archiv', () async {
       await rejectsV2(
-        v2(schema: 8)..[0] = '{"type":"manifest","format":2,"schema_version":22,"created_at_us":1}',
+        v2(schema: 8)..[0] = '{"type":"manifest","format":2,"schema_version":23,"created_at_us":1}',
         ArchiveImportFailure.newerSchema,
       );
     });
@@ -3128,20 +3157,25 @@ void main() {
       db['manual_trainings'] = [
         mt()
           ..['hc_id'] = null
-          ..['leg_level'] = null,
+          ..['leg_level'] = null
+          ..['hc_auto'] = 0,
         mt(id: 2)
           ..['hc_id'] = 'hc-1'
-          ..['leg_level'] = null,
+          ..['leg_level'] = null
+          ..['hc_auto'] = 1,
         mt(id: 3, kind: 'run')
           ..['hc_id'] = null
-          ..['leg_level'] = null,
+          ..['leg_level'] = null
+          ..['hc_auto'] = 0,
         mt(id: 4, kind: 'strength_upper')
           ..['hc_id'] = 'hc-2'
-          ..['leg_level'] = null,
+          ..['leg_level'] = null
+          ..['hc_auto'] = 0,
         for (final (id, level) in [(5, 'light'), (6, 'moderate'), (7, 'hard')])
           mt(id: id, kind: 'strength_legs')
             ..['hc_id'] = null
-            ..['leg_level'] = level,
+            ..['leg_level'] = level
+            ..['hc_auto'] = 0,
       ];
       final handoff = FakeFileHandoff()..directory = dir.path;
       final out = await ArchiveExporter(

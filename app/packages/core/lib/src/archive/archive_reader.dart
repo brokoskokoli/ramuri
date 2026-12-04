@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import '../../ports/archive_cipher.dart';
+import '../health/health_exercise_store.dart';
 import '../plan/plan_inputs.dart';
 import '../plan/plan_unit.dart';
 import '../subjective/leg_feeling.dart';
@@ -288,12 +289,40 @@ class ArchiveLineValidator {
                 LegTrainingLevel.fromWire(level as String) == null)) {
           throw _damaged;
         }
+        // Merker „automatisch übernommen“ (Schema 22, FR-0199): 0 oder 1, 1
+        // nur mit `hc_id`. Ältere Archive lesen 0.
+        final auto = row['hc_auto'];
+        if ((auto != 0 && auto != 1) || (auto == 1 && row['hc_id'] == null)) {
+          throw _damaged;
+        }
         // Gleiche Form, dann ist der Textvergleich der Tagesvergleich. Andere
         // Formen lehnt die Datenbank ab (CHECK, Vertrag 4.1).
         final day = row['day'];
         if (day is String &&
             _isoDay.hasMatch(day) &&
             day.compareTo(today) > 0) {
+          throw _damaged;
+        }
+      case 'health_exercises':
+        // Schema 22 (FR-0023, FR-0199): RPE 0 bis 10, Bereich und Stufe wie
+        // beim Nachtrag (Stufe nur bei `legs`), bekannter Stand, Ortstag.
+        // Ältere Archive lesen alles als `null`.
+        final rpe = row['rpe'];
+        final day = row['auto_day'];
+        final state = row['auto_state'];
+        if ((rpe != null && ((rpe as num) < 0 || rpe > 10)) ||
+            !_isStrength(row) ||
+            (state != null &&
+                HealthAutoState.fromWire(state as String) == null) ||
+            (day != null && !_isCalendarDay(day))) {
+          throw _damaged;
+        }
+      case 'health_planned_exercises':
+        // Ortstag, Ende nicht vor Beginn, Bereich und Stufe wie oben.
+        // Eindeutigkeit der ID und leere Texte prüft die Datenbank (CHECK).
+        if (!_isCalendarDay(row['day']) ||
+            (row['end_us']! as int) < (row['start_us']! as int) ||
+            !_isStrength(row)) {
           throw _damaged;
         }
       case 'morning_legs':
@@ -371,6 +400,20 @@ class ArchiveLineValidator {
         optional<bool>('estimated') &&
         optional<bool>('maxHrEstimated') &&
         optional<bool>('paceIsLimit');
+  }
+
+  /// Bereich (`strength_area`) und Stufe (`leg_level`) einer Einheit aus
+  /// Health Connect: beide leer, Bereich bekannt, Stufe nur bei `legs` und
+  /// dann bekannt (Schema 22).
+  static bool _isStrength(Map<String, Object?> row) {
+    final area = row['strength_area'];
+    final level = row['leg_level'];
+    if (area == null) return level == null;
+    final a = StrengthArea.fromWire(area as String);
+    if (a == null) return false;
+    if (level == null) return true;
+    return a == StrengthArea.legs &&
+        LegTrainingLevel.fromWire(level as String) != null;
   }
 
   /// Ein Kalendertag in der Form `JJJJ-MM-TT`, den es gibt (kein 30. Februar).

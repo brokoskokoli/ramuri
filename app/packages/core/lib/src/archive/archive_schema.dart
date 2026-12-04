@@ -148,7 +148,7 @@ class ArchiveSectionSpec {
   bool get isReserved => columns.isEmpty;
 }
 
-/// Die 35 Abschnitte des Schemas 21 (34 bis Schema 20, 26 bis Schema 11, 31 bis 12, 33 bis 13) in der Reihenfolge des Vertrags;
+/// Die 36 Abschnitte des Schemas 22 (35 bis Schema 21, 34 bis Schema 20, 26 bis Schema 11, 31 bis 12, 33 bis 13) in der Reihenfolge des Vertrags;
 /// ältere Schemas haben weniger ([archiveSectionsFor]): Schema 4 die 19 mit
 /// `sinceSchema == 4`, Schema 5 dazu die zwei von WP18.
 final List<ArchiveSectionSpec> archiveSections = List.unmodifiable([
@@ -256,11 +256,17 @@ final List<ArchiveSectionSpec> archiveSections = List.unmodifiable([
   ),
   ArchiveSectionSpec(
     'manual_trainings',
-    'id I, day T, kind T, duration_s I, rpe I, hc_id T?, leg_level T?',
+    'id I, day T, kind T, duration_s I, rpe I, hc_id T?, leg_level T?, '
+        'hc_auto I',
     sinceSchema: 5,
     // Schema 20: Stufe beim Beintraining (PAR-238), nur bei 'strength_legs';
-    // ältere Archive: null.
-    addedColumns: {'hc_id': (12, null), 'leg_level': (20, null)},
+    // ältere Archive: null. Schema 22: Merker „automatisch übernommen“
+    // (FR-0199), 0 oder 1, 1 nur mit `hc_id`; ältere Archive: 0.
+    addedColumns: {
+      'hc_id': (12, null),
+      'leg_level': (20, null),
+      'hc_auto': (22, 0),
+    },
   ),
   // WP21, Nummer 19: bis Schema 6 reservierter Platzhalter (0 Zeilen), ab
   // Schema 7 das Ziel.
@@ -337,8 +343,18 @@ final List<ArchiveSectionSpec> archiveSections = List.unmodifiable([
   ArchiveSectionSpec(
     'health_exercises',
     'id I, hc_id T, origin T, exercise_type I, start_us I, end_us I, '
-        'offset_s I?',
+        'offset_s I?, rpe R?, strength_area T?, leg_level T?, auto_state T?, '
+        'auto_day T?',
     sinceSchema: 12,
+    // Schema 22 (FR-0023, FR-0199): RPE der Einheit, Bereich und Stufe,
+    // Stand und Ortstag der automatischen Übernahme; ältere Archive: null.
+    addedColumns: {
+      'rpe': (22, null),
+      'strength_area': (22, null),
+      'leg_level': (22, null),
+      'auto_state': (22, null),
+      'auto_day': (22, null),
+    },
   ),
   ArchiveSectionSpec(
     'health_exercise_heart_rates',
@@ -414,6 +430,16 @@ final List<ArchiveSectionSpec> archiveSections = List.unmodifiable([
     key: 'day',
     sinceSchema: 21,
   ),
+  // Nummer 36, ab Schema 22: geplante Einheiten aus Health Connect (FR-0023,
+  // FR-0199); `day` ist der Ortstag, `has_explicit_time` 0 bei nur einem
+  // Datum, Bereich und Stufe wie bei `health_exercises`.
+  ArchiveSectionSpec(
+    'health_planned_exercises',
+    'id I, hc_id T, origin T, day T, start_us I, end_us I, offset_s I?, '
+        'has_explicit_time B, exercise_type I, strength_area T?, '
+        'leg_level T?, completed_hc_id T?',
+    sinceSchema: 22,
+  ),
 ]);
 
 /// Formatversionen, die der Leser kennt.
@@ -423,18 +449,18 @@ const List<int> archiveFormats = [1, 2];
 const int archiveWriteFormat = 2;
 
 /// Neuestes Datenbankschema, das Leser und Schreiber kennen.
-const int archiveSchemaVersion = 21;
+const int archiveSchemaVersion = 22;
 
 /// Älteste Schemaversion, die gelesen wird (Format 1 beginnt mit Schema 4).
 /// Fehlende Abschnitte eines älteren Schemas gelten als leer.
 const int archiveMinSchemaVersion = 4;
 
 /// Formatversion eines Schemas: Schema 4 ist Format 1, ab Schema 5 Format 2
-/// (Format 2 ist noch nicht ausgeliefert und trägt deshalb Schema 5 bis 21).
+/// (Format 2 ist noch nicht ausgeliefert und trägt deshalb Schema 5 bis 22).
 int archiveFormatFor(int schema) => schema <= 4 ? 1 : 2;
 
 /// Die Abschnitte eines Schemas in Reihenfolge (4: 19, 5: 21, 6: 23, 7 und 8:
-/// 24, 9: 25 mit `raw_rr_packets`, ab 10: 26 mit `treadmill_settings`, ab 12: 31 mit `health_*`, ab 13: 33 mit `morning_measurements` und `morning_rr_packets`, ab 14: 34 mit `morning_raw_signals` (ab 15 mit der verwendeten Kamera, ab 16 mit `morning_measurements.chosen`, ab 17 mit ISP-Werten und Diagnose-Schaltern); ab 18 trägt `runs` die Spalte `sport`, ab 19 `computed_values` die Spalte `preprocessing_version`, ab 20 `manual_trainings` die Spalte `leg_level`, ab 21: 35 mit `morning_legs`; ab 7 tragen die Abschnitte 19 und 20 Zeilen, ab 11 auch 21 `active_warning`, 24 `plan_units` gibt es
+/// 24, 9: 25 mit `raw_rr_packets`, ab 10: 26 mit `treadmill_settings`, ab 12: 31 mit `health_*`, ab 13: 33 mit `morning_measurements` und `morning_rr_packets`, ab 14: 34 mit `morning_raw_signals` (ab 15 mit der verwendeten Kamera, ab 16 mit `morning_measurements.chosen`, ab 17 mit ISP-Werten und Diagnose-Schaltern); ab 18 trägt `runs` die Spalte `sport`, ab 19 `computed_values` die Spalte `preprocessing_version`, ab 20 `manual_trainings` die Spalte `leg_level`, ab 21: 35 mit `morning_legs`, ab 22: 36 mit `health_planned_exercises` (und den Spalten `manual_trainings.hc_auto` sowie `rpe`, `strength_area`, `leg_level`, `auto_state`, `auto_day` an `health_exercises`); ab 7 tragen die Abschnitte 19 und 20 Zeilen, ab 11 auch 21 `active_warning`, 24 `plan_units` gibt es
 /// nur ab 7, seine Spalte `fixed` ab 8).
 /// Ein Schema außerhalb von [archiveMinSchemaVersion] bis
 /// [archiveSchemaVersion] wirft einen [RangeError], statt still eine falsche
