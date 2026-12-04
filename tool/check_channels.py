@@ -20,8 +20,9 @@ Gefunden wird auf beiden Seiten:
 Zuordnung zum Kanal je Kanal-Objekt, nicht je Datei (eine Datei darf mehrere Kanäle bedienen):
 - Dart: über den Empfänger von invoke…Method, einen Bezeichner. Aufgelöst werden ein Feld oder eine Variable aus
   [const] MethodChannel(<Name>) bzw. <p> ?? [const] MethodChannel(<Name>) oder <p> ?? <Kanal-Objekt> (p ist ein
-  Parameter MethodChannel?), ein Kanal-Objekt einer anderen Datei (öffentlicher Name wie permissionChannel), ein
-  Parameter MethodChannel mit Vorgabewert (der Vorgabewert) und ein Parameter MethodChannel ohne Vorgabe in einem
+  Parameter MethodChannel?), ein Kanal-Objekt einer anderen Datei unter app/packages/adapters/lib/ mit
+  Kanal-Konstruktor (öffentlicher Name wie permissionChannel, Zuweisung außerhalb aller Klassen; andere Dateien
+  zählen nicht, ein Name ohne Fundstelle ist nicht auflösbar), ein Parameter MethodChannel mit Vorgabewert (der Vorgabewert) und ein Parameter MethodChannel ohne Vorgabe in einem
   Helfer derselben Datei (wie _ask(MethodChannel c, String name)): Kanal und Methode je Aufruf des Helfers aus seinen
   Argumenten. Zuweisungen gelten in der Klasse des Aufrufs, sonst außerhalb aller Klassen; alle müssen auf denselben
   Kanal führen.
@@ -46,6 +47,9 @@ import check_architecture as ca  # Lexer für Kommentare und Zeichenketten (Dart
 CONTRACT = "docs/contracts/channels.md"
 DART_BASE = "app/"
 DART_DIRS = ("app/lib/", "app/packages/adapters/lib/")
+# Suchraum für ein öffentliches Kanal-Objekt einer anderen Datei: Adapter-Dateien mit Kanal-Konstruktor im Code.
+CHANNEL_HOME = "app/packages/adapters/lib/"
+CHANNEL_CTOR = re.compile(r"(?<![\w$])(?:Optional)?MethodChannel\s*\(")
 KOTLIN_DIR = "app/android/app/src/main/kotlin/"
 KOTLIN_BASE = "app/android/app/src/main/kotlin/io/github/brokoskokoli/ramuri/"
 PREFIX = "ramuri/"
@@ -471,13 +475,18 @@ class Dart:
         err(rel, line, f"Kanal-Objekt {e!r} in unbekannter Form (fail-closed)")
         return None
 
-    def assignments(self, rel, name, pos):
+    def assignments(self, rel, name, pos, use=None):
         """Zuweisungen an name in rel, die für pos gelten: [(Position des Werts)]; None bei Zuweisung in anderer
-        Form. Innerhalb einer Klasse zuerst die der Klasse, sonst die außerhalb aller Klassen."""
+        Form. Innerhalb einer Klasse zuerst die der Klasse, sonst die außerhalb aller Klassen. use = (Datei, Zeile)
+        des Aufrufs, wenn rel eine andere Datei ist: dann steht die Meldung beim Aufruf."""
         code = self.srcs[rel][0]
-        if re.search(r"(?<![\w$])" + re.escape(name) + COMPOUND, code):
-            m = re.search(r"(?<![\w$])" + re.escape(name) + COMPOUND, code)
-            err(rel, line_of(code, m.start()), f"Kanal-Objekt {name}: Zuweisung in anderer Form (fail-closed)")
+        m = re.search(r"(?<![\w$])" + re.escape(name) + COMPOUND, code)
+        if m:
+            if use:
+                err(use[0], use[1], f"Empfänger {name}: Kanal-Objekt in {rel}:{line_of(code, m.start())} mit "
+                                    f"Zuweisung in anderer Form (fail-closed)")
+            else:
+                err(rel, line_of(code, m.start()), f"Kanal-Objekt {name}: Zuweisung in anderer Form (fail-closed)")
             return None
         plists = [f["plist"] for f in self.funcs[rel]]
         found = [m for m in re.finditer(r"(?<![\w$])" + re.escape(name) + r"\s*=(?![=>])", code)
@@ -490,6 +499,11 @@ class Dart:
             if mine:
                 return [m.end() for m in mine]
         return [m.end() for m in found if not any(a < m.start() < b for a, b in classes)]
+
+    def channel_home(self, rel):
+        """Darf rel das Kanal-Objekt einer anderen Datei liefern? Nur eine Adapter-Datei mit Kanal-Konstruktor im
+        Code (ohne Kommentare und Zeichenketten)."""
+        return rel.startswith(CHANNEL_HOME) and bool(CHANNEL_CTOR.search(self.srcs[rel][0]))
 
     def ident(self, rel, pos, name, depth):
         code = self.srcs[rel][0]
@@ -509,8 +523,8 @@ class Dart:
         places = [(rel, v) for v in own]
         if not places and not name.startswith("_"):  # öffentlich: aus einer anderen Datei (etwa permissionChannel)
             for other in sorted(self.srcs):
-                if other != rel:
-                    got = self.assignments(other, name, None)
+                if other != rel and self.channel_home(other):
+                    got = self.assignments(other, name, None, (rel, line))
                     if got is None:
                         return None
                     places += [(other, v) for v in got]
