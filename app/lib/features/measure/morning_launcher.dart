@@ -75,8 +75,13 @@ class _MorningMeasureHostState extends State<MorningMeasureHost> {
   @override
   void initState() {
     super.initState();
-    // Bekannten Gurt ohne Rückfrage verbinden (WP37 C2); wirft nie.
-    unawaited(widget.belt?.sensors?.connectBestKnown());
+    // Bekannten Gurt ohne Rückfrage verbinden (WP37 C2); wirft nie. Erst
+    // nach dem Aufbau: der Dienst meldet den Versuch sofort, und andere
+    // Zuhörer (etwa die Gurtzeile eines darunterliegenden Einstiegs) dürfen
+    // nicht während des Aufbaus neu gebaut werden.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(widget.belt?.sensors?.connectBestKnown());
+    });
     widget.belt?.init().then((_) {
       if (mounted) setState(() {});
     });

@@ -389,6 +389,48 @@ void main() {
       });
     }
 
+    testWidgets('Einstieg erneut geöffnet, während die Zeile des vorigen '
+        'noch angemeldet ist: kein Neuaufbau während des Aufbaus', (t) async {
+      final bt = FakeBluetoothSwitch(false);
+      final (sensor, manager) = await _pump(
+        t,
+        known: ['g1'],
+        dark: false,
+        bluetooth: bt,
+      );
+      expect(manager.connectionStatus, SensorConnectionStatus.bluetoothOff);
+      // Zweiter Einstieg über dem ersten (Zeile des ersten bleibt im Baum
+      // und hört auf den Dienst).
+      unawaited(
+        Navigator.of(t.element(find.byKey(const Key('morning_gurt')))).push(
+          MaterialPageRoute<void>(
+            builder: (_) => MorningMeasureHost(
+              camera: FakePpgCamera(),
+              store: (_session as MorningStorage).morning,
+              settings: _session.settings,
+              clock: _clock,
+              autoTick: false,
+              belt: MorningBelt(
+                readings: manager.activeReadings,
+                connected: () => manager.selector.activeId != null,
+                developerMode: () async => false,
+                sensors: manager,
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pump();
+      expect(t.takeException(), isNull);
+      await _settle(t);
+      expect(t.takeException(), isNull);
+      // Der zweite Einstieg versucht das Verbinden weiterhin von selbst.
+      expect(manager.connectionStatus, SensorConnectionStatus.bluetoothOff);
+      bt.on = true;
+      await _settle(t);
+      expect(sensor.calls, ['g1']);
+    });
+
     testWidgets('englisch: Texte der neuen Stände', (t) async {
       await _pump(
         t,
