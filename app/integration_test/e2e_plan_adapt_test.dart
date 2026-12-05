@@ -81,7 +81,7 @@ MorningMeasurement _morning(DateTime d, int day) => MorningMeasurement(
   quality: PpgQuality.good,
   restingHrBpm: day == 0 ? 66.0 : 56.0 + (day.abs() % 4),
   rmssdMs: day == 0 ? 30.0 : 44.0 + (day.abs() % 5) * 2,
-  timingNoiseMs: 10,
+  timingNoiseMs: 5,
   cameraIntervalsMs: const [],
   beforeValidation: false,
   outsideWindow: false,

@@ -5,7 +5,9 @@
 //    vor heute auffaellig) stehen im Speicher; App beim Schreiben beendet
 //  1 Health Connect (Debug-Quelle): Einwilligung fuer HRV, Ruhepuls und Schlaf,
 //    "Jetzt abrufen": nur diese Arten gespeichert, Einheit bleibt hart
-//  2 Entwicklermodus ueber zehn Tipps auf die Version
+//    ("Heute" zeigt schon ohne Entwicklermodus die Karte "Erholung", die
+//    Kamera-Reihe zaehlt fuer alle, DEC-0079)
+//  2 Entwicklermodus ueber zehn Tipps auf die Version (fuer die Gurt-Paare)
 //  3 Modus "adaptiv" im Plan: ohne heutige Messung keine Aenderung
 //  4 Test-Gurt mit RR verbinden, Morgenmessung mit Fake-Kamera ueber die Karte
 //    auf "Heute": Messung und Gurt-Paar gespeichert; HRV und Ruhepuls aus der
@@ -119,7 +121,7 @@ MorningMeasurement _morning(DateTime d, int day, DeviceInfo dev) {
     quality: PpgQuality.good,
     restingHrBpm: recent ? 70.0 : 49.0 + (day.abs() % 4),
     rmssdMs: recent ? 30.0 : 76.0 + (day.abs() % 5) * 2,
-    timingNoiseMs: 10,
+    timingNoiseMs: 5,
     cameraIntervalsMs: const [],
     beforeValidation: false,
     outsideWindow: false,
@@ -180,15 +182,11 @@ Future<PlanUnit> _waitUnit(
   }
 }
 
-/// "Heute"; mit [card] (erweiterte Stufe, Entwicklermodus an) auch die Karte
-/// "Erholung". Ohne Entwicklermodus gilt die Basisstufe: keine Karte.
-Future<void> _onHome(WidgetTester t, {bool card = true}) async {
+/// "Heute" mit der Karte "Erholung" (erweiterte Stufe): die Kamera-Reihe der
+/// Vortage zaehlt mit und ohne Entwicklermodus (DEC-0079).
+Future<void> _onHome(WidgetTester t) async {
   await waitFor(t, () => has('home_overview'), 'Heute');
-  if (card) {
-    await waitFor(t, () => has('readiness_card'), 'Karte Erholung');
-  } else {
-    expect(has('readiness_card'), isFalse, reason: 'Basisstufe ohne Karte');
-  }
+  await waitFor(t, () => has('readiness_card'), 'Karte Erholung');
 }
 
 /// Heute -> Uebersicht -> Einstellungen -> Health Connect.
@@ -210,12 +208,12 @@ Future<void> _openHealth(WidgetTester t) async {
 }
 
 /// Von der Health-Connect-Seite zurueck auf "Heute".
-Future<void> _healthToHome(WidgetTester t, {bool card = true}) async {
+Future<void> _healthToHome(WidgetTester t) async {
   for (var i = 0; i < 3 && !has('home_today'); i++) {
     await back(t);
   }
   await tapKey(t, 'home_today');
-  await _onHome(t, card: card);
+  await _onHome(t);
 }
 
 bool _on(String kind) {
@@ -331,7 +329,8 @@ void main() {
         ).setAuto(const PpgCameraRef('0')),
       );
       await startApp(t, w);
-      await _onHome(t, card: false);
+      // Ohne Entwicklermodus zaehlt die Kamera-Reihe schon (DEC-0079).
+      await _onHome(t);
 
       step('M3 S1 health_connect');
       final before = await _counts(t, s);
@@ -373,7 +372,7 @@ void main() {
         }
       }
       await shot(t, 's1_health');
-      await _healthToHome(t, card: false);
+      await _healthToHome(t);
       expect(
         (await _unit(t, s, d))!.isHard,
         isTrue,
