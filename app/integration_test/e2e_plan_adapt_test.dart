@@ -195,6 +195,27 @@ Future<void> _homeToTop(WidgetTester t) async {
   await pumpFor(t, const Duration(milliseconds: 300));
 }
 
+/// Wartet, bis die Morgenfrage "Beine" gebaut ist. Sie steht unter den
+/// Karten von "Heute" (darunter die Karte der Tagesmessung, die ohne
+/// Entwicklermodus erscheint) und liegt oft ausserhalb des gebauten Bereichs:
+/// von oben schrittweise nach unten scrollen, bis sie im Baum ist.
+Future<void> _waitLegsCard(WidgetTester t) async {
+  final end = DateTime.now().add(const Duration(seconds: 40));
+  while (true) {
+    await _homeToTop(t);
+    final pos = t.state<ScrollableState>(_homeList().first).position;
+    while (!has('home_legs_card') && pos.pixels < pos.maxScrollExtent) {
+      pos.jumpTo((pos.pixels + 300).clamp(0, pos.maxScrollExtent).toDouble());
+      await pumpFor(t, const Duration(milliseconds: 200));
+    }
+    if (has('home_legs_card')) return;
+    if (DateTime.now().isAfter(end)) {
+      fail('nach 40 s nicht erreicht: Karte home_legs_card');
+    }
+    await pumpFor(t, const Duration(milliseconds: 500));
+  }
+}
+
 Future<void> _switchTo(WidgetTester t, String key) async {
   await tapKey(t, 'home_plan');
   await waitFor(t, () => has('plan_list'), 'Plan offen');
@@ -436,7 +457,7 @@ void main() {
       final w1 = buildWorld(clock: clock);
       await startApp(t, w1);
       await waitFor(t, () => has('home_overview'), 'Heute');
-      await waitFor(t, () => has('home_legs_card'), 'Karte home_legs_card');
+      await _waitLegsCard(t);
       expect(
         (await _unit(t, s, d))!.isHard,
         isTrue,
@@ -465,7 +486,7 @@ void main() {
 
       step('PLANLEGSFEEL F2 adaptiv_3');
       await tapKey(t, 'home_today');
-      await waitFor(t, () => has('home_legs_card'), 'Karte home_legs_card');
+      await _waitLegsCard(t);
       await tapKey(t, 'home_legs_level_3');
       await waitFor(t, () => _legsSelected(3), 'home_legs_level_3 gewaehlt');
       await _waitKind(t, s, d, (u) => u.isHard, 'hart nach Angabe 3');
@@ -485,7 +506,7 @@ void main() {
         await pumpFor(t, const Duration(milliseconds: 200));
       }
       await tapKey(t, 'home_today');
-      await waitFor(t, () => has('home_legs_card'), 'Karte home_legs_card');
+      await _waitLegsCard(t);
       final versions = (await _history(t, s)).length;
       await tapKey(t, 'home_legs_level_5');
       await waitFor(t, () => _legsSelected(5), 'home_legs_level_5 gewaehlt');
