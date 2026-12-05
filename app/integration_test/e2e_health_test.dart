@@ -195,10 +195,12 @@ void main() {
     await shot(t, 'health_page_initial', pause: true);
     await tapKey(t, 'health_switch_exercise');
     await tapKey(t, 'health_switch_vo2_max');
+    await tapKey(t, 'health_switch_planned_exercise');
     await waitFor(
       t,
-      () => _on('exercise') && _on('vo2_max'),
-      'Schalter health_switch_exercise und health_switch_vo2_max an',
+      () => _on('exercise') && _on('vo2_max') && _on('planned_exercise'),
+      'Schalter health_switch_exercise, health_switch_vo2_max und '
+      'health_switch_planned_exercise an',
     );
     expect(await hc.grantedKinds(), isEmpty);
     step('HC1 einwilligen');
@@ -218,7 +220,11 @@ void main() {
     );
     final granted = await t.runAsync(hc.grantedKinds);
     log('HC1 Rechte ${granted!.map((k) => k.key).toList()..sort()}');
-    expect(granted, {HealthDataKind.exercise, HealthDataKind.vo2Max});
+    expect(granted, {
+      HealthDataKind.exercise,
+      HealthDataKind.vo2Max,
+      HealthDataKind.plannedExercise,
+    });
     step('HC1 abrufen');
     await tapKey(t, 'health_fetch');
     await waitFor(
@@ -226,13 +232,24 @@ void main() {
       () => find.byType(SnackBar).evaluate().isNotEmpty,
       'Rueckmeldung nach Abruf',
     );
+    expect(
+      _snack(_l10n(t).healthFetchDone),
+      isTrue,
+      reason: 'Abruf ohne Fehler (auch geplante Trainings)',
+    );
     await shot(t, 'health_page_after_fetch', pause: true);
     final after = await _counts(t, store);
     log('HC1 nachher ${_fmt(after)}');
     expect(after[HealthDataKind.exercise], 1);
     expect(after[HealthDataKind.vo2Max], 1);
+    // Debug-Quelle: Typ 13 in 2 Tagen wird gespeichert, Typ 56 nicht (PAR-251).
+    expect(after[HealthDataKind.plannedExercise], 1);
     for (final k in HealthDataKind.values) {
-      if (k == HealthDataKind.exercise || k == HealthDataKind.vo2Max) continue;
+      if (k == HealthDataKind.exercise ||
+          k == HealthDataKind.vo2Max ||
+          k == HealthDataKind.plannedExercise) {
+        continue;
+      }
       expect(
         after[k],
         0,
@@ -248,6 +265,28 @@ void main() {
     ).healthLastNever;
     expect(txt('health_last'), isNot(never), reason: 'letzter Abruf gesetzt');
     log('HC1 letzter Abruf gesetzt');
+    step('HC1 geplante aus');
+    // Ausschalten fragt nach dem Loeschen (SEC-0007); Loeschen leert nur die
+    // geplanten Trainings, die anderen Arten bleiben fuer die Szenarien danach.
+    await tapKey(t, 'health_switch_planned_exercise');
+    await waitFor(t, () => has('health_delete_dialog'), 'Loeschfrage geplante');
+    expect(_on('planned_exercise'), isFalse);
+    // Die Rueckmeldung erscheint erst, wenn das Loeschen gespeichert ist.
+    final l10n = _l10n(t);
+    final deleted = l10n.healthDeletedSnack(
+      HealthKindTexts.of(l10n, HealthDataKind.plannedExercise).plural,
+    );
+    await tapDialog(t, 'health_delete_confirm');
+    await waitFor(
+      t,
+      () => _snack(deleted),
+      'Rueckmeldung geloescht nach health_delete_confirm (geplante)',
+    );
+    final cleared = await _counts(t, store);
+    log('HC1 nach Loeschen ${_fmt(cleared)}');
+    expect(cleared[HealthDataKind.plannedExercise], 0);
+    expect(cleared[HealthDataKind.exercise], 1);
+    expect(cleared[HealthDataKind.vo2Max], 1);
   });
 
   testWidgets('2 Quelle sichtbar im Verlauf und auf Fortschritt', (t) async {
