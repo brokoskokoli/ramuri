@@ -18,20 +18,19 @@ class CameraFactorRelease {
 /// PAR-171K, K65). Die Regel selbst steht in [morningTrendMarks]; hier wird
 /// nur daraus abgeleitet, ob ein Faktor zählt.
 ///
-/// Entwicklermodus: Ruhepuls und RMSSD immer freigegeben, ohne Markierung, ohne
-/// Opt-in; das Merkmal „vor der Validierung gemessen“ spielt keine Rolle.
-/// Sonst: RMSSD nur bei Stand „bestanden“ und eingeschaltetem Opt-in, für
-/// beide Haltungen gleich (K67); Ruhepuls bei „nicht geprüft“, „bestanden“ und „eingeschränkt“, nur bei
-/// „nicht bestanden“ gesperrt (Markierung „ungenauer als erwartet“).
+/// Entwicklermodus: Ruhepuls und RMSSD immer freigegeben, ohne Markierung; das
+/// Merkmal „vor der Validierung gemessen“ spielt keine Rolle. Sonst: RMSSD bei
+/// Stand „bestanden“, ohne Opt-in (DEC-0079 V2), für beide Haltungen gleich
+/// (K67); Ruhepuls bei „nicht geprüft“, „bestanden“ und „eingeschränkt“, nur
+/// bei „nicht bestanden“ gesperrt (Markierung „ungenauer als erwartet“). Mit
+/// dem Standardstand (bestanden, DEC-0079) ist die Sperre aufgehoben.
 class CameraRelease {
   const CameraRelease({
     required this.developerMode,
-    required this.rmssdOptIn,
     this.state = ppgValidationState,
   });
 
   final bool developerMode;
-  final bool rmssdOptIn;
   final Map<ValidationQuantity, ValidationState> state;
 
   /// Gehen Kamerawerte überhaupt ein, auch als Tatsache (K62 Punkt 1)? Im
@@ -51,18 +50,13 @@ class CameraRelease {
         mark: MorningRmssdMark.notChecked,
       );
     }
-    final marks = morningTrendMarks(
-      developerMode: developerMode,
-      optIn: rmssdOptIn,
-      state: state,
-    );
+    final marks = morningTrendMarks(developerMode: developerMode, state: state);
     switch (factor) {
       case ReadinessFactor.hrv:
-        final released = switch (marks.rmssd) {
-          MorningRmssdMark.none || MorningRmssdMark.experimental => true,
-          _ => false,
-        };
-        return CameraFactorRelease(released: released, mark: marks.rmssd);
+        return CameraFactorRelease(
+          released: marks.rmssd == MorningRmssdMark.none,
+          mark: marks.rmssd,
+        );
       case ReadinessFactor.restingHeartRate:
         if (developerMode) {
           return const CameraFactorRelease(

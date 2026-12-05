@@ -88,7 +88,7 @@ ReadinessInputs inputs({
   sleepSessions: hours == null ? const [] : [night(hours, eff: eff)],
   sleepBand: band,
   // Selbstangabe gilt nur bei freigeschalteter Kamera (K62 Punkt 1).
-  release: CameraRelease(developerMode: band != null, rmssdOptIn: false),
+  release: CameraRelease(developerMode: band != null),
   tsbPercent: tsb,
   wellbeing: wellbeing == null
       ? null

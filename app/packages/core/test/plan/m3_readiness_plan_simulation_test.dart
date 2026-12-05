@@ -71,7 +71,7 @@ MorningMeasurement _morning(
     quality: quality,
     restingHrBpm: hr,
     rmssdMs: quality == PpgQuality.good ? rmssd : null,
-    timingNoiseMs: 10,
+    timingNoiseMs: 5,
     sleepBand: band,
     cameraIntervalsMs: const [],
     beforeValidation: true,
@@ -374,7 +374,6 @@ class _Case {
 
   CameraRelease get release => CameraRelease(
     developerMode: dev,
-    rmssdOptIn: optIn,
     state: {
       ValidationQuantity.restingHr: state,
       ValidationQuantity.lnRmssdSupine: state,
@@ -567,7 +566,7 @@ void main() {
                 _readiness(
                   data,
                   n,
-                  const CameraRelease(developerMode: false, rmssdOptIn: false),
+                  const CameraRelease(developerMode: false),
                   camera: false,
                 ),
               ),

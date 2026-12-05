@@ -37,12 +37,15 @@ const double readinessCameraRestingHrMadMinBpm = 0.5;
 /// als dies, gilt der Hinweis „wenige Messungen“.
 const int readinessFewMeasurementsBelow = 5;
 
-// ---- Teil C1: Teilskalen, Gesamtwert, Bänder (Modell `readiness` v1) ----
+// ---- Teil C1: Teilskalen, Gesamtwert, Bänder (Modell `readiness` v2) ----
 
 /// NFR-0001: Methode und Version des Gesamtmodells (Gewichte, Teilskalen,
-/// Kappung, Bänder, Entscheidung Zahl/Einschätzung).
+/// Kappung, Bänder, Entscheidung Zahl/Einschätzung) und damit der Tageswerte
+/// aus der Tagesmessung, die darin eingehen. Version 2 (DEC-0079): Kamera-RMSSD
+/// zählt ohne Opt-in, und die RMSSD-Qualitätsgrenze PAR-160K ist Zeitrauschen
+/// ≤ 8 ms statt ≤ 25 ms, auch für gespeicherte Messungen.
 const String readinessMethod = 'readiness';
-const int readinessMethodVersion = 1;
+const int readinessMethodVersion = 2;
 
 /// PAR-163: Steigung der Teilskala HRV/Ruhepuls unter `z` = 0 (Mittelpunkt 60).
 const double readinessZBase = 60;

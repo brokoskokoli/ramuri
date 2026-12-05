@@ -15,8 +15,9 @@ import '../profile/resting_hr_origin.dart';
 import 'morning_parameters.dart';
 
 /// Merkmal "vor der Validierung gemessen" (K62 Punkt 6): solange lnRMSSD
-/// liegend nicht "bestanden" ist, der Stand, der die Morgenmessung für alle
-/// freigibt. Ändert weder Anzeige noch Rechnung.
+/// liegend nicht "bestanden" ist, der Stand, der die Tagesmessung für alle
+/// freigibt. Mit dem Standardstand (bestanden, DEC-0079) tragen neue Messungen
+/// das Merkmal nicht. Ändert weder Anzeige noch Rechnung.
 bool measuredBeforeValidation({
   Map<ValidationQuantity, ValidationState> state = ppgValidationState,
 }) => state[ValidationQuantity.lnRmssdSupine] != ValidationState.passed;

@@ -45,168 +45,153 @@ void main() {
   const states = ValidationState.values;
   const P = ValidationState.passed;
 
-  group(
-    'Sperre: Matrix Stand x Entwicklermodus x Opt-in x Faktor x Haltung',
-    () {
-      for (final supine in states) {
-        for (final posture in RestingPosture.values) {
-          for (final dev in [false, true]) {
-            for (final optIn in [false, true]) {
-              final rel = CameraRelease(
-                developerMode: dev,
-                rmssdOptIn: optIn,
-                state: st(supine: supine, hr: supine),
-              );
-              final name =
-                  '${supine.name} ${posture.name} dev=$dev optIn=$optIn';
-              test('HRV $name', () {
-                final expected = dev || (supine == P && optIn);
-                final r = rel.forFactor(ReadinessFactor.hrv);
-                expect(r.released, expected);
-                if (dev) expect(r.mark, MorningRmssdMark.none);
-                final z = chosen(ReadinessFactor.hrv, series(posture), rel);
-                expect(z != null, expected);
-              });
-              test('Ruhepuls $name', () {
-                final expected = dev || supine == P;
-                final r = rel.forFactor(ReadinessFactor.restingHeartRate);
-                expect(r.released, expected);
-                if (dev) expect(r.mark, MorningRmssdMark.none);
-                final z = chosen(
-                  ReadinessFactor.restingHeartRate,
-                  series(posture),
-                  rel,
-                );
-                expect(z != null, expected);
-              });
-            }
-          }
+  group('Sperre: Matrix Stand x Entwicklermodus x Faktor x Haltung', () {
+    for (final supine in states) {
+      for (final posture in RestingPosture.values) {
+        for (final dev in [false, true]) {
+          final rel = CameraRelease(
+            developerMode: dev,
+            state: st(supine: supine, hr: supine),
+          );
+          final name = '${supine.name} ${posture.name} dev=$dev';
+          test('HRV $name', () {
+            // Kein Opt-in mehr (DEC-0079 V2): bestanden zählt.
+            final expected = dev || supine == P;
+            final r = rel.forFactor(ReadinessFactor.hrv);
+            expect(r.released, expected);
+            if (expected) expect(r.mark, MorningRmssdMark.none);
+            final z = chosen(ReadinessFactor.hrv, series(posture), rel);
+            expect(z != null, expected);
+          });
+          test('Ruhepuls $name', () {
+            final expected = dev || supine == P;
+            final r = rel.forFactor(ReadinessFactor.restingHeartRate);
+            expect(r.released, expected);
+            if (dev) expect(r.mark, MorningRmssdMark.none);
+            final z = chosen(
+              ReadinessFactor.restingHeartRate,
+              series(posture),
+              rel,
+            );
+            expect(z != null, expected);
+          });
         }
       }
+    }
 
-      test('Ruhepuls und RMSSD haben getrennte Stände', () {
-        // Nach der Freischaltung (lnRMSSD liegend bestanden): Ruhepuls nicht
-        // geprüft zählt, Ruhepuls nicht bestanden nicht.
-        for (final (hr, hrOk) in [
-          (ValidationState.notChecked, true),
-          (ValidationState.limited, true),
-          (ValidationState.failed, false),
+    test('Ruhepuls und RMSSD haben getrennte Stände', () {
+      // Nach der Freischaltung (lnRMSSD liegend bestanden): Ruhepuls nicht
+      // geprüft zählt, Ruhepuls nicht bestanden nicht.
+      for (final (hr, hrOk) in [
+        (ValidationState.notChecked, true),
+        (ValidationState.limited, true),
+        (ValidationState.failed, false),
+      ]) {
+        final rel = CameraRelease(developerMode: false, state: st(hr: hr));
+        final r = rel.forFactor(ReadinessFactor.restingHeartRate);
+        expect(r.released, hrOk);
+        if (!hrOk) expect(r.mark, MorningRmssdMark.inaccurate);
+        expect(rel.forFactor(ReadinessFactor.hrv).released, isTrue);
+      }
+    });
+
+    test(
+      'ohne Entwicklermodus zählt eine Kamerazahl nur mit lnRMSSD bestanden',
+      () {
+        // lnRMSSD liegend nicht bestanden: Morgenmessung nicht erreichbar
+        // (K62 Punkt 1), auch wenn Ruhepuls bestanden ist.
+        for (final s in [
+          ValidationState.notChecked,
+          ValidationState.limited,
+          ValidationState.failed,
         ]) {
-          final rel = CameraRelease(
-            developerMode: false,
-            rmssdOptIn: true,
-            state: st(hr: hr),
-          );
-          final r = rel.forFactor(ReadinessFactor.restingHeartRate);
-          expect(r.released, hrOk);
-          if (!hrOk) expect(r.mark, MorningRmssdMark.inaccurate);
-          expect(rel.forFactor(ReadinessFactor.hrv).released, isTrue);
-        }
-      });
-
-      test(
-        'ohne Entwicklermodus vor der Freischaltung zählt keine Kamerazahl',
-        () {
-          // lnRMSSD liegend nicht bestanden: Morgenmessung nicht erreichbar
-          // (K62 Punkt 1), auch wenn Ruhepuls bestanden oder Opt-in an ist.
-          for (final s in [
-            ValidationState.notChecked,
-            ValidationState.limited,
-            ValidationState.failed,
-          ]) {
-            for (final hr in [ValidationState.notChecked, P]) {
-              final rel = CameraRelease(
-                developerMode: false,
-                rmssdOptIn: true,
-                state: st(supine: s, hr: hr),
-              );
-              final all = series(RestingPosture.lying);
-              for (final f in ReadinessFactor.values) {
-                expect(rel.forFactor(f).released, isFalse);
-                expect(chosen(f, all, rel), isNull);
-              }
+          for (final hr in [ValidationState.notChecked, P]) {
+            final rel = CameraRelease(
+              developerMode: false,
+              state: st(supine: s, hr: hr),
+            );
+            final all = series(RestingPosture.lying);
+            for (final f in ReadinessFactor.values) {
+              expect(rel.forFactor(f).released, isFalse);
+              expect(chosen(f, all, rel), isNull);
             }
           }
-          // Standardstand (alles nicht geprüft) ohne Entwicklermodus.
-          const rel = CameraRelease(developerMode: false, rmssdOptIn: true);
-          expect(
-            rel.forFactor(ReadinessFactor.restingHeartRate).released,
-            isFalse,
-          );
-        },
+        }
+        // Standardstand (bestanden, DEC-0079) ohne Entwicklermodus: beide
+        // Faktoren zählen, ohne Markierung.
+        const rel = CameraRelease(developerMode: false);
+        final all = series(RestingPosture.lying);
+        for (final f in ReadinessFactor.values) {
+          expect(rel.forFactor(f).released, isTrue);
+          expect(rel.forFactor(f).mark, MorningRmssdMark.none);
+          expect(chosen(f, all, rel), isNotNull);
+        }
+      },
+    );
+
+    test('Kamerareihe ohne Schlüssel gilt nicht als freigegeben', () {
+      const rel = CameraRelease(developerMode: true);
+      final r = DeviationResult(
+        factor: ReadinessFactor.hrv,
+        source: ReadinessSource.camera,
+        z: 0.1,
       );
+      expect(rel.isReleased(r), isFalse);
+    });
 
-      test('Kamerareihe ohne Schlüssel gilt nicht als freigegeben', () {
-        const rel = CameraRelease(developerMode: true, rmssdOptIn: true);
-        final r = DeviationResult(
-          factor: ReadinessFactor.hrv,
-          source: ReadinessSource.camera,
-          z: 0.1,
-        );
-        expect(rel.isReleased(r), isFalse);
-      });
+    test('bestanden: keine Markierung, nicht je Haltung (DEC-0079 V2)', () {
+      final rel = CameraRelease(developerMode: false, state: st());
+      expect(rel.forFactor(ReadinessFactor.hrv).mark, MorningRmssdMark.none);
+      for (final p in RestingPosture.values) {
+        expect(chosen(ReadinessFactor.hrv, series(p), rel), isNotNull);
+      }
+    });
 
-      test('mit Opt-in: eine Markierung, nicht je Haltung', () {
-        final rel = CameraRelease(
-          developerMode: false,
-          rmssdOptIn: true,
-          state: st(),
-        );
-        expect(
-          rel.forFactor(ReadinessFactor.hrv).mark,
-          MorningRmssdMark.experimental,
-        );
-      });
+    test('gesperrte Reihe bleibt als Tatsache in others', () {
+      // Ruhepuls „nicht bestanden“ sperrt die Ruhepulsreihe (E7b); sie
+      // bleibt als Tatsache.
+      final rel = CameraRelease(
+        developerMode: false,
+        state: st(hr: ValidationState.failed),
+      );
+      final e = chooseFactor(
+        factor: ReadinessFactor.restingHeartRate,
+        healthConnect: null,
+        camera: cameraDeviations(series(RestingPosture.lying), today: todayKey),
+        cameraReleased: true,
+        seriesReleased: rel.isReleased,
+      );
+      expect(e.chosen, isNull);
+      expect(e.others.length, 1);
+    });
 
-      test('gesperrte Reihe bleibt als Tatsache in others', () {
-        final rel = CameraRelease(
-          developerMode: false,
-          rmssdOptIn: false,
-          state: st(),
-        );
+    test('Health Connect mit z bleibt vorrangig, Sperre ändert nichts', () {
+      final hc = DeviationResult(
+        factor: ReadinessFactor.hrv,
+        source: ReadinessSource.healthConnect,
+        origin: 'a',
+        z: -1,
+      );
+      for (final dev in [false, true]) {
         final e = chooseFactor(
           factor: ReadinessFactor.hrv,
-          healthConnect: null,
+          healthConnect: hc,
           camera: cameraDeviations(
             series(RestingPosture.lying),
             today: todayKey,
           ),
           cameraReleased: true,
-          seriesReleased: rel.isReleased,
+          seriesReleased: CameraRelease(
+            developerMode: dev,
+            state: st(),
+          ).isReleased,
         );
-        expect(e.chosen, isNull);
-        expect(e.others.length, 1);
-      });
+        expect(identical(e.chosen, hc), isTrue);
+      }
+    });
+  });
 
-      test('Health Connect mit z bleibt vorrangig, Sperre ändert nichts', () {
-        final hc = DeviationResult(
-          factor: ReadinessFactor.hrv,
-          source: ReadinessSource.healthConnect,
-          origin: 'a',
-          z: -1,
-        );
-        for (final dev in [false, true]) {
-          final e = chooseFactor(
-            factor: ReadinessFactor.hrv,
-            healthConnect: hc,
-            camera: cameraDeviations(
-              series(RestingPosture.lying),
-              today: todayKey,
-            ),
-            cameraReleased: true,
-            seriesReleased: CameraRelease(
-              developerMode: dev,
-              rmssdOptIn: true,
-              state: st(),
-            ).isReleased,
-          );
-          expect(identical(e.chosen, hc), isTrue);
-        }
-      });
-    },
-  );
-
-  group('Entwicklermodus = bestanden mit Opt-in', () {
+  group('Entwicklermodus = bestanden', () {
     for (final supine in states) {
       for (final posture in RestingPosture.values) {
         test(
@@ -214,14 +199,9 @@ void main() {
           () {
             final dev = CameraRelease(
               developerMode: true,
-              rmssdOptIn: false,
               state: st(supine: supine, hr: supine),
             );
-            final ref = CameraRelease(
-              developerMode: false,
-              rmssdOptIn: true,
-              state: st(),
-            );
+            final ref = CameraRelease(developerMode: false, state: st());
             for (final f in ReadinessFactor.values) {
               final a = chosen(f, series(posture, before: true), dev);
               final b = chosen(f, series(posture), ref);
@@ -239,11 +219,7 @@ void main() {
 
     test('Merkmal "vor der Validierung gemessen" ändert nichts', () {
       for (final dev in [false, true]) {
-        final rel = CameraRelease(
-          developerMode: dev,
-          rmssdOptIn: true,
-          state: st(),
-        );
+        final rel = CameraRelease(developerMode: dev, state: st());
         for (final f in ReadinessFactor.values) {
           final a = chosen(f, series(RestingPosture.lying, before: true), rel);
           final b = chosen(f, series(RestingPosture.lying), rel);
@@ -254,12 +230,11 @@ void main() {
   });
 
   test('Eigenschaft: eine Markierung ändert nie einen Faktor', () {
-    // Gleiche Freigabe, verschiedene Markierung (none/experimental):
-    // gleiches z. Ruhepuls: "bestanden" und "eingeschränkt" gleich.
+    // Gleiche Freigabe (Entwicklermodus und bestanden): gleiches z. Ruhepuls: "bestanden" und "eingeschränkt" gleich.
     final zs = <double>{};
     for (final rel in [
-      CameraRelease(developerMode: true, rmssdOptIn: false, state: st()),
-      CameraRelease(developerMode: false, rmssdOptIn: true, state: st()),
+      CameraRelease(developerMode: true, state: st()),
+      CameraRelease(developerMode: false, state: st()),
     ]) {
       zs.add(
         chosen(ReadinessFactor.hrv, series(RestingPosture.lying), rel)!.z!,
@@ -271,14 +246,13 @@ void main() {
       series(RestingPosture.lying),
       CameraRelease(
         developerMode: false,
-        rmssdOptIn: false,
         state: st(hr: ValidationState.limited),
       ),
     )!;
     final b = chosen(
       ReadinessFactor.restingHeartRate,
       series(RestingPosture.lying),
-      CameraRelease(developerMode: false, rmssdOptIn: false, state: st()),
+      CameraRelease(developerMode: false, state: st()),
     )!;
     expect(a.z, b.z);
     // Ohne Freigabe entsteht nie ein Faktor, egal welche Markierung.
@@ -287,20 +261,14 @@ void main() {
       ValidationState.limited,
       ValidationState.failed,
     ]) {
-      for (final optIn in [false, true]) {
-        expect(
-          chosen(
-            ReadinessFactor.hrv,
-            series(RestingPosture.lying),
-            CameraRelease(
-              developerMode: false,
-              rmssdOptIn: optIn,
-              state: st(supine: s),
-            ),
-          ),
-          isNull,
-        );
-      }
+      expect(
+        chosen(
+          ReadinessFactor.hrv,
+          series(RestingPosture.lying),
+          CameraRelease(developerMode: false, state: st(supine: s)),
+        ),
+        isNull,
+      );
     }
   });
 
@@ -314,7 +282,6 @@ void main() {
     for (final e in expected.entries) {
       final r = CameraRelease(
         developerMode: false,
-        rmssdOptIn: true,
         state: st(hr: e.key),
       ).forFactor(ReadinessFactor.restingHeartRate);
       expect(r.mark, e.value, reason: e.key.name);
@@ -330,7 +297,6 @@ void main() {
     );
     final rel = CameraRelease(
       developerMode: false,
-      rmssdOptIn: false,
       state: st(supine: ValidationState.failed),
     );
     expect(rel.isReleased(hc), isTrue);

@@ -10,18 +10,31 @@ void main() {
     q: s,
   };
 
-  test('heutiger Stand: alles nicht geprüft, Verfahren camera-ppg v7', () {
-    // Version 7 (reduzierte Bildverarbeitung als Standard, ADR-0011, Nachtrag
-    // 2026-12-04) ändert den Validierungsstand nicht.
+  test('heutiger Stand: bestanden (DEC-0079), Verfahren camera-ppg v7', () {
+    // Bestanden nach Entscheidung des Maintainers; der Stand bleibt bei neuen
+    // Verfahrensversionen bestehen (DEC-0079 V3).
     expect(ppgMethod, 'camera-ppg');
     expect(ppgMethodVersion, 7);
-    expect(ppgValidationState.keys, ValidationQuantity.values);
-    expect(
-      ppgValidationState.values.every((s) => s == ValidationState.notChecked),
-      isTrue,
-    );
-    expect(morningMeasurementReachable(developerMode: false), isFalse);
+    expect(ppgValidationState, {
+      ValidationQuantity.restingHr: ValidationState.passed,
+      ValidationQuantity.lnRmssdSupine: ValidationState.passed,
+    });
+    // FR-0215, DEC-0079: für alle erreichbar, neue Messungen ohne Merkmal.
+    expect(morningMeasurementReachable(developerMode: false), isTrue);
     expect(morningMeasurementReachable(developerMode: true), isTrue);
+    expect(measuredBeforeValidation(), isFalse);
+  });
+
+  test('Stand nicht geprüft (übergeben): wie bisher', () {
+    final st = {
+      for (final k in ValidationQuantity.values) k: ValidationState.notChecked,
+    };
+    expect(
+      morningMeasurementReachable(developerMode: false, state: st),
+      isFalse,
+    );
+    expect(morningMeasurementReachable(developerMode: true, state: st), isTrue);
+    expect(measuredBeforeValidation(state: st), isTrue);
   });
 
   for (final s in ValidationState.values) {

@@ -198,7 +198,6 @@ ReadinessSnapshot _marked() {
       cameraDeviations: cams,
       release: const CameraRelease(
         developerMode: false,
-        rmssdOptIn: false,
         state: _passed,
       ),
       sleepBand: SleepBand.from7to8,
@@ -720,7 +719,6 @@ void main() {
             series: s.series,
             release: const CameraRelease(
               developerMode: true,
-              rmssdOptIn: false,
             ),
             today: _today,
           );

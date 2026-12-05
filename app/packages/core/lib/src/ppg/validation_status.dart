@@ -8,19 +8,19 @@ enum ValidationState { notChecked, passed, limited, failed }
 /// Validierung liegend gemessen wird.
 enum ValidationQuantity { restingHr, lnRmssdSupine }
 
-/// Validierungsstand von `camera-ppg` in [ppgMethodVersion] (E7c: am Verfahren,
-/// nicht am Gerät). Versioniert wie das Verfahren: Ändert sich das Verfahren
-/// (Algorithmus oder Aufnahme), beginnt die Validierung neu. Nur WP36 ändert die Werte, nach dem Ergebnis
-/// der Validierungsmessung und mit Freigabe des Maintainers.
+/// Validierungsstand von `camera-ppg` (E7c: am Verfahren, nicht am Gerät).
+/// Bestanden nach Entscheidung des Maintainers 2026-12-04 (DEC-0079), nicht
+/// nach der Messreihe des Validierungsplans. Der Stand gilt für das Verfahren
+/// und bleibt bei neuen Versionen ([ppgMethodVersion]) bestehen (DEC-0079 V3).
 const Map<ValidationQuantity, ValidationState> ppgValidationState = {
-  ValidationQuantity.restingHr: ValidationState.notChecked,
-  ValidationQuantity.lnRmssdSupine: ValidationState.notChecked,
+  ValidationQuantity.restingHr: ValidationState.passed,
+  ValidationQuantity.lnRmssdSupine: ValidationState.passed,
 };
 
-/// Ist die Morgenmessung erreichbar (FR-0217, K62 Punkt 1)? Im Entwicklermodus
-/// immer; sonst für alle erst, wenn lnRMSSD liegend „bestanden“ ist. Ein
-/// gemischtes Ergebnis (etwa Ruhepuls bestanden, lnRMSSD nicht) schaltet nicht
-/// frei.
+/// Ist die Tagesmessung erreichbar (FR-0217, K62 Punkt 1, DEC-0079)? Im
+/// Entwicklermodus immer; sonst, wenn lnRMSSD liegend „bestanden“ ist – mit dem
+/// Standardstand also für alle. Ein gemischtes Ergebnis (etwa Ruhepuls
+/// bestanden, lnRMSSD nicht) schaltet nicht frei.
 bool morningMeasurementReachable({
   required bool developerMode,
   Map<ValidationQuantity, ValidationState> state = ppgValidationState,

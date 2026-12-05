@@ -167,7 +167,7 @@ class ReadinessFact {
   String toString() => 'ReadinessFact($kind, $source)';
 }
 
-/// Ergebnis des Modells `readiness` v1 (NFR-0001). Keine Messwerte in
+/// Ergebnis des Modells `readiness` (Version [readinessMethodVersion], NFR-0001). Keine Messwerte in
 /// [toString].
 class ReadinessResult {
   const ReadinessResult({

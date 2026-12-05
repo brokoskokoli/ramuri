@@ -169,10 +169,6 @@ abstract final class SettingKeys {
   /// Siehe [ppgDiagNoiseReductionOff].
   static const String ppgDiagShadingOff = 'ppg.diag.shading_off';
 
-  /// Opt-in „Kamera-RMSSD einbeziehen“ (K-1, Validierungssperre): `1` = an; fehlt der Eintrag, aus.
-  /// Ein Schalter für beide Haltungen. Bewusste Nutzerentscheidung, kommt mit ins Archiv.
-  static const String morningCameraRmssdOptIn = 'morning.camera_rmssd_optin';
-
   /// Erinnerung am Morgen (WP33 Teil D): `1` = an; fehlt der Eintrag, aus.
   /// Nutzereinstellung, kommt ins Archiv.
   static const String morningReminderEnabled = 'morning.reminder_enabled';

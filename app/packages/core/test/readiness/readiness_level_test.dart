@@ -201,7 +201,7 @@ void main() {
             referenceCount: 5,
           ),
         ],
-        release: CameraRelease(developerMode: true, rmssdOptIn: false),
+        release: CameraRelease(developerMode: true),
         sleepSessions: [night(7)],
       );
       expect(codes(computeReadiness(i)), [
@@ -233,7 +233,6 @@ void main() {
         ],
         release: CameraRelease(
           developerMode: false,
-          rmssdOptIn: false,
           state: {ValidationQuantity.lnRmssdSupine: ValidationState.passed},
         ),
         sleepSessions: [night(7)],
@@ -269,7 +268,7 @@ void main() {
             ref: ref,
           ),
         ],
-        release: CameraRelease(developerMode: true, rmssdOptIn: false),
+        release: CameraRelease(developerMode: true),
         sleepSessions: [night(7)],
       ),
     );

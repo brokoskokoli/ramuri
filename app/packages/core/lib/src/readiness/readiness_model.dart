@@ -45,7 +45,7 @@ class ReadinessInputs {
     this.hrvHealthConnect,
     this.restingHrHealthConnect,
     this.cameraDeviations = const [],
-    this.release = const CameraRelease(developerMode: false, rmssdOptIn: false),
+    this.release = const CameraRelease(developerMode: false),
     this.sleepSessions = const [],
     this.sleepBand,
     this.tsbPercent,

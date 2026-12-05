@@ -218,7 +218,7 @@ void main() {
     test('RMSSD nur bei Qualität gut und Zeitrauschen unter der Grenze', () {
       List<MorningMeasurement> mk({
         PpgQuality q = PpgQuality.good,
-        double? noise = 10,
+        double? noise = 5,
       }) => [
         for (var i = 0; i < 29; i++)
           morning(

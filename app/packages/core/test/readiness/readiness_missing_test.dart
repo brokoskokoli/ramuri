@@ -9,7 +9,7 @@ import 'package:test/test.dart';
 const _cet = Duration(hours: 1);
 const _cest = Duration(hours: 2);
 final _today = DateTime.utc(2026, 11, 14);
-const _dev = CameraRelease(developerMode: true, rmssdOptIn: false);
+const _dev = CameraRelease(developerMode: true);
 
 /// Messung am Ortstag [day] (UTC-Datum) um [hour]:[minute] Ortszeit.
 MorningMeasurement _m(
@@ -40,7 +40,7 @@ MorningMeasurement _m(
   quality: quality,
   restingHrBpm: quality == PpgQuality.unusable ? null : hr,
   rmssdMs: quality == PpgQuality.good ? rmssd : null,
-  timingNoiseMs: quality == PpgQuality.good ? 10 : null,
+  timingNoiseMs: quality == PpgQuality.good ? 5 : null,
   cameraIntervalsMs: const [],
   beforeValidation: false,
   outsideWindow: outside,
@@ -299,20 +299,29 @@ void main() {
       expect(_rhr(r)!.code, ReadinessMissingCode.madTooSmall);
     });
 
-    test('Kamera-HRV nicht freigegeben (ohne Opt-in): Grund gesperrt', () {
+    test('Kamera-Ruhepuls nicht freigegeben (nicht bestanden): Grund '
+        'gesperrt', () {
       const release = CameraRelease(
         developerMode: false,
-        rmssdOptIn: false,
         state: {
-          ValidationQuantity.restingHr: ValidationState.passed,
+          ValidationQuantity.restingHr: ValidationState.failed,
           ValidationQuantity.lnRmssdSupine: ValidationState.passed,
         },
       );
       final r = _run([..._history(1, 20), _m(_today)], release: release);
       expect(
-        _hrv(r),
+        _rhr(r),
         const ReadinessMissingReason(ReadinessMissingCode.cameraNotReleased),
       );
+      expect(r.missing, isNot(contains(ReadinessFactorId.hrv)));
+    });
+
+    test('Standardstand (DEC-0079): Kamera-HRV ohne Entwicklermodus '
+        'freigegeben, ohne Opt-in', () {
+      const release = CameraRelease(developerMode: false);
+      final r = _run([..._history(1, 20), _m(_today)], release: release);
+      expect(_hrv(r), isNull);
+      expect(r.missing, isNot(contains(ReadinessFactorId.hrv)));
       expect(r.missing, isNot(contains(ReadinessFactorId.restingHeartRate)));
     });
 
@@ -478,42 +487,56 @@ void main() {
     });
   });
 
-  group('Validierungssperre ohne Entwicklermodus (K62)', () {
-    const locked = CameraRelease(developerMode: false, rmssdOptIn: false);
-
-    test('keine Knöpfe und kein Kamerabezug', () {
-      final r = _run([
-        ..._history(1, 20),
-        _m(_today, hour: 11, minute: 30, outside: true),
-      ], release: locked);
-      expect(
-        _hrv(r),
-        const ReadinessMissingReason(ReadinessMissingCode.noMeasurement),
+  group(
+    'Validierungssperre ohne Entwicklermodus (K62), Stand nicht geprüft',
+    () {
+      const locked = CameraRelease(
+        developerMode: false,
+        state: {
+          ValidationQuantity.restingHr: ValidationState.notChecked,
+          ValidationQuantity.lnRmssdSupine: ValidationState.notChecked,
+        },
       );
-      expect(
-        r.missingReasons[ReadinessFactorId.sleep],
-        const ReadinessMissingReason(ReadinessMissingCode.sleepNoHealthConnect),
-      );
-      for (final reason in r.missingReasons.values) {
-        expect(reason.catchUp, isNot(contains(ReadinessCatchUp.startMorning)));
-        expect(reason.catchUp, isNot(contains(ReadinessCatchUp.enterSleep)));
-        expect(reason.code.name, isNot(startsWith('camera')));
-      }
-    });
 
-    test('zu keiner Uhrzeit ein Knopf zur Messung', () {
-      for (final hour in [3, 12, 23]) {
-        final r = _run(_history(1, 20), release: locked, nowHour: hour);
+      test('keine Knöpfe und kein Kamerabezug', () {
+        final r = _run([
+          ..._history(1, 20),
+          _m(_today, hour: 11, minute: 30, outside: true),
+        ], release: locked);
+        expect(
+          _hrv(r),
+          const ReadinessMissingReason(ReadinessMissingCode.noMeasurement),
+        );
+        expect(
+          r.missingReasons[ReadinessFactorId.sleep],
+          const ReadinessMissingReason(
+            ReadinessMissingCode.sleepNoHealthConnect,
+          ),
+        );
         for (final reason in r.missingReasons.values) {
           expect(
             reason.catchUp,
             isNot(contains(ReadinessCatchUp.startMorning)),
-            reason: '$hour',
           );
+          expect(reason.catchUp, isNot(contains(ReadinessCatchUp.enterSleep)));
+          expect(reason.code.name, isNot(startsWith('camera')));
         }
-      }
-    });
-  });
+      });
+
+      test('zu keiner Uhrzeit ein Knopf zur Messung', () {
+        for (final hour in [3, 12, 23]) {
+          final r = _run(_history(1, 20), release: locked, nowHour: hour);
+          for (final reason in r.missingReasons.values) {
+            expect(
+              reason.catchUp,
+              isNot(contains(ReadinessCatchUp.startMorning)),
+              reason: '$hour',
+            );
+          }
+        }
+      });
+    },
+  );
 
   group('Schlaf', () {
     test('heutige Morgenmessung: Knopf „Schlaf angeben“', () {

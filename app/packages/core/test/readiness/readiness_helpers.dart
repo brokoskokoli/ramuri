@@ -41,7 +41,7 @@ MorningMeasurement morning({
   RestingPosture posture = RestingPosture.lying,
   String model = 'M1',
   PpgQuality quality = PpgQuality.good,
-  double? noise = 10,
+  double? noise = 5,
   bool outside = false,
   bool before = false,
   int hour = 7,
