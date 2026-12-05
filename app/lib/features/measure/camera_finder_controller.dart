@@ -206,21 +206,18 @@ class CameraFinderController extends ChangeNotifier {
   }
 
   /// Schalter der Bildverarbeitung wie bei der Messung (FR-0217): über
-  /// [ppgCameraDiagnosticsFor] ohne Werte je Bild; ohne Speicher oder bei einem Fehler der
-  /// Standard. Nichts davon geht in ein Log (SEC-0009).
+  /// [ppgCameraDiagnosticsFor] ohne Werte je Bild; ohne Speicher der Standard. Scheitert das
+  /// Lesen, liefert [ppgCameraDiagnosticsFor] selbst den Standard. Nichts davon geht in ein
+  /// Log (SEC-0009).
   Future<Set<PpgCameraDiagnostic>> _readDiagnostics() async {
     final store = diagnostics;
     if (store == null) return ppgCameraDiagnosticsDefault;
-    try {
-      final r = await ppgCameraDiagnosticsFor(
-        developerMode: developerMode ?? () async => false,
-        store: store,
-        ispFrames: false,
-      );
-      return r.diagnostics;
-    } catch (_) {
-      return ppgCameraDiagnosticsDefault;
-    }
+    final r = await ppgCameraDiagnosticsFor(
+      developerMode: developerMode ?? () async => false,
+      store: store,
+      ispFrames: false,
+    );
+    return r.diagnostics;
   }
 
   void _start() {
