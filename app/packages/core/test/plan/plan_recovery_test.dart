@@ -174,6 +174,30 @@ void main() {
       expect(fresh(v, prev), isEmpty);
     });
 
+    test('gleicher Tag und Ursache, andere Stufe oder anderer Tag des '
+        'Beintrainings: enthalten (neue Begründung)', () {
+      RecoveryEased leg(int trainingDay, LegTrainingLevel level) =>
+          RecoveryEased.legTraining(
+            unit: _held(1),
+            leg: LegRestCause(trainingDay: _day(trainingDay), level: level),
+          );
+      final prev = _withEased(1, 0, [leg(0, LegTrainingLevel.hard).toJson()]);
+      expect(
+        fresh(
+          _withEased(2, 0, [leg(0, LegTrainingLevel.moderate).toJson()]),
+          prev,
+        ),
+        [(_day(1), RecoveryEaseCause.legTraining)],
+      );
+      expect(
+        fresh(
+          _withEased(2, 0, [leg(-1, LegTrainingLevel.hard).toJson()]),
+          prev,
+        ),
+        [(_day(1), RecoveryEaseCause.legTraining)],
+      );
+    });
+
     test('gleicher Tag, andere Ursache: enthalten', () {
       final prev = _withEased(1, 0, [_readinessEase(1).toJson()]);
       final v = _withEased(2, 0, [_legEase(1).toJson()]);
@@ -289,6 +313,132 @@ void main() {
           today: _day(1),
         ),
         isTrue,
+      );
+    });
+  });
+
+  group('legEaseChanged: Begründung ändert sich, Tage bleiben (PAR-241)', () {
+    PlanUnit unit(int n, PlanUnitKind kind) => PlanUnit(
+      day: _day(n),
+      kind: kind,
+      phase: PlanPhase.values.first,
+      weekIndex: 0,
+      minutes: 45,
+      segments: const [],
+    );
+    WarningHeld before(int n) => WarningHeld(
+      day: _day(n),
+      kind: PlanUnitKind.intervals,
+      fixed: PlanUnitFixed.none,
+      pinned: false,
+      minutes: 45,
+    );
+    RecoveryEased legEased(int n, int trainingDay, LegTrainingLevel level) =>
+        RecoveryEased.legTraining(
+          unit: before(n),
+          leg: LegRestCause(trainingDay: _day(trainingDay), level: level),
+        );
+
+    // Synthetisch: heute ist Tag 1. Die einzige harte Einheit liegt heute,
+    // am Folgetag des Nachtrags (gespeichert gelockert); morgen ist locker.
+    // So lockern „mittel“ gestern, „hart“ gestern und „hart“ vorgestern
+    // dieselben Tage.
+    final units = [unit(1, PlanUnitKind.easy), unit(2, PlanUnitKind.easy)];
+
+    bool changed(List<RecoveryEased> eased, ManualTraining legs) =>
+        legEaseChanged(
+          units: units,
+          eased: eased,
+          legRest: legRestDays([legs]),
+          today: _day(1),
+        );
+
+    test('Nachtrag gestern „hart“ → „mittel“: Änderung', () {
+      expect(
+        changed([
+          legEased(1, 0, LegTrainingLevel.hard),
+        ], _legs(0, LegTrainingLevel.moderate)),
+        isTrue,
+      );
+    });
+
+    test('Nachtrag gestern „mittel“ auf vorgestern „hart“ verschoben, '
+        'Lockerung heute bleibt: Änderung', () {
+      expect(
+        changed([
+          legEased(1, 0, LegTrainingLevel.moderate),
+        ], _legs(-1, LegTrainingLevel.hard)),
+        isTrue,
+      );
+    });
+
+    test('gleiche Stufe und gleicher Tag: keine Änderung', () {
+      expect(
+        changed([
+          legEased(1, 0, LegTrainingLevel.hard),
+        ], _legs(0, LegTrainingLevel.hard)),
+        isFalse,
+      );
+    });
+
+    test('Lockerung nach PAR-173 am Tag bleibt unberührt: keine Änderung', () {
+      expect(
+        changed([
+          RecoveryEased(unit: before(1), band: ReadinessBand.recoveryAdvised),
+        ], _legs(0, LegTrainingLevel.moderate)),
+        isFalse,
+      );
+    });
+  });
+
+  group('easeReasonChanged (Fassung bei gleichen Einheiten)', () {
+    RecoveryEased legEased(int n, int trainingDay, LegTrainingLevel level) =>
+        RecoveryEased.legTraining(
+          unit: _held(n),
+          leg: LegRestCause(trainingDay: _day(trainingDay), level: level),
+        );
+
+    test('gleicher Tag, gleiche Ursache, andere Stufe: wahr', () {
+      expect(
+        easeReasonChanged(
+          before: [legEased(1, 0, LegTrainingLevel.hard)],
+          after: [legEased(1, 0, LegTrainingLevel.moderate)],
+          today: _day(1),
+        ),
+        isTrue,
+      );
+    });
+
+    test('gleiche Begründung: falsch', () {
+      expect(
+        easeReasonChanged(
+          before: [legEased(1, 0, LegTrainingLevel.hard)],
+          after: [legEased(1, 0, LegTrainingLevel.hard)],
+          today: _day(1),
+        ),
+        isFalse,
+      );
+    });
+
+    test('andere Begründung nur an einem Tag vor heute: falsch', () {
+      expect(
+        easeReasonChanged(
+          before: [legEased(0, -1, LegTrainingLevel.hard)],
+          after: [legEased(0, -1, LegTrainingLevel.moderate)],
+          today: _day(1),
+        ),
+        isFalse,
+      );
+    });
+
+    test('Tag nur in einer Liste (Einheiten ändern sich selbst): falsch', () {
+      expect(
+        easeReasonChanged(
+          before: [legEased(1, 0, LegTrainingLevel.hard)],
+          after: const [],
+          today: _day(1),
+        ),
+        isFalse,
       );
     });
   });

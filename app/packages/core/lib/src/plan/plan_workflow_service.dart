@@ -559,10 +559,11 @@ class PlanWorkflowService {
   /// „Beine“ (PAR-244, FR-0225), nur bei „adaptiv“: Weichen die Tage, die
   /// nach den gespeicherten Nachträgen ([legRestDays]) und der heutigen
   /// Angabe ([legFeelingOn]) ab heute gelockert sein müssten, von den
-  /// Lockerungen dieser Ursachen in der neuesten Fassung ab
-  /// ([selfReportEaseChange]), rechnet der Dienst neu (`feedback`, Grund
-  /// `legTraining` bzw. `legFeeling`). Eine neue Fassung entsteht nur, wenn
-  /// sich Einheiten ändern ([recalculatePlan]). Sonst, unter Warnsignal und
+  /// Lockerungen dieser Ursachen in der neuesten Fassung ab, in Tag oder
+  /// Begründung ([selfReportEaseChange]), rechnet der Dienst neu (`feedback`,
+  /// Grund `legTraining` bzw. `legFeeling`). Eine neue Fassung entsteht nur,
+  /// wenn sich Einheiten oder die Begründung einer Lockerung ändern
+  /// ([recalculatePlan], [easeReasonChanged]). Sonst, unter Warnsignal und
   /// bei einem Lesefehler der heutigen Angabe `null`.
   Future<PlanRecalculation?> recheckLegTraining(
     TrainingGoal goal,
