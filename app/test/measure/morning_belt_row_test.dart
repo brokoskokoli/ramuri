@@ -218,7 +218,7 @@ void main() {
       expect(tester(t, 'morning_gurt_text').data, 'Bluetooth aus');
       expect(
         tester(t, 'morning_gurt_note').data,
-        contains('Schalte Bluetooth ein'),
+        contains('Bluetooth ist ausgeschaltet. Schalte es ein'),
       );
       final button = find.byKey(const Key('morning_gurt_bluetooth'));
       expect(button, findsOneWidget);
@@ -283,7 +283,7 @@ void main() {
       expect(tester(t, 'morning_gurt_text').data, 'nicht gefunden');
       expect(
         tester(t, 'morning_gurt_note').data,
-        contains('Der Gurt wurde nicht gefunden'),
+        contains('Der zuletzt genutzte Gurt wurde nicht gefunden'),
       );
       final retry = find.byKey(const Key('morning_gurt_retry'));
       expect(retry, findsOneWidget);

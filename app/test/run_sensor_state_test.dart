@@ -254,7 +254,10 @@ void main() {
         await tester.pump();
         await tester.pump();
         expect(text('live_chip_hr'), 'Bluetooth aus');
-        expect(text('run_sensor_status'), startsWith('Bluetooth ist aus'));
+        expect(
+          text('run_sensor_status'),
+          startsWith('Bluetooth ist ausgeschaltet. Ohne Bluetooth'),
+        );
         expect(key('run_bluetooth_enable'), findsOneWidget);
         expect(
           tester.getSize(key('run_bluetooth_enable')).height,
@@ -301,7 +304,10 @@ void main() {
       await tester.tap(key('run_start_ready'));
       await tester.pumpAndSettle();
       expect(text('live_chip_hr'), 'Bluetooth aus');
-      expect(text('run_sensor_status'), startsWith('Bluetooth ist aus'));
+      expect(
+        text('run_sensor_status'),
+        startsWith('Bluetooth ist ausgeschaltet. Ohne Bluetooth'),
+      );
       expect(key('run_bluetooth_enable'), findsOneWidget);
       expect(d.sensorFake.connects, isEmpty);
       await walk(d, tester, 3);

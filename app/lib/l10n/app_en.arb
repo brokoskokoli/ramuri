@@ -3357,13 +3357,13 @@
   "devErrorsEntry": "{count}× · first {first} · last {last}",
   "@devErrorsEntry": {"description": "Eintrag der Fehlerzähler: Anzahl, erster und letzter Tag (FR-0223)", "placeholders": {"count": {"type": "int"}, "first": {"type": "String"}, "last": {"type": "String"}}},
   "morningGurtBluetoothOff": "Bluetooth off",
-  "morningGurtNoteBluetoothOff": "Turn on Bluetooth and the app connects the strap by itself. You can already start the rest phase.",
+  "morningGurtNoteBluetoothOff": "Bluetooth is turned off. Turn it on and the app connects the strap. You can measure without a strap too.",
   "morningGurtNotFound": "not found",
-  "morningGurtNoteNotFound": "The strap was not found. Check that you are wearing it and that it is nearby. You can still measure.",
+  "morningGurtNoteNotFound": "The strap you used last was not found. Check that you are wearing it and that it is nearby. You can measure without a strap too.",
   "sensorsRetry": "Try again",
   "startSensorBluetoothOff": "Bluetooth off",
   "startSensorConnecting": "Connecting …",
   "startSensorNotFound": "Not found",
   "livePulseBluetoothOff": "Bluetooth off",
-  "runSensorBluetoothOff": "Bluetooth is off. Without a source there are no heart rate values; once it is on, the app reconnects the sensor by itself."
+  "runSensorBluetoothOff": "Bluetooth is turned off. Without Bluetooth there are no heart rate values."
 }

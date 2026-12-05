@@ -4170,11 +4170,11 @@
   "@devErrorsEntry": {"description": "Eintrag der Fehlerzähler: Anzahl, erster und letzter Tag (FR-0223)", "placeholders": {"count": {"type": "int"}, "first": {"type": "String"}, "last": {"type": "String"}}},
   "morningGurtBluetoothOff": "Bluetooth aus",
   "@morningGurtBluetoothOff": {"description": "Anzeige des Verbindungsstands (FR-0226)"},
-  "morningGurtNoteBluetoothOff": "Schalte Bluetooth ein, dann verbindet die App den Gurt von selbst. Du kannst schon die Ruhephase starten.",
+  "morningGurtNoteBluetoothOff": "Bluetooth ist ausgeschaltet. Schalte es ein, dann verbindet die App den Gurt. Messen geht auch ohne Gurt.",
   "@morningGurtNoteBluetoothOff": {"description": "Anzeige des Verbindungsstands (FR-0226)"},
   "morningGurtNotFound": "nicht gefunden",
   "@morningGurtNotFound": {"description": "Anzeige des Verbindungsstands (FR-0226)"},
-  "morningGurtNoteNotFound": "Der Gurt wurde nicht gefunden. Prüfe, ob du ihn angelegt hast und er in der Nähe ist. Messen geht trotzdem.",
+  "morningGurtNoteNotFound": "Der zuletzt genutzte Gurt wurde nicht gefunden. Prüfe, ob er angelegt und in der Nähe ist. Messen geht auch ohne Gurt.",
   "@morningGurtNoteNotFound": {"description": "Anzeige des Verbindungsstands (FR-0226)"},
   "sensorsRetry": "Erneut versuchen",
   "@sensorsRetry": {"description": "Anzeige des Verbindungsstands (FR-0226)"},
@@ -4186,6 +4186,6 @@
   "@startSensorNotFound": {"description": "Anzeige des Verbindungsstands (FR-0226)"},
   "livePulseBluetoothOff": "Bluetooth aus",
   "@livePulseBluetoothOff": {"description": "Anzeige des Verbindungsstands (FR-0226)"},
-  "runSensorBluetoothOff": "Bluetooth ist ausgeschaltet. Ohne Quelle gibt es keine Pulswerte; nach dem Einschalten verbindet die App den Sensor von selbst.",
+  "runSensorBluetoothOff": "Bluetooth ist ausgeschaltet. Ohne Bluetooth gibt es keine Pulswerte.",
   "@runSensorBluetoothOff": {"description": "Anzeige des Verbindungsstands (FR-0226)"}
 }
