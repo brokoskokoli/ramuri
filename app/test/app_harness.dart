@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:core/core.dart';
@@ -23,6 +24,39 @@ export 'helpers/widget_helpers.dart';
 
 /// "Gerät" für App-Tests: Speicher und Schlüsselablage bleiben über mehrere
 /// App-Starts erhalten, wie auf dem Telefon.
+/// Pulssensor der Sensorverwaltung mit nicht erreichbaren Geräten: Deren
+/// Versuch schweigt (weder Ereignis noch Fehler noch Ende), bis [reach] das
+/// Gerät erreichbar macht und den wartenden Versuch verbindet.
+class HarnessHeartRateSensor extends FakeHeartRateSensor {
+  /// Verbindungsversuche in der Reihenfolge der Aufrufe.
+  final connects = <String>[];
+
+  /// Geräte, deren Versuch schweigt.
+  final unreachable = <String>{};
+
+  final _waiting = <String, StreamController<HeartRateEvent>>{};
+
+  @override
+  Stream<HeartRateEvent> connect(String deviceId) {
+    connects.add(deviceId);
+    if (!unreachable.contains(deviceId)) return super.connect(deviceId);
+    final c = StreamController<HeartRateEvent>();
+    _waiting[deviceId] = c;
+    return c.stream;
+  }
+
+  /// Das Gerät wird erreichbar; ein wartender Versuch verbindet jetzt.
+  void reach(String deviceId) {
+    unreachable.remove(deviceId);
+    final c = _waiting.remove(deviceId);
+    if (c == null || !c.hasListener) return;
+    final real = super.connect(deviceId);
+    c.addStream(real).ignore();
+  }
+
+  int count(String id) => connects.where((x) => x == id).length;
+}
+
 class Device {
   final FakeStorage storage = FakeStorage();
   final FakeKeyStore keyStore = FakeKeyStore();
@@ -35,7 +69,7 @@ class Device {
   final FakeHeartRateSensor heartRate = FakeHeartRateSensor();
 
   /// Pulssensor der Sensorverwaltung (getrennt von [heartRate] des Laufs).
-  final FakeHeartRateSensor sensorFake = FakeHeartRateSensor();
+  final HarnessHeartRateSensor sensorFake = HarnessHeartRateSensor();
 
   /// Wie oft die Bluetooth-Rechte angefragt wurden; [sensorPermissionError]
   /// simuliert eine Ablehnung.

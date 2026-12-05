@@ -3355,5 +3355,15 @@
   "devErrorsShareBody": "The file contains only error type, place, count, app version and period, no health values, messages or stacks. Only “Share” opens the share menu.",
   "@devErrorsShareBody": {"description": "Dialog vor dem Teilen der Diagnose-Datei; darunter steht der Inhalt"},
   "devErrorsEntry": "{count}× · first {first} · last {last}",
-  "@devErrorsEntry": {"description": "Eintrag der Fehlerzähler: Anzahl, erster und letzter Tag (FR-0223)", "placeholders": {"count": {"type": "int"}, "first": {"type": "String"}, "last": {"type": "String"}}}
+  "@devErrorsEntry": {"description": "Eintrag der Fehlerzähler: Anzahl, erster und letzter Tag (FR-0223)", "placeholders": {"count": {"type": "int"}, "first": {"type": "String"}, "last": {"type": "String"}}},
+  "morningGurtBluetoothOff": "Bluetooth off",
+  "morningGurtNoteBluetoothOff": "Bluetooth is turned off. Turn it on and the app connects the strap. You can measure without a strap too.",
+  "morningGurtNotFound": "not found",
+  "morningGurtNoteNotFound": "The strap you used last was not found. Check that you are wearing it and that it is nearby. You can measure without a strap too.",
+  "sensorsRetry": "Try again",
+  "startSensorBluetoothOff": "Bluetooth off",
+  "startSensorConnecting": "Connecting …",
+  "startSensorNotFound": "Not found",
+  "livePulseBluetoothOff": "Bluetooth off",
+  "runSensorBluetoothOff": "Bluetooth is turned off. Without Bluetooth there are no heart rate values."
 }
