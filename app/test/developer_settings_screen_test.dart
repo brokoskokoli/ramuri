@@ -353,8 +353,10 @@ class _GatedCamera implements PpgCamera {
   @override
   Future<void> stop() => _inner.stop();
   @override
-  Stream<PpgPreviewEvent> preview(List<PpgCameraRef> cameras) =>
-      _inner.preview(cameras);
+  Stream<PpgPreviewEvent> preview(
+    List<PpgCameraRef> cameras, {
+    Set<PpgCameraDiagnostic> diagnostics = ppgCameraDiagnosticsDefault,
+  }) => _inner.preview(cameras, diagnostics: diagnostics);
 }
 
 /// Zwei erfundene nutzbare Rückkameras.

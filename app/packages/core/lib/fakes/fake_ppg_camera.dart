@@ -142,6 +142,9 @@ class FakePpgCamera implements PpgCamera {
   /// Kamerasuche: Argument jedes [preview] in Reihenfolge.
   final List<List<PpgCameraRef>> previewWith = [];
 
+  /// Kamerasuche: angeforderte Diagnose-Schalter jedes [preview] in Reihenfolge.
+  final List<Set<PpgCameraDiagnostic>> previewDiagnosticsWith = [];
+
   /// Betrieb, den [preview] beim Start meldet.
   PpgPreviewMode previewMode = PpgPreviewMode.simultaneous;
 
@@ -152,11 +155,15 @@ class FakePpgCamera implements PpgCamera {
   int previewStops = 0;
 
   @override
-  Stream<PpgPreviewEvent> preview(List<PpgCameraRef> cameras) {
+  Stream<PpgPreviewEvent> preview(
+    List<PpgCameraRef> cameras, {
+    Set<PpgCameraDiagnostic> diagnostics = ppgCameraDiagnosticsDefault,
+  }) {
     late final StreamController<PpgPreviewEvent> c;
     c = StreamController<PpgPreviewEvent>(
       onListen: () {
         previewWith.add(List.unmodifiable(cameras));
+        previewDiagnosticsWith.add(Set.unmodifiable(diagnostics));
         if (_availability != PpgCameraAvailability.available) {
           c.add(const PpgPreviewStopped(PpgCameraStopReason.permissionDenied));
           // Ende des Streams, wie bisher ohne Warten auf den Zuhörer.

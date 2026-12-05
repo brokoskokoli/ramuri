@@ -278,12 +278,18 @@ class MethodChannelPpgCamera implements PpgCamera {
     return out.stream;
   }
 
-  /// Argument der Kamerasuche für den Kanal: die Kameras in Reihenfolge.
-  static Map<String, Object?> previewArguments(List<PpgCameraRef> cameras) => {
+  /// Argument der Kamerasuche für den Kanal: die Kameras in Reihenfolge und die
+  /// Diagnose-Schalter wie beim Start der Messung ([startArguments]: `diagnostics`
+  /// mit den Namen in fester Reihenfolge, ohne Schalter kein Eintrag).
+  static Map<String, Object?> previewArguments(
+    List<PpgCameraRef> cameras, {
+    Set<PpgCameraDiagnostic> diagnostics = ppgCameraDiagnosticsDefault,
+  }) => {
     'cameras': [
       for (final c in cameras)
         {'cameraId': c.cameraId, 'physicalCameraId': c.physicalCameraId},
     ],
+    ...?startArguments(diagnostics: diagnostics),
   };
 
   static PpgPreviewMode? _mode(Object? s) => switch (s) {
@@ -344,12 +350,17 @@ class MethodChannelPpgCamera implements PpgCamera {
   /// Wie [start] bewusst kein `async*`: Abbestellen schließt in Kotlin sofort alles
   /// (Taschenlampe aus). Nichts davon geht in ein Log.
   @override
-  Stream<PpgPreviewEvent> preview(List<PpgCameraRef> cameras) {
+  Stream<PpgPreviewEvent> preview(
+    List<PpgCameraRef> cameras, {
+    Set<PpgCameraDiagnostic> diagnostics = ppgCameraDiagnosticsDefault,
+  }) {
     late final StreamController<PpgPreviewEvent> out;
     out = StreamController<PpgPreviewEvent>(
       onListen: () {
         _previewSub = _previewEvents
-            .receiveBroadcastStream(previewArguments(cameras))
+            .receiveBroadcastStream(
+              previewArguments(cameras, diagnostics: diagnostics),
+            )
             .listen(
               (event) {
                 final e = parsePreview(event);

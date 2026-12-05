@@ -434,5 +434,13 @@ abstract interface class PpgCamera {
   /// nur Zahlen ([PpgPreviewFrame]); die Bilder gehen als Texture an die Anzeige und werden nie
   /// gespeichert. Abbestellen oder [stop] schließt alles und schaltet die Taschenlampe aus; die
   /// App im Hintergrund beendet die Vorschau mit [PpgPreviewStopped].
-  Stream<PpgPreviewEvent> preview(List<PpgCameraRef> cameras);
+  ///
+  /// [diagnostics]: Bildverarbeitung wie bei der Messung (FR-0217, FR-0220; ADR-0011, Nachtrag
+  /// 2026-12-04) – ohne Entwicklermodus der Standard, im Entwicklermodus die Schalter. Jede Kamera
+  /// setzt davon nur, was sie laut Characteristics anbietet; [PpgCameraDiagnostic.awbFixed] gilt
+  /// in der Suche nicht und wird ignoriert.
+  Stream<PpgPreviewEvent> preview(
+    List<PpgCameraRef> cameras, {
+    Set<PpgCameraDiagnostic> diagnostics = ppgCameraDiagnosticsDefault,
+  });
 }

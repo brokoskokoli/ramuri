@@ -128,6 +128,7 @@ class _DeveloperSettingsScreenState extends State<DeveloperSettingsScreen> {
                 child: PpgCameraSection(
                   camera: widget.ppgCamera!,
                   choice: widget.cameraChoice!,
+                  diagnostics: widget.cameraDiagnostics,
                 ),
               ),
             ],

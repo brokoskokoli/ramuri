@@ -291,6 +291,9 @@ class DebugTestPpgCamera implements PpgCamera {
   /// Gestartete Vorschauen der Kamerasuche (Argument je [preview]).
   final List<List<PpgCameraRef>> previewRequests = [];
 
+  /// Angeforderte Diagnose-Schalter je gestarteter Vorschau (wie [previewRequests]).
+  final List<Set<PpgCameraDiagnostic>> previewDiagnosticsRequests = [];
+
   /// Vorschau läuft (Taschenlampe an).
   bool previewOn = false;
 
@@ -315,12 +318,16 @@ class DebugTestPpgCamera implements PpgCamera {
   /// Sekunde Sensorzeit (mal [speed]) ohne Texture; die Seite zeigt dafür eine Fläche in der
   /// Farbe der Zahlen. Gleichzeitig oder, mit [previewAlternating], im Wechsel je PAR-227.
   @override
-  Stream<PpgPreviewEvent> preview(List<PpgCameraRef> cameras) {
+  Stream<PpgPreviewEvent> preview(
+    List<PpgCameraRef> cameras, {
+    Set<PpgCameraDiagnostic> diagnostics = ppgCameraDiagnosticsDefault,
+  }) {
     late final StreamController<PpgPreviewEvent> c;
     var cancelled = false;
     c = StreamController<PpgPreviewEvent>(
       onListen: () async {
         previewRequests.add(List.unmodifiable(cameras));
+        previewDiagnosticsRequests.add(Set.unmodifiable(diagnostics));
         final stop = _stopOf(scenario);
         if (stop != null) {
           c.add(PpgPreviewStopped(stop));

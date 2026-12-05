@@ -218,8 +218,10 @@ const double ppgMinRedGreenRatio = 1.5;
 /// Kennung und Version der Kamerasuche (FR-0220, NFR-0001): Fingerprüfung und Lichtmenge je
 /// Kamera aus den Vorschaubildern und die Empfehlung (PAR-227, PAR-228). Keine Pulsauswertung,
 /// nur Anzeige und Vorschlag; gespeichert wird nur die gewählte Kamera.
+/// Version 2 = Vorschau mit der Bildverarbeitung der Messung (Standard bzw. Diagnose-Schalter,
+/// ADR-0011 Nachtrag 2026-12-04).
 const String ppgCameraFinderMethod = 'camera-finder';
-const int ppgCameraFinderMethodVersion = 1;
+const int ppgCameraFinderMethodVersion = 2;
 
 /// Kamerasuche im Wechsel (PAR-227): so lange ist jede Kamera nacheinander offen (Sekunden).
 const double ppgCameraFinderTurnSeconds = 1.5;

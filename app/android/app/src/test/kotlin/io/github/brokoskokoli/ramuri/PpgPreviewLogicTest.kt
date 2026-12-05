@@ -1,5 +1,6 @@
 package io.github.brokoskokoli.ramuri
 
+import android.hardware.camera2.CameraMetadata
 import java.nio.ByteBuffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -127,5 +128,72 @@ class PpgPreviewLogicTest {
             PpgPreviewLogic.failedMap(other, "busy"),
         )
         assertEquals(mapOf("type" to "stopped", "reason" to "background"), PpgPreviewLogic.stoppedMap("background"))
+    }
+
+    // Characteristics (erfunden): alle Schalter angeboten bzw. ohne SHADING_MODE_OFF.
+    private val ispAll = PpgIspProps(
+        noiseReductionModes = listOf(0, 1, 2),
+        edgeModes = listOf(0, 1),
+        awbModes = listOf(0, 1),
+        awbLockAvailable = true,
+        manualPostProcessing = true,
+        tonemapModes = listOf(0, 1, 2),
+        shadingModes = listOf(0, 1),
+    )
+    private val ispNoShading = ispAll.copy(shadingModes = listOf(1, 2))
+    private val standard = setOf(
+        PpgDiagnostic.NOISE_REDUCTION_OFF,
+        PpgDiagnostic.EDGE_OFF,
+        PpgDiagnostic.TONEMAP_LINEAR,
+        PpgDiagnostic.SHADING_OFF,
+    )
+
+    @Test fun parsesDiagnosticsLikeTheMeasurementWithoutFixedWhiteBalance() {
+        val args = mapOf(
+            "cameras" to listOf(mapOf("cameraId" to "0", "physicalCameraId" to null)),
+            "diagnostics" to listOf("noise_reduction_off", "edge_off", "awb_fixed", "tonemap_linear", "shading_off", "x"),
+        )
+        assertEquals(standard, PpgPreviewLogic.parseDiagnostics(args))
+        assertTrue(PpgPreviewLogic.parseDiagnostics(mapOf("cameras" to emptyList<Any>())).isEmpty())
+        assertTrue(PpgPreviewLogic.parseDiagnostics(mapOf("diagnostics" to emptyList<Any>())).isEmpty())
+        assertTrue(PpgPreviewLogic.parseDiagnostics(null).isEmpty())
+    }
+
+    @Test fun previewSetsTheStandardOfferedByTheCamera() {
+        val d = PpgPreviewLogic.previewDiagnostics(standard, listOf(ispAll))
+        assertEquals(CameraMetadata.NOISE_REDUCTION_MODE_OFF, d.noiseReductionMode)
+        assertEquals(CameraMetadata.EDGE_MODE_OFF, d.edgeMode)
+        assertEquals(CameraMetadata.TONEMAP_MODE_CONTRAST_CURVE, d.tonemapMode)
+        assertEquals(listOf(0f, 0f, 1f, 1f), d.tonemapCurve!!.toList())
+        assertEquals(CameraMetadata.SHADING_MODE_OFF, d.shadingMode)
+        assertNull(d.awb)
+    }
+
+    @Test fun previewSkipsShadingWhenTheCameraDoesNotOfferIt() {
+        val d = PpgPreviewLogic.previewDiagnostics(standard, listOf(ispNoShading))
+        assertNull(d.shadingMode)
+        assertEquals(
+            listOf(PpgDiagnostic.NOISE_REDUCTION_OFF, PpgDiagnostic.EDGE_OFF, PpgDiagnostic.TONEMAP_LINEAR),
+            d.applied,
+        )
+    }
+
+    @Test fun previewNeverFixesWhiteBalance() {
+        // Die Kamera könnte beide Varianten (Matrix und Sperre); die Suche setzt trotzdem keine.
+        val d = PpgPreviewLogic.previewDiagnostics(PpgDiagnostic.entries.toSet(), listOf(ispAll))
+        assertNull(d.awb)
+        assertEquals(standard.toList(), d.applied)
+        assertEquals(PpgDiagnosticSettings.NONE, PpgPreviewLogic.previewDiagnostics(setOf(PpgDiagnostic.AWB_FIXED), listOf(ispAll)))
+    }
+
+    @Test fun sharedSessionSetsOnlyWhatEveryCameraOffers() {
+        // Logische Kamera und zwei physische: eine ohne Shading, eine ohne Kantenschärfung aus.
+        val noEdge = ispAll.copy(edgeModes = listOf(1))
+        val d = PpgPreviewLogic.previewDiagnostics(standard, listOf(ispAll, ispNoShading, noEdge))
+        assertEquals(listOf(PpgDiagnostic.NOISE_REDUCTION_OFF, PpgDiagnostic.TONEMAP_LINEAR), d.applied)
+        assertNull(d.edgeMode)
+        assertNull(d.shadingMode)
+        assertEquals(PpgDiagnosticSettings.NONE, PpgPreviewLogic.previewDiagnostics(standard, emptyList()))
+        assertEquals(PpgDiagnosticSettings.NONE, PpgPreviewLogic.previewDiagnostics(emptySet(), listOf(ispAll)))
     }
 }
