@@ -285,7 +285,7 @@ Die Basisstufe zeigt nur Texte und keine Zustände (OQ-0029, FR-0107). **Evidenz
 
 ## 7. Regelversion K-1: Kamera-Tagesmessung (Phase 3)
 
-Ergänzung vom 2026-11-09 für FR-0215 (DEC-0074, OQ-0006 in neuer Fassung). Herkunft: R009 (`research/R009-kamera-ppg-morgenmessung/RESULTS.md`, Abschnitte 1, 5 und 5a), Änderungsprotokoll K46. Regeln mit Suffix K sind die Kameravariante der gleichnamigen Regel. Die Regeln für Health Connect (PAR-160 bis PAR-171) gelten daneben unverändert. PAR-163, PAR-169 und PAR-170 gelten auch für die Kamera unverändert; ein Schlafgefühl bei der Messung als Befinden gibt es nicht (E4). Den Validierungsplan gegen Polar H9 (28 Referenztage, wochenweise Kreuzvalidierung, Akzeptanzgrenzen, erneute Validierung) regelt R009, Abschnitt 6. Der Validierungsstand ist „bestanden“ (DEC-0080, 2026-12-04); er bleibt bei späteren Versionen des Verfahrens bestehen.
+Ergänzung vom 2026-11-09 für FR-0215 (DEC-0074, OQ-0006 in neuer Fassung). Herkunft: R009, Abschnitte 1, 5 und 5a, Änderungsprotokoll K46. Regeln mit Suffix K sind die Kameravariante der gleichnamigen Regel. Die Regeln für Health Connect (PAR-160 bis PAR-171) gelten daneben unverändert. PAR-163, PAR-169 und PAR-170 gelten auch für die Kamera unverändert; ein Schlafgefühl bei der Messung als Befinden gibt es nicht (E4). Den Validierungsplan gegen Polar H9 (28 Referenztage, wochenweise Kreuzvalidierung, Akzeptanzgrenzen, erneute Validierung) regelt R009, Abschnitt 6. Der Validierungsstand ist „bestanden“ (DEC-0080, 2026-12-04); er bleibt bei späteren Versionen des Verfahrens bestehen.
 
 | ID | Parameter oder Regel | Startwert | Art | Begründung und Quelle | Anforderung |
 |---|---|---|---|---|---|

@@ -190,7 +190,7 @@ Die App stellt daraus keine medizinische Diagnose.
 - **Quelle:** SRC-003 (Maintainer 2026-11-09)
 - **Verwandt:** FR-0109, FR-0112, FR-0115, FR-0214, FR-0216, FR-0217, OQ-0006, OQ-0078, DEC-0073, DEC-0074, DEC-0075, DEC-0076, FR-0220, DEC-0078
 
-Für die erweiterte Einschätzung ohne Uhr misst der Nutzer einmal am Tag 60 s mit der Kamera wie in FR-0214 (Tagesmessung, bis 2026-12-01 „Morgenmessung“). Daraus entstehen Ruhepuls und RMSSD als eigene Reihe (nicht gemischt mit Werten aus Health Connect, FR-0115). Eine tägliche Erinnerung ist freiwillig. Protokoll und Regeln stammen aus R009 (`research/R009-kamera-ppg-morgenmessung/RESULTS.md`, Abschnitte 1, 5 und 5a); es gilt die Regelversion K-1 in [phase-2-3-rules.md](../phase-2-3-rules.md#7-regelversion-k-1-kamera-tagesmessung-phase-3). Freigegeben mit Auflage: RMSSD zählte erst nach bestandener Validierung gegen Polar H9 (R009, Abschnitt 6); seit DEC-0080 (2026-12-04) gilt die Validierung als bestanden, RMSSD zählt ohne Opt-in.
+Für die erweiterte Einschätzung ohne Uhr misst der Nutzer einmal am Tag 60 s mit der Kamera wie in FR-0214 (Tagesmessung, bis 2026-12-01 „Morgenmessung“). Daraus entstehen Ruhepuls und RMSSD als eigene Reihe (nicht gemischt mit Werten aus Health Connect, FR-0115). Eine tägliche Erinnerung ist freiwillig. Protokoll und Regeln stammen aus R009, Abschnitte 1, 5 und 5a; es gilt die Regelversion K-1 in [phase-2-3-rules.md](../phase-2-3-rules.md#7-regelversion-k-1-kamera-tagesmessung-phase-3). Freigegeben mit Auflage: RMSSD zählte erst nach bestandener Validierung gegen Polar H9 (R009, Abschnitt 6); seit DEC-0080 (2026-12-04) gilt die Validierung als bestanden, RMSSD zählt ohne Opt-in.
 
 Vor der ersten Messung kann die Kamerasuche nach FR-0220 vorgeschaltet sein.
 
