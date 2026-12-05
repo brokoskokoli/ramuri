@@ -210,22 +210,12 @@ void main() {
       tester,
     ) async {
       final s = await _session(dev: false);
-      await s.settings.set(
-        SettingKeys.morningCameraRmssdOptIn,
-        '1',
-        at: _clock.now(),
-      );
+      // Ein gespeicherter früherer Opt-in-Wert wird ignoriert (DEC-0080 V2).
+      await s.settings.set('morning.camera_rmssd_optin', '0', at: _clock.now());
       await (s as MorningStorage).morning.add(_today());
       await _pump(
         tester,
-        MorningCard(
-          session: s,
-          clock: _clock,
-          validationState: _state(
-            ValidationState.passed,
-            ValidationState.passed,
-          ),
-        ),
+        MorningCard(session: s, clock: _clock),
         dark: dark,
       );
       expect(find.text('Heute 06:42, liegend'), findsOneWidget);
@@ -233,13 +223,10 @@ void main() {
       expect(find.text('48'), findsOneWidget);
       expect(find.byKey(const Key('morning_card_start')), findsNothing);
       expect(find.byKey(const Key('morning_dev_hint')), findsNothing);
-      // Nach der Freischaltung ohne Modus dieselbe Markierung wie auf Morgenwerte.
-      expect(
-        tester
-            .widget<Text>(find.byKey(const Key('morning_card_rmssd_mark')))
-            .data,
-        'experimentell, mit einem Brustgurt verglichen (ein Handy)',
-      );
+      // Standardstand (DEC-0080): ohne Modus keine Markierung, wie auf
+      // Morgenwerte.
+      expect(find.byKey(const Key('morning_card_rmssd_mark')), findsNothing);
+      expect(find.textContaining('experimentell'), findsNothing);
     });
 
     testWidgets('Karte ($mode): Schrift lesbar auf dem Panel-Hintergrund', (
@@ -544,12 +531,12 @@ void main() {
     expect(find.byKey(const Key('morning_card_start')), findsOneWidget);
   });
 
-  testWidgets('Übersicht: Einschalten des Entwicklermodus (Über) zeigt den '
-      'Eintrag nach der Rückkehr ohne erneutes Öffnen', (tester) async {
+  testWidgets('Übersicht: Standardstand (DEC-0080) zeigt den Eintrag ohne '
+      'Entwicklermodus; Einschalten (Über) lässt ihn stehen', (tester) async {
     await started(tester);
     await tester.tap(find.byKey(const Key('home_overview')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('overview_morning')), findsNothing);
+    expect(find.byKey(const Key('overview_morning')), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('overview_about')));
     await tester.pumpAndSettle();
@@ -564,17 +551,12 @@ void main() {
     expect(find.byKey(const Key('overview_morning_values')), findsOneWidget);
   });
 
-  testWidgets('App: ohne Entwicklermodus nirgends, mit Modus auf Heute und in '
-      'der Übersicht', (tester) async {
+  testWidgets('App, Standardstand (DEC-0080): ohne Entwicklermodus auf Heute '
+      'und in der Übersicht erreichbar, Ausschalten lässt den Einstieg '
+      'stehen', (tester) async {
     final d = await started(tester);
-    expect(find.byKey(const Key('morning_card')), findsNothing);
-    await tester.tap(find.byKey(const Key('home_overview')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('overview_morning')), findsNothing);
-
-    await SettingsDeveloperModeStore(d.session.settings, d.clock).set(true);
-    await tester.tap(find.byType(BackButton));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('morning_card')), findsOneWidget);
+    expect(find.text('Entwicklermodus aktiv'), findsNothing);
     await tester.tap(find.byKey(const Key('home_overview')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('overview_morning')), findsOneWidget);
@@ -588,17 +570,21 @@ void main() {
     expect(find.byKey(const Key('morning_start')), findsOneWidget);
     await tester.tap(find.byKey(const Key('measure_back')));
     await tester.pumpAndSettle();
+
+    // Modus an: Einstieg bleibt, Hinweis erscheint.
+    await SettingsDeveloperModeStore(d.session.settings, d.clock).set(true);
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('morning_card')), findsOneWidget);
     expect(find.text('Entwicklermodus aktiv'), findsOneWidget);
 
-    // Modus aus: Einstieg verschwindet wieder.
+    // Modus aus: Einstieg bleibt (DEC-0080 V5).
     await SettingsDeveloperModeStore(d.session.settings, d.clock).set(false);
     await tester.tap(find.byKey(const Key('home_overview')));
     await tester.pumpAndSettle();
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('morning_card')), findsNothing);
+    expect(find.byKey(const Key('morning_card')), findsOneWidget);
+    expect(find.text('Entwicklermodus aktiv'), findsNothing);
   });
 }

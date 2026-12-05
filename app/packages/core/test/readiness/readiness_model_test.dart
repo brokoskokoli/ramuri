@@ -97,7 +97,7 @@ ReadinessInputs inputs({
       release ??
       // Die Selbstangabe des Schlafs stammt aus der Morgenmessung und gilt nur
       // bei freigeschalteter Kamera (K62 Punkt 1): hier der Entwicklermodus.
-      CameraRelease(developerMode: band != null, rmssdOptIn: false),
+      CameraRelease(developerMode: band != null),
   sleepSessions: hours == null ? const [] : [night(hours, eff: eff)],
   sleepBand: band,
   tsbPercent: tsb,
@@ -361,7 +361,7 @@ void main() {
       expect(r.missing, [ReadinessFactorId.load]);
       expect(r.restricted, isTrue);
       expect(r.method, 'readiness');
-      expect(r.methodVersion, 1);
+      expect(r.methodVersion, 2);
     });
     test('Band-Grenzen (FR-0116)', () {
       expect(readinessBandOf(100), ReadinessBand.wellRecovered);
@@ -615,10 +615,9 @@ void main() {
       expect(cams.where((c) => c.hasZ).length, greaterThanOrEqualTo(2));
     });
     test('E1: ohne Entwicklermodus, nicht geprüft, ohne Uhr nie eine Zahl', () {
-      for (final optIn in [false, true]) {
+      {
         final rel = CameraRelease(
           developerMode: false,
-          rmssdOptIn: optIn,
           state: st(ValidationState.notChecked, ValidationState.notChecked),
         );
         // Ohne Uhr und ohne Schlaf: gespeicherte Kamerawerte und die
@@ -655,33 +654,28 @@ void main() {
         ]);
       }
       // Dieselben Eingaben mit Entwicklermodus: nicht „unzureichend“.
-      final dev = calc(
-        camIn(const CameraRelease(developerMode: true, rmssdOptIn: false)),
-      );
+      final dev = calc(camIn(const CameraRelease(developerMode: true)));
       expect(dev.state, isNot(ReadinessState.insufficient));
       expect(dev.hasFreshMeasurement, isTrue);
     });
-    test(
-      'Stand bestanden ohne Opt-in: keine Zahl, markiert nicht eingeschaltet',
-      () {
-        final r = calc(
-          camIn(
-            CameraRelease(
-              developerMode: false,
-              rmssdOptIn: false,
-              state: st(ValidationState.passed, ValidationState.passed),
-            ),
-          ),
-        );
-        expect(r.value, isNull);
-        expect(
-          r.markedFacts
-              .singleWhere((f) => f.kind == ReadinessFactKind.hrvDeviation)
-              .mark,
-          MorningRmssdMark.notEnabled,
-        );
-      },
-    );
+    test('Standardstand (DEC-0080): ohne Entwicklermodus zählt Kamera-RMSSD '
+        'wie im Entwicklermodus (FR-0109, FR-0215)', () {
+      final std = calc(camIn(const CameraRelease(developerMode: false)));
+      final dev = calc(camIn(const CameraRelease(developerMode: true)));
+      expect(std.state, ReadinessState.number);
+      expect(std.value, isNotNull);
+      expect(std.factors.map((f) => f.id), contains(ReadinessFactorId.hrv));
+      expect(
+        std.factors.singleWhere((f) => f.id == ReadinessFactorId.hrv).source,
+        ReadinessFactorSource.camera,
+      );
+      expect(std.value, dev.value);
+      expect(
+        [for (final f in std.factors) (f.id, f.score)],
+        [for (final f in dev.factors) (f.id, f.score)],
+      );
+      expect(std.markedFacts, isEmpty);
+    });
     test('sitzende Messungen zählen wie liegende (K67)', () {
       List<MorningMeasurement> mk(RestingPosture p) => [
         for (var i = 0; i < 29; i++)
@@ -699,7 +693,6 @@ void main() {
           cameraDeviations: cameraDeviations(mk(p), today: h.todayKey),
           release: CameraRelease(
             developerMode: false,
-            rmssdOptIn: true,
             state: st(ValidationState.passed, ValidationState.passed),
           ),
           sleepBand: SleepBand.from7to8,
@@ -720,7 +713,6 @@ void main() {
         camIn(
           CameraRelease(
             developerMode: false,
-            rmssdOptIn: false,
             state: st(ValidationState.failed, ValidationState.passed),
           ),
         ),
@@ -736,12 +728,11 @@ void main() {
         isNot(contains(ReadinessFactorId.restingHeartRate)),
       );
     });
-    test('Entwicklermodus = bestanden + Opt-in: dieselbe Zahl', () {
+    test('Entwicklermodus = bestanden: dieselbe Zahl', () {
       final dev = calc(
         camIn(
           CameraRelease(
             developerMode: true,
-            rmssdOptIn: false,
             state: st(ValidationState.notChecked, ValidationState.notChecked),
           ),
         ),
@@ -750,7 +741,6 @@ void main() {
         camIn(
           CameraRelease(
             developerMode: false,
-            rmssdOptIn: true,
             state: st(ValidationState.passed, ValidationState.passed),
           ),
         ),
@@ -769,7 +759,7 @@ void main() {
         today: h.todayKey,
         now: now,
         cameraDeviations: cams,
-        release: const CameraRelease(developerMode: true, rmssdOptIn: false),
+        release: const CameraRelease(developerMode: true),
         dayStart: localDayStart(now, processZone),
       );
       final r = calc(i);
@@ -783,7 +773,7 @@ void main() {
         now: now,
         hrvHealthConnect: dev(ReadinessFactor.hrv, -1),
         cameraDeviations: cams,
-        release: const CameraRelease(developerMode: true, rmssdOptIn: false),
+        release: const CameraRelease(developerMode: true),
         sleepBand: SleepBand.from7to8,
         dayStart: localDayStart(now, processZone),
       );
@@ -830,7 +820,6 @@ void main() {
         final states = ValidationState.values;
         final rel = CameraRelease(
           developerMode: false,
-          rmssdOptIn: rnd.nextBool(),
           state: st(states[rnd.nextInt(4)], states[rnd.nextInt(4)]),
         );
         // Kamera extrem, aber HC hat z: gesperrte Reihen dürfen nichts ändern.
@@ -872,20 +861,26 @@ void main() {
         marked += r1.markedFacts.length;
       }
       // Nur bei freigeschalteter Morgenmessung (supine bestanden) gibt es
-      // überhaupt Tatsachen (K62 Punkt 1).
-      expect(marked, greaterThan(50));
+      // überhaupt Tatsachen (K62 Punkt 1); markiert ist dann nur der Ruhepuls
+      // bei „nicht bestanden“ (RMSSD ohne Kennzeichnung, DEC-0080 V2).
+      expect(marked, greaterThan(5));
     });
 
     test('Nur-Kamera: gesperrte Reihe ändert Zahl oder Faktoren nie', () {
       final lying = const MorningSeriesKey('H', 'M1');
       for (var seed = 0; seed < 200; seed++) {
         final rnd = Random(seed);
+        // lnRMSSD nie „bestanden“: HRV nie frei (übergebener Stand; der
+        // Standardstand ist bestanden, DEC-0080).
+        final locked = [
+          for (final v in ValidationState.values)
+            if (v != ValidationState.passed) v,
+        ];
         final rel = CameraRelease(
           developerMode: false,
-          rmssdOptIn: false, // HRV nie frei
           state: st(
             ValidationState.values[rnd.nextInt(4)],
-            ValidationState.values[rnd.nextInt(4)],
+            locked[rnd.nextInt(locked.length)],
           ),
         );
         DeviationResult camHrv(double z) => dev(
@@ -921,7 +916,7 @@ void main() {
   });
 
   group('Werte, andere Messung, Quelldauer', () {
-    const devRelease = CameraRelease(developerMode: true, rmssdOptIn: false);
+    const devRelease = CameraRelease(developerMode: true);
     final lying = const MorningSeriesKey('H', 'M1');
 
     test('Werte und Ersatzwert-Markierung stehen in Tatsache und Faktor', () {

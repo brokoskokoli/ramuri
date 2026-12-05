@@ -45,7 +45,6 @@ class _Data {
     required this.developerMode,
     required this.measurements,
     required this.ids,
-    required this.optIn,
     required this.device,
   });
 
@@ -54,7 +53,6 @@ class _Data {
 
   /// Speicher-Id je Messung (Identität), für die Wahl.
   final Map<MorningMeasurement, int> ids;
-  final bool optIn;
   final DeviceInfo device;
 }
 
@@ -84,9 +82,6 @@ class _MorningTrendScreenState extends State<MorningTrendScreen> {
       measurements: [for (final e in stored) e.value],
       ids: Map.identity()
         ..addEntries(stored.map((e) => MapEntry(e.value, e.id))),
-      optIn:
-          await session.settings.get(SettingKeys.morningCameraRmssdOptIn) ==
-          '1',
       device: await widget.device(),
     );
   }
@@ -95,19 +90,6 @@ class _MorningTrendScreenState extends State<MorningTrendScreen> {
     _failed = false;
     _future = _load();
   });
-
-  Future<void> _setOptIn(bool on) async {
-    try {
-      await widget.session.settings.set(
-        SettingKeys.morningCameraRmssdOptIn,
-        on ? '1' : '0',
-        at: widget.clock.now(),
-      );
-      _reload();
-    } catch (_) {
-      if (mounted) setState(() => _failed = true);
-    }
-  }
 
   /// Wählt [m] nach Bestätigung als gültige Messung ihres Tages
   /// ([MorningStore.choose]). Liegt sie auf dem heutigen Ortstag, prüft
@@ -196,7 +178,6 @@ class _MorningTrendScreenState extends State<MorningTrendScreen> {
     final offset = widget.clock.utcOffsetAt(now);
     final marks = morningTrendMarks(
       developerMode: d.developerMode,
-      optIn: d.optIn,
       state: widget.validationState,
     );
     List<MorningDayValue> values(double? Function(MorningMeasurement) pick) =>
@@ -210,7 +191,9 @@ class _MorningTrendScreenState extends State<MorningTrendScreen> {
           days: _days,
         );
     final hr = values((m) => m.roundedRestingHr);
-    final rm = values((m) => m.rmssdMs);
+    // Kamera-RMSSD nur, wenn sie zählt (PAR-160K, auch für gespeicherte
+    // Messungen mit Zeitrauschen über der Grenze).
+    final rm = values(cameraRmssdValue);
     final valid = {for (final e in hr) e.dayIndex}.length;
     final rows = morningRecentRows(
       d.measurements,
@@ -265,16 +248,6 @@ class _MorningTrendScreenState extends State<MorningTrendScreen> {
           mark: morningMarkText(l10n, marks.rmssd),
           markKey: const Key('morning_rmssd_mark'),
           note: marks.rmssdLocked ? l10n.morningLockedNote : null,
-          footer: marks.optInVisible
-              ? SwitchListTile(
-                  key: const Key('morning_optin'),
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(l10n.morningOptInTitle),
-                  subtitle: Text(l10n.morningMarkExperimental),
-                  value: d.optIn,
-                  onChanged: _setOptIn,
-                )
-              : null,
         ),
       ],
       if (rows.isNotEmpty)
@@ -306,8 +279,6 @@ class _MorningTrendScreenState extends State<MorningTrendScreen> {
 String? morningMarkText(AppLocalizations l10n, MorningRmssdMark m) =>
     switch (m) {
       MorningRmssdMark.none => null,
-      MorningRmssdMark.notEnabled => l10n.morningMarkNotEnabled,
-      MorningRmssdMark.experimental => l10n.morningMarkExperimental,
       MorningRmssdMark.inaccurate => l10n.morningMarkInaccurate,
       MorningRmssdMark.notChecked => l10n.morningMarkNotChecked,
     };
@@ -472,7 +443,10 @@ class _RecentList extends StatelessWidget {
         ? '–'
         : [
             hr == null ? '–' : nf.format(hr),
-            m.rmssdMs == null ? '–' : nf.format(m.rmssdMs),
+            switch (cameraRmssdValue(m)) {
+              null => '–',
+              final v => nf.format(v),
+            },
           ].join(' · ');
     final local = m.measuredAt.toUtc().add(m.utcOffset);
     final muted = r.status != MorningRowStatus.counts;
@@ -591,7 +565,6 @@ class _TrendCard extends StatelessWidget {
     required this.mark,
     required this.markKey,
     this.note,
-    this.footer,
   });
 
   final Key cardKey;
@@ -606,7 +579,6 @@ class _TrendCard extends StatelessWidget {
   final String? mark;
   final Key markKey;
   final String? note;
-  final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
@@ -692,7 +664,6 @@ class _TrendCard extends StatelessWidget {
               style: theme.bodySmall!.copyWith(color: c.textMuted),
             ),
           ],
-          ?footer,
         ],
       ),
     );

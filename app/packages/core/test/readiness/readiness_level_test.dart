@@ -201,7 +201,7 @@ void main() {
             referenceCount: 5,
           ),
         ],
-        release: CameraRelease(developerMode: true, rmssdOptIn: false),
+        release: CameraRelease(developerMode: true),
         sleepSessions: [night(7)],
       );
       expect(codes(computeReadiness(i)), [
@@ -222,7 +222,36 @@ void main() {
       expect(codes(s), [ReadinessLevelReasonCode.sleepMissing]);
       expect(s.level, ReadinessLevel.notDeterminable);
     });
-    test('gesperrte Kamera-HRV mit z (Opt-in aus)', () {
+    test('gesperrte Kamera-HRV mit z: Grund hrvCameraLocked', () {
+      // Mit einem übergebenen Stand ist die Kamera-HRV ohne Entwicklermodus
+      // nie zugleich erreichbar und gesperrt; die Regel steht daher direkt an
+      // readinessLevelOf (Zweig bleibt für einen anderen Stand, DEC-0080).
+      final sleepOnly = computeReadiness(
+        ReadinessInputs(
+          today: today,
+          dayStart: today,
+          now: now,
+          sleepSessions: [night(7)],
+        ),
+      );
+      final lv = readinessLevelOf(
+        factors: sleepOnly.factors,
+        hrv: const FactorEvaluation(
+          factor: ReadinessFactor.hrv,
+          chosen: null,
+          others: [],
+        ),
+        hrvCameraLocked: true,
+        hrvSourceSpanDays: 0,
+      );
+      expect(lv.level, ReadinessLevel.notDeterminable);
+      expect(
+        lv.reasons.map((x) => x.code),
+        contains(ReadinessLevelReasonCode.hrvCameraLocked),
+      );
+    });
+    test('Standardstand (DEC-0080): Kamera-HRV ohne Entwicklermodus nicht '
+        'gesperrt', () {
       final key = const MorningSeriesKey('H', 'M1');
       final i = ReadinessInputs(
         today: today,
@@ -231,17 +260,15 @@ void main() {
         cameraDeviations: [
           dev(ReadinessFactor.hrv, 0, source: ReadinessSource.camera, key: key),
         ],
-        release: CameraRelease(
-          developerMode: false,
-          rmssdOptIn: false,
-          state: {ValidationQuantity.lnRmssdSupine: ValidationState.passed},
-        ),
+        release: const CameraRelease(developerMode: false),
         sleepSessions: [night(7)],
       );
       final r = computeReadiness(i);
-      expect(r.state, ReadinessState.limited);
-      expect(r.level, ReadinessLevel.notDeterminable);
-      expect(codes(r), contains(ReadinessLevelReasonCode.hrvCameraLocked));
+      expect(r.state, ReadinessState.number);
+      expect(
+        codes(r),
+        isNot(contains(ReadinessLevelReasonCode.hrvCameraLocked)),
+      );
     });
   });
 
@@ -269,7 +296,7 @@ void main() {
             ref: ref,
           ),
         ],
-        release: CameraRelease(developerMode: true, rmssdOptIn: false),
+        release: CameraRelease(developerMode: true),
         sleepSessions: [night(7)],
       ),
     );

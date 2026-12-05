@@ -218,7 +218,7 @@ void main() {
     test('RMSSD nur bei Qualität gut und Zeitrauschen unter der Grenze', () {
       List<MorningMeasurement> mk({
         PpgQuality q = PpgQuality.good,
-        double? noise = 10,
+        double? noise = 5,
       }) => [
         for (var i = 0; i < 29; i++)
           morning(
@@ -226,7 +226,7 @@ void main() {
             hr: 55 + (i % 5) * 2,
             rmssd: 40 + (i % 6) * 3,
             quality: i == 28 ? q : PpgQuality.good,
-            noise: i == 28 ? noise : 10,
+            noise: i == 28 ? noise : 5,
           ),
       ];
       DeviationResult hrvOf(List<MorningMeasurement> m) =>

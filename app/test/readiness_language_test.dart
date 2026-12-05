@@ -193,7 +193,7 @@ void main() {
         l.readinessLoadOnlyLowers,
         l.readinessTotalNote(64),
         l.readinessWhereFromText,
-        l.readinessWhereFromSources,
+        l.readinessWhereFromSources(readinessMethodVersion),
         l.readinessInsufficientNote,
         l.readinessWeight(25),
         l.readinessPartScore(60),

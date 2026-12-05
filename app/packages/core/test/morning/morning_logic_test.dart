@@ -11,7 +11,7 @@ PpgMeasurement meas({
   PpgQuality quality = PpgQuality.good,
   double? bpm = 58,
   double? rmssd = 42,
-  double? noise = 10,
+  double? noise = 5,
   List<double> ibis = const [1000, 1040, 1020],
 }) => PpgMeasurement(
   quality: quality,
@@ -58,7 +58,7 @@ void main() {
     test('Werte', () {
       expect(morningRestSeconds, 120);
       expect(morningMeasureSeconds, 60);
-      expect(morningRmssdTimingNoiseLimitMs, 25.0);
+      expect(morningRmssdTimingNoiseLimitMs, 8.0);
       expect(morningRmssdMinMs, 1.0);
       expect(morningRmssdMaxMs, 200.0);
       expect(morningSleepBandHours, [4.5, 5.5, 6.5, 7.5, 8.5]);
@@ -147,12 +147,85 @@ void main() {
       expect(build(meas(bpm: 120.1)), isNull);
     });
 
-    test('RMSSD-Qualitätsgrenze je Messung: 25 ms gilt, darüber nicht', () {
-      expect(build(meas(noise: 25))!.rmssdMs, 42);
-      final over = build(meas(noise: 25.1))!;
+    test('RMSSD-Qualitätsgrenze je Messung (PAR-160K, DEC-0080 V4): 8,0 ms '
+        'gilt, 8,01 ms nicht', () {
+      expect(morningRmssdTimingNoiseLimitMs, 8.0);
+      final at = build(meas(noise: 8.0))!;
+      expect(at.quality, PpgQuality.good);
+      expect(at.rmssdMs, 42);
+      final over = build(meas(noise: 8.01))!;
+      expect(over.quality, PpgQuality.good);
       expect(over.rmssdMs, isNull);
       expect(over.restingHrBpm, 58);
-      expect(over.timingNoiseMs, 25.1);
+      expect(over.timingNoiseMs, 8.01);
+    });
+
+    group('Grenze beim Zählen gespeicherter Messungen (PAR-160K)', () {
+      MorningMeasurement stored({
+        double? noise,
+        int version = 6,
+        int daysBack = 0,
+        double hr = 57.5,
+        double rmssd = 61,
+      }) => MorningMeasurement(
+        measuredAt: local(7).subtract(Duration(days: daysBack)),
+        utcOffset: off,
+        posture: RestingPosture.lying,
+        deviceManufacturer: 'H',
+        deviceModel: 'M1',
+        method: 'camera-ppg',
+        methodVersion: version,
+        quality: PpgQuality.good,
+        restingHrBpm: hr,
+        rmssdMs: rmssd,
+        timingNoiseMs: noise,
+        cameraIntervalsMs: const [],
+        beforeValidation: true,
+        outsideWindow: false,
+      );
+
+      test('Zeitrauschen 12 ms: zählt ohne RMSSD, mit Ruhepuls; '
+          'gespeicherter Wert bleibt', () {
+        for (final v in [1, 2, 3, 4, 5, 6, 7]) {
+          final m = stored(noise: 12, version: v);
+          expect(cameraRmssdValue(m), isNull, reason: 'Version $v');
+          expect(cameraRestingHrValue(m), 57.5, reason: 'Version $v');
+          expect(m.rmssdMs, 61);
+        }
+      });
+
+      test('Zeitrauschen genau 8 ms zählt mit RMSSD, 8,01 ms nicht', () {
+        expect(cameraRmssdValue(stored(noise: 8.0)), 61);
+        expect(cameraRmssdValue(stored(noise: 8.01)), isNull);
+      });
+
+      test('Zeitrauschen unbekannt: keine RMSSD, Ruhepuls zählt', () {
+        final m = stored();
+        expect(cameraRmssdValue(m), isNull);
+        expect(cameraRestingHrValue(m), 57.5);
+      });
+
+      test('Reihe der Readiness: HRV ohne den Tag, Ruhepuls mit', () {
+        // 20 Tage davor mit Zeitrauschen 5 ms, heute 12 ms.
+        final m = stored(noise: 12);
+        final today = morningLocalDay(m);
+        final res = cameraDeviations([
+          for (var i = 1; i <= 20; i++)
+            stored(
+              noise: 5,
+              daysBack: i,
+              hr: 54.0 + (i % 5) * 2,
+              rmssd: 36.0 + (i % 5) * 4,
+            ),
+          m,
+        ], today: today);
+        final hrv = res.singleWhere((r) => r.factor == ReadinessFactor.hrv);
+        final hr = res.singleWhere(
+          (r) => r.factor == ReadinessFactor.restingHeartRate,
+        );
+        expect(hrv.todayValue, isNull);
+        expect(hr.todayValue, 57.5);
+      });
     });
 
     test('Zeitrauschen unbekannt: kein RMSSD (fail closed)', () {
@@ -552,8 +625,8 @@ void main() {
       ValidationQuantity.lnRmssdSupine: s,
     };
     test(
-      'heutiger Stand: ja',
-      () => expect(build(meas())!.beforeValidation, isTrue),
+      'Standardstand (bestanden, DEC-0080): nein',
+      () => expect(build(meas())!.beforeValidation, isFalse),
     );
     for (final s in ValidationState.values) {
       test('lnRMSSD liegend $s', () {
@@ -589,7 +662,7 @@ void main() {
       quality: PpgQuality.good,
       restingHrBpm: bpm,
       rmssdMs: 40,
-      timingNoiseMs: 10,
+      timingNoiseMs: 5,
       cameraIntervalsMs: const [],
       beforeValidation: true,
       outsideWindow: outside,
@@ -1075,8 +1148,18 @@ void main() {
 
   group('Sichtbarkeit', () {
     final all = [1, 2, 3];
-    test('ohne Entwicklermodus und ohne Freigabe: nichts', () {
-      expect(visibleMorningMeasurements(all, developerMode: false), isEmpty);
+    test('ohne Entwicklermodus, Stand nicht geprüft: nichts', () {
+      final st = {
+        for (final k in ValidationQuantity.values)
+          k: ValidationState.notChecked,
+      };
+      expect(
+        visibleMorningMeasurements(all, developerMode: false, state: st),
+        isEmpty,
+      );
+    });
+    test('ohne Entwicklermodus, Standardstand (DEC-0080): alles', () {
+      expect(visibleMorningMeasurements(all, developerMode: false), all);
     });
     test('Entwicklermodus: alles', () {
       expect(visibleMorningMeasurements(all, developerMode: true), all);

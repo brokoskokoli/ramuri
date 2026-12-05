@@ -29,7 +29,7 @@ enum ReadinessMissingCode {
   /// (etwa Zeitrauschen oder Bereich, PAR-160K).
   cameraValueInvalid,
 
-  /// Die Kamera-Werte dieses Faktors sind gesperrt (Validierung, Opt-in).
+  /// Die Kamera-Werte dieses Faktors sind gesperrt (Validierungsstand).
   cameraNotReleased,
 
   /// Zu wenige Werte in den letzten 7 Tagen: [ReadinessMissingReason.count]
@@ -212,7 +212,7 @@ Map<ReadinessFactorId, ReadinessMissingReason> readinessMissingReasons({
       for (final c in cams)
         if (c.factor == factor) c,
     ];
-    // a. Kamerawert mit `z`, aber gesperrt (Validierung, Opt-in).
+    // a. Kamerawert mit `z`, aber gesperrt (Validierungsstand).
     if (series.any(
       (s) =>
           s.source == ReadinessSource.camera &&

@@ -19,6 +19,12 @@ import 'package:running_app/ui/ui.dart';
 
 const _offset = Duration(hours: 1);
 
+// Übergebener Stand vor der Validierung (Standardstand bestanden, DEC-0080).
+const _notChecked = {
+  ValidationQuantity.restingHr: ValidationState.notChecked,
+  ValidationQuantity.lnRmssdSupine: ValidationState.notChecked,
+};
+
 /// Morgenmessung [daysAgo] Tage vor heute um [hour]:[minute] Uhr Ortszeit
 /// mit Gerät [model] und Schlafstufe [band].
 MorningMeasurement _morning(
@@ -45,7 +51,7 @@ MorningMeasurement _morning(
   quality: PpgQuality.good,
   restingHrBpm: 56.0 + daysAgo % 4,
   rmssdMs: 40.0 + daysAgo % 6,
-  timingNoiseMs: 10,
+  timingNoiseMs: 5,
   cameraIntervalsMs: const [],
   beforeValidation: true,
   outsideWindow: false,
@@ -86,10 +92,11 @@ class _ClearFailsStore implements MorningStore {
 }
 
 class _Env {
-  _Env(this.session, this.clock);
+  _Env(this.session, this.clock, this.state);
 
   final StorageSession session;
   final FakeClock clock;
+  final Map<ValidationQuantity, ValidationState> state;
 
   MorningStore get morning => (session as MorningStorage).morning;
 
@@ -102,6 +109,7 @@ class _Env {
   late final ReadinessService service = ReadinessService(
     session: session,
     clock: clock,
+    validationState: state,
   );
 
   ReadinessActions actions({bool startMorning = true}) => ReadinessActions(
@@ -119,6 +127,7 @@ Future<_Env> _env({
   bool today = false,
   bool dev = true,
   int hour = 10,
+  Map<ValidationQuantity, ValidationState> state = ppgValidationState,
 }) async {
   final session = await FakeStorage().open(Uint8List(32));
   final clock = FakeClock(
@@ -131,7 +140,7 @@ Future<_Env> _env({
     await morning.add(_morning(i));
   }
   if (today) await morning.add(_morning(0));
-  return _Env(session, clock);
+  return _Env(session, clock, state);
 }
 
 Future<void> _pump(
@@ -598,11 +607,44 @@ void main() {
         expect(_text('readiness_text'), isNot(contains(sleptAbout(7))));
       });
 
+      testWidgets('Standardstand (DEC-0080): ohne Entwicklermodus zählt die '
+          'Kamera-RMSSD', (tester) async {
+        final env = (await tester.runAsync(
+          () => _env(today: true, dev: false, history: 30),
+        ))!;
+        final s = (await tester.runAsync(env.service.load))!;
+        final devEnv = (await tester.runAsync(
+          () => _env(today: true, history: 30),
+        ))!;
+        final d = (await tester.runAsync(devEnv.service.load))!;
+        // Wie im Entwicklermodus: dieselben Faktoren, fehlenden Faktoren,
+        // Tatsachen und dieselbe Einordnung, keine Markierung.
+        String sig(ReadinessSnapshot x) => [
+          x.result.state,
+          x.result.value,
+          [for (final f in x.result.factors) (f.id, f.score, f.source)],
+          x.result.missing,
+          [for (final f in x.result.facts) (f.kind, f.source, f.z)],
+          x.result.level,
+        ].toString();
+        expect(sig(s), sig(d));
+        expect(
+          s.result.facts.where(
+            (f) =>
+                f.kind == ReadinessFactKind.hrvDeviation &&
+                f.source == ReadinessFactorSource.camera,
+          ),
+          isNotEmpty,
+        );
+        expect(s.result.markedFacts, isEmpty);
+      });
+
       testWidgets(
-        'Sperre ohne Entwicklermodus: keine Knöpfe, kein Kamerabezug',
+        'Sperre ohne Entwicklermodus (Stand nicht geprüft): keine Knöpfe, '
+        'kein Kamerabezug',
         (tester) async {
           final env = (await tester.runAsync(
-            () => _env(today: true, dev: false),
+            () => _env(today: true, dev: false, state: _notChecked),
           ))!;
           final s = (await tester.runAsync(env.service.load))!;
           expect(s.result.missing, contains(ReadinessFactorId.hrv));
@@ -613,7 +655,7 @@ void main() {
           expect(find.byType(TextButton), findsNothing);
           // Auch am Nachmittag keine Knöpfe.
           final late = (await tester.runAsync(
-            () => _env(today: true, dev: false, hour: 14),
+            () => _env(today: true, dev: false, hour: 14, state: _notChecked),
           ))!;
           final sl = (await tester.runAsync(late.service.load))!;
           await tester.pumpWidget(const SizedBox());

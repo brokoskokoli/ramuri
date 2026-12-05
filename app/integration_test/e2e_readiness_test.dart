@@ -3,12 +3,14 @@
 // Einwilligungen, Warnsignal, Entwicklermodus); die Oberflaeche liest sie wie
 // im Betrieb. Szenarien in Reihenfolge, jedes baut auf dem Stand des vorigen auf:
 //  1 Basisstufe: kein Gesundheitsdatum, Warnsignal als Ausloeser, Stufe auf der Karte
-//  2 Entwicklermodus aus + gespeicherte Morgenmessungen: weiter Basis
+//  2 Entwicklermodus aus + gespeicherte Morgenmessungen: erweiterte Stufe
+//    (Kamera-Ruhepuls und -RMSSD zaehlen fuer alle, DEC-0080)
 //  3 Entwicklermodus an: erweiterte Stufe (Kamera), Warnsignal vor der Einschaetzung,
 //    Detailseite, Verlauf (Kamerareihen), Karten flackern beim Aufheben nicht
-//  4 Entwicklermodus wieder aus: Basis
+//  4 Entwicklermodus wieder aus: weiter erweitert (DEC-0080)
 //  5 Health-Connect-Reihen (Einwilligung HRV, Ruhepuls, Schlaf), feste Uhr 09:00
-//    Ortszeit: Schlaf zaehlt (PAR-164), Detailseite, Verlauf mit Luecke
+//    Ortszeit, Entwicklermodus aus: Schlaf zaehlt (PAR-164), Detailseite,
+//    Verlauf mit Luecke (HC) neben den Kamerareihen
 //  6 beide Quellen: Verlauf trennt die Quellen
 //  7 Ortstag: Uhr nahe Mitternacht (Emulator-Zeitzone), Tageswechsel gegenueber UTC;
 //    Schlaf zaehlt bis Mitternacht des Endtags, danach Grund "Schlaf fehlt" (PAR-164)
@@ -60,7 +62,7 @@ MorningMeasurement _morning(DateTime d, int day) {
     quality: PpgQuality.good,
     restingHrBpm: day == 0 ? 66.0 : 56.0 + (day.abs() % 4),
     rmssdMs: day == 0 ? 30.0 : 44.0 + (day.abs() % 5) * 2,
-    timingNoiseMs: 10,
+    timingNoiseMs: 5,
     cameraIntervalsMs: const [],
     beforeValidation: false,
     outsideWindow: false,
@@ -350,7 +352,8 @@ void main() {
     log('S1 ok');
 
     step('READINESS S2 morgenmessungen');
-    // 2) Entwicklermodus aus, Morgenmessungen gespeichert: weiter Basis.
+    // 2) Entwicklermodus aus, Morgenmessungen gespeichert: erweiterte Stufe,
+    // die Kamera-Tagesmessung gilt als validiert (DEC-0080).
     await t.runAsync(() async {
       await _dev(s, clock, false);
       await _seedCamera(s, d);
@@ -358,8 +361,12 @@ void main() {
     await _state(t, s, clock, 'S2');
     await _heute(t, w);
     log('S2 ${_heuteCards()}');
-    expect(has('readiness_card'), isFalse, reason: 'S2 Basis trotz Messungen');
-    expect(has('readiness_basis_note'), isTrue);
+    expect(
+      has('readiness_card'),
+      isTrue,
+      reason: 'S2 erweiterte Karte ohne Entwicklermodus (DEC-0080)',
+    );
+    expect(has('readiness_basis_note'), isFalse, reason: 'S2 kein Basis-Satz');
     log('S2 ok');
 
     step('READINESS S3 erweiterte_stufe');
@@ -452,7 +459,8 @@ void main() {
     log('S3 ok');
 
     step('READINESS S4 basis_wieder');
-    // 4) Entwicklermodus wieder aus: Basis (Warnsignal wieder als Ausloeser).
+    // 4) Entwicklermodus wieder aus: weiter erweitert (DEC-0080), Warnsignal
+    // wieder gesetzt.
     await t.runAsync(() async {
       await _dev(s, clock, false);
       await _warning(s, d, on: true);
@@ -460,8 +468,12 @@ void main() {
     await _state(t, s, clock, 'S4');
     await _heute(t, w);
     log('S4 ${_heuteCards()}');
-    expect(has('readiness_card'), isFalse, reason: 'S4 Basis');
-    expect(has('readiness_basis_note'), isTrue);
+    expect(
+      has('readiness_card'),
+      isTrue,
+      reason: 'S4 erweitert ohne Entwicklermodus (DEC-0080)',
+    );
+    expect(has('readiness_basis_note'), isFalse, reason: 'S4 kein Basis-Satz');
     log('S4 ok');
 
     step('READINESS S5 health_connect');
@@ -535,9 +547,19 @@ void main() {
     step('READINESS S5 verlauf');
     await tapKey(t, 'readiness_detail_series_link');
     await waitFor(t, () => has('readiness_history'), 'Verlauf HC');
-    final hcKeys = _seriesKeys();
-    log('S5 reihen=${hcKeys.join(',')}');
-    expect(hcKeys.length, 2, reason: 'S5 zwei Reihen (HRV, Ruhepuls)');
+    final keys5 = _seriesKeys();
+    log('S5 reihen=${keys5.join(',')}');
+    final hcKeys = [
+      for (final k in keys5)
+        if (k.startsWith('hc_')) k,
+    ];
+    expect(hcKeys.length, 2, reason: 'S5 zwei HC-Reihen (HRV, Ruhepuls)');
+    // Die Kamerareihen stehen ohne Entwicklermodus daneben (DEC-0080).
+    expect(
+      keys5.where((k) => k.startsWith('camera_')).length,
+      2,
+      reason: 'S5 zwei Kamerareihen ohne Entwicklermodus',
+    );
     for (final k in hcKeys) {
       expect(
         k.startsWith('hc_'),

@@ -68,7 +68,7 @@ class ReadinessFactorValue {
   /// Teilskala `S` (0 bis 90).
   final double score;
 
-  /// Markierung eines freigegebenen Kamerawerts (etwa „experimentell“); ändert
+  /// Markierung eines freigegebenen Kamerawerts; ändert
   /// die Teilskala nie.
   final MorningRmssdMark mark;
 
@@ -167,7 +167,7 @@ class ReadinessFact {
   String toString() => 'ReadinessFact($kind, $source)';
 }
 
-/// Ergebnis des Modells `readiness` v1 (NFR-0001). Keine Messwerte in
+/// Ergebnis des Modells `readiness` (Version [readinessMethodVersion], NFR-0001). Keine Messwerte in
 /// [toString].
 class ReadinessResult {
   const ReadinessResult({

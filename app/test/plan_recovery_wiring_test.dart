@@ -207,7 +207,7 @@ MorningMeasurement _cam(
     quality: PpgQuality.good,
     restingHrBpm: bpm,
     rmssdMs: rmssd,
-    timingNoiseMs: 10,
+    timingNoiseMs: 5,
     cameraIntervalsMs: const [],
     beforeValidation: false,
     outsideWindow: false,

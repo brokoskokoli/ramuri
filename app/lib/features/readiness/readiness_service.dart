@@ -29,7 +29,7 @@ class ReadinessSnapshot {
   final List<DeviationResult> series;
 
   /// Freigabe der Kamerawerte (für die Markierung der Kamerareihen);
-  /// ohne Angabe ohne Opt-in und ohne Validierungsstand.
+  /// ohne Angabe mit dem Standardstand der Validierung.
   final CameraRelease? release;
 
   /// Ortstag der Uhr als UTC-Datum (Ende der 28 Tage im Verlauf); ohne Angabe
@@ -43,7 +43,7 @@ class ReadinessSnapshot {
   final ReadinessSleepEntry? sleepEntry;
 
   CameraRelease get effectiveRelease =>
-      release ?? CameraRelease(developerMode: developerMode, rmssdOptIn: false);
+      release ?? CameraRelease(developerMode: developerMode);
 }
 
 /// Morgenmessung, an der die Schlafangabe hängt, ihre Stufe und alle heute
@@ -122,13 +122,7 @@ class ReadinessService {
       session.settings,
       clock,
     ).read();
-    final optIn =
-        await session.settings.get(SettingKeys.morningCameraRmssdOptIn) == '1';
-    final release = CameraRelease(
-      developerMode: dev,
-      rmssdOptIn: optIn,
-      state: validationState,
-    );
+    final release = CameraRelease(developerMode: dev, state: validationState);
 
     final health = session is HealthStorage
         ? (session as HealthStorage).health
