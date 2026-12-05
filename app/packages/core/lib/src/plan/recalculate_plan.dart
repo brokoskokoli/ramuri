@@ -385,9 +385,24 @@ Future<PlanRecalculation> _recalculateOnce({
   // z. B. unter einem Warnsignal, wo der gezeigte Plan unverändert ruht; sonst
   // ginge die Anpassung verloren. Gemessene Werte zählen nicht (keine Fassung
   // bei jedem Öffnen). Ohne Karte: die Zusammenfassung bleibt leer.
+  //
+  // Ebenso, wenn an einem Tag ab heute weiter mit derselben Ursache gelockert
+  // wird, aber deren Begründung sich ändert (PAR-241: Tag oder Stufe des
+  // Beintrainings korrigiert): Die Begründung steht nur in der Fassung. Diese
+  // Fassung gilt als größere Änderung, damit die Karte „Plan angepasst“ die
+  // neue Begründung zeigt (FR-0170, FR-0224). Gleiche Begründungen ergeben
+  // weiter keine Fassung.
+  final reasonChanged =
+      last != null &&
+      easeReasonChanged(
+        before: recoveryEasedFromSummary(last.summary),
+        after: recovery.eased,
+        today: todayDay,
+      );
   if (last != null &&
       last.version.isCurrent &&
       summary.isEmpty &&
+      !reasonChanged &&
       !_planningInputsChanged(last.inputs, use) &&
       (keepsGoalPending || !planGoalChangedSince(last.summary, goal))) {
     if (markChecked) await _markChecked(settings, todayDay, now);
@@ -404,6 +419,7 @@ Future<PlanRecalculation> _recalculateOnce({
       inputs: use,
       summary: {
         ...summary.toJson(),
+        if (reasonChanged) 'larger': true,
         if (held != null) planWarningKey: [for (final h in held) h.toJson()],
         if (eased.isNotEmpty)
           planRecoveryKey: [for (final e in eased) e.toJson()],

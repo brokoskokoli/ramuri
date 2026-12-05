@@ -814,6 +814,50 @@ void main() {
       await d.stop(tester);
     });
 
+    testWidgets('Stufe im Verlauf von „hart“ auf „mittel“ geändert, gleiche '
+        'Tage gelockert: die Karte auf der Plan-Seite nennt ohne Neustart '
+        'das mittlere Beintraining', (tester) async {
+      final d = Device();
+      final (s, today) = (await tester.runAsync(() => _preopen(d)))!;
+      d.healthConnect = _Port(const []);
+      // Morgen keine harte Einheit: „hart“ und „mittel“ von gestern lockern
+      // dieselben Tage, nur die Begründung ändert sich.
+      final tomorrow = await tester.runAsync(
+        () => _plans(s).unitOn(today.add(const Duration(days: 1))),
+      );
+      expect(tomorrow?.isHard, isNot(isTrue));
+      await d.start(tester, const Locale('de'));
+      await _settle(tester);
+      await openHistory(tester);
+      await _tapKey(tester, 'manual_add');
+      await _tapKey(tester, 'manual_date');
+      await tester.tap(find.text('${today.day - 1}'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await _settle(tester);
+      await fill(tester, kind: 'strength_legs', level: 'hard', minutes: true);
+      await _settle(tester);
+      expect((await _unit(tester, s, today)).isHard, isFalse);
+      final versions = (await _history(tester, s)).length;
+      final id = await storedId(tester, s);
+      await _tapKey(tester, 'manual_training_$id');
+      await fill(tester, kind: 'strength_legs', level: 'moderate');
+      await _settle(tester);
+      final history = await _history(tester, s);
+      expect(history, hasLength(versions + 1));
+      expect(history.last.reason, planReasonLegTraining);
+      expect((await _unit(tester, s, today)).isHard, isFalse);
+      await _tapKey(tester, 'home_plan');
+      await _settle(tester);
+      expect(find.byKey(const Key('plan_change_card')), findsOneWidget);
+      final reason = tester
+          .widget<Text>(find.byKey(const Key('plan_change_reason')))
+          .data!;
+      expect(reason, startsWith('Nach deinem mittleren Beintraining am '));
+      expect(reason, isNot(contains('harten')));
+      await d.stop(tester);
+    });
+
     testWidgets('Nachtrag aus dem Lauf-Ablauf („Andere Sportart“ ohne '
         'Pulssensor) als Beintraining von gestern: die harte Einheit von '
         'heute wird locker', (tester) async {
