@@ -667,7 +667,7 @@ void main() {
       expect(std.factors.map((f) => f.id), contains(ReadinessFactorId.hrv));
       expect(
         std.factors.singleWhere((f) => f.id == ReadinessFactorId.hrv).source,
-        ReadinessSource.camera,
+        ReadinessFactorSource.camera,
       );
       expect(std.value, dev.value);
       expect(
@@ -861,19 +861,26 @@ void main() {
         marked += r1.markedFacts.length;
       }
       // Nur bei freigeschalteter Morgenmessung (supine bestanden) gibt es
-      // überhaupt Tatsachen (K62 Punkt 1).
-      expect(marked, greaterThan(50));
+      // überhaupt Tatsachen (K62 Punkt 1); markiert ist dann nur der Ruhepuls
+      // bei „nicht bestanden“ (RMSSD ohne Kennzeichnung, DEC-0079 V2).
+      expect(marked, greaterThan(5));
     });
 
     test('Nur-Kamera: gesperrte Reihe ändert Zahl oder Faktoren nie', () {
       final lying = const MorningSeriesKey('H', 'M1');
       for (var seed = 0; seed < 200; seed++) {
         final rnd = Random(seed);
+        // lnRMSSD nie „bestanden“: HRV nie frei (übergebener Stand; der
+        // Standardstand ist bestanden, DEC-0079).
+        final locked = [
+          for (final v in ValidationState.values)
+            if (v != ValidationState.passed) v,
+        ];
         final rel = CameraRelease(
-          developerMode: false, // HRV nie frei
+          developerMode: false,
           state: st(
             ValidationState.values[rnd.nextInt(4)],
-            ValidationState.values[rnd.nextInt(4)],
+            locked[rnd.nextInt(locked.length)],
           ),
         );
         DeviationResult camHrv(double z) => dev(

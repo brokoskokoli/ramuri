@@ -226,7 +226,7 @@ void main() {
             hr: 55 + (i % 5) * 2,
             rmssd: 40 + (i % 6) * 3,
             quality: i == 28 ? q : PpgQuality.good,
-            noise: i == 28 ? noise : 10,
+            noise: i == 28 ? noise : 5,
           ),
       ];
       DeviationResult hrvOf(List<MorningMeasurement> m) =>

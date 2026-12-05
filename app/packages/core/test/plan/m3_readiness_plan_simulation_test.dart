@@ -16,8 +16,8 @@ import 'package:test/test.dart';
 // Woche ohne Uhr – laufen Tag für Tag durch Readiness (wie der
 // Readiness-Dienst der App die Eingaben baut) und Plan (Wochenprüfung und
 // Nachprüfung nach Import oder Morgenmessung). Das für jeden Validierungsstand
-// (nicht geprüft, bestanden mit und ohne Opt-in, eingeschränkt, nicht
-// bestanden), mit und ohne Entwicklermodus, bei „fix“ und „adaptiv“.
+// (nicht geprüft, bestanden – der Standardstand, DEC-0079 –, eingeschränkt,
+// nicht bestanden), mit und ohne Entwicklermodus, bei „fix“ und „adaptiv“.
 //
 // Invarianten je Tag:
 // * „fix“: Plan gleich dem Plan ohne Gesundheitsdaten (FR-0157, FR-0216).
@@ -366,10 +366,9 @@ class _Plan {
 
 /// Validierungsstand und Entwicklermodus.
 class _Case {
-  const _Case(this.name, this.state, this.optIn, this.dev);
+  const _Case(this.name, this.state, this.dev);
   final String name;
   final ValidationState state;
-  final bool optIn;
   final bool dev;
 
   CameraRelease get release => CameraRelease(
@@ -389,11 +388,10 @@ class _Case {
 
 final _cases = [
   for (final dev in [false, true]) ...[
-    _Case('nicht geprüft', ValidationState.notChecked, true, dev),
-    _Case('bestanden mit Opt-in', ValidationState.passed, true, dev),
-    _Case('bestanden ohne Opt-in', ValidationState.passed, false, dev),
-    _Case('eingeschränkt', ValidationState.limited, true, dev),
-    _Case('nicht bestanden', ValidationState.failed, true, dev),
+    _Case('nicht geprüft', ValidationState.notChecked, dev),
+    _Case('bestanden', ValidationState.passed, dev),
+    _Case('eingeschränkt', ValidationState.limited, dev),
+    _Case('nicht bestanden', ValidationState.failed, dev),
   ],
 ];
 
@@ -566,7 +564,14 @@ void main() {
                 _readiness(
                   data,
                   n,
-                  const CameraRelease(developerMode: false),
+                  const CameraRelease(
+                    developerMode: false,
+                    state: {
+                      ValidationQuantity.restingHr: ValidationState.notChecked,
+                      ValidationQuantity.lnRmssdSupine:
+                          ValidationState.notChecked,
+                    },
+                  ),
                   camera: false,
                 ),
               ),
@@ -595,7 +600,8 @@ void main() {
             }
           }
           // Zweiter Durchlauf identisch (deterministisch, NFR-0005).
-          for (final c in [_cases[6]]) {
+          // Bestanden mit Entwicklermodus.
+          for (final c in [_cases[5]]) {
             final again = await _simulate(_series(seed), c, mode);
             expect(again.trace, runs[c]!.trace, reason: '$c');
           }

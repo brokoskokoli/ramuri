@@ -19,6 +19,13 @@ class _Texts implements MorningReminderTexts {
 
 const _validated = {ValidationQuantity.lnRmssdSupine: ValidationState.passed};
 
+// Übergebener Stand vor der Validierung: Die Zweige bleiben für einen
+// späteren anderen Stand erhalten (Standardstand ist bestanden, DEC-0079).
+const _notChecked = {
+  ValidationQuantity.restingHr: ValidationState.notChecked,
+  ValidationQuantity.lnRmssdSupine: ValidationState.notChecked,
+};
+
 void main() {
   // Ortszeit 05:00; Erinnerung 06:30.
   final clock = ProcessZoneClock(DateTime(2026, 11, 15, 5));
@@ -43,7 +50,7 @@ void main() {
       clock: clock,
       scheduler: scheduler,
       texts: _Texts(),
-      validationState: validated ? _validated : ppgValidationState,
+      validationState: validated ? _validated : _notChecked,
     );
   }
 
@@ -91,9 +98,24 @@ void main() {
       clock: clock,
       scheduler: scheduler,
       texts: _Texts(),
+      validationState: _notChecked,
     );
     expect(r, MorningReminderSyncResult.unreachable);
     expect(scheduler.morningAt, isNull);
+  });
+
+  test('Standardstand (DEC-0079): ohne Entwicklermodus geplant', () async {
+    await MorningReminderSettings(enabled: true)
+        .save(session.settings, at: clock.now());
+    await SettingsDeveloperModeStore(session.settings, clock).set(false);
+    final r = await syncMorningReminder(
+      settings: session.settings,
+      clock: clock,
+      scheduler: scheduler,
+      texts: _Texts(),
+    );
+    expect(r, MorningReminderSyncResult.scheduled);
+    expect(scheduler.morningAt, DateTime(2026, 11, 15, 6, 30).toUtc());
   });
 
   test('Neuplanung beim Öffnen: nach 06:30 der nächste Tag', () async {
