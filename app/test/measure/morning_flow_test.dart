@@ -27,7 +27,7 @@ const _good = PpgMeasurement(
   reasons: [],
   bpm: 52.4,
   rmssdMs: 48.2,
-  timingNoiseMs: 12,
+  timingNoiseMs: 5,
   intervalsMs: [1140, 1150, 1135],
 );
 const _limited = PpgMeasurement(
@@ -1048,7 +1048,7 @@ void main() {
           reasons: [],
           bpm: 52.4,
           rmssdMs: 250,
-          timingNoiseMs: 12,
+          timingNoiseMs: 5,
           intervalsMs: [1140, 1150, 1135],
         );
         await r.show(tester, dark: dark);
@@ -1107,28 +1107,25 @@ void main() {
           ValidationQuantity.restingHr: ValidationState.passed,
           ValidationQuantity.lnRmssdSupine: ValidationState.passed,
         };
+        // Standardstand bestanden (DEC-0079 V2): ohne Modus keine
+        // Markierung, auch mit gespeichertem früheren Opt-in-Wert.
         final o = await _Rig.make(state: passed);
         await o.show(tester, dark: dark);
         await o.runThrough(tester);
         expect(o.c.outcome, MorningOutcome.good);
-        expect(
-          tester.widget<Text>(find.byKey(const Key('morning_rmssd_mark'))).data,
-          'experimentell, nicht eingeschaltet',
-        );
+        expect(find.byKey(const Key('morning_rmssd_mark')), findsNothing);
 
-        final r = await _Rig.make(state: passed);
+        final r = await _Rig.make();
         await r.session.settings.set(
-          SettingKeys.morningCameraRmssdOptIn,
+          'morning.camera_rmssd_optin',
           '1',
           at: r.clock.now(),
         );
         await r.show(tester, dark: dark);
         await r.runThrough(tester);
         expect(r.c.outcome, MorningOutcome.good);
-        expect(
-          tester.widget<Text>(find.byKey(const Key('morning_rmssd_mark'))).data,
-          'experimentell, mit einem Brustgurt verglichen (ein Handy)',
-        );
+        expect(find.byKey(const Key('morning_rmssd_mark')), findsNothing);
+        expect(find.textContaining('experimentell'), findsNothing);
 
         final d = await _Rig.make(state: passed);
         await SettingsDeveloperModeStore(d.session.settings, d.clock).set(true);

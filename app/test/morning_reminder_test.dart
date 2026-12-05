@@ -18,12 +18,20 @@ import 'helpers/local_clock.dart';
 
 final _clock = LocalFakeClock(DateTime(2026, 11, 15, 5));
 
+// Übergebener Stand vor der Validierung; der Standardstand ist bestanden
+// (DEC-0079), die Zweige bleiben für einen anderen Stand.
+const _notChecked = {
+  ValidationQuantity.restingHr: ValidationState.notChecked,
+  ValidationQuantity.lnRmssdSupine: ValidationState.notChecked,
+};
+
 Future<(StorageSession, FakeReminderScheduler, ReminderController)> _setup(
   WidgetTester tester, {
   Widget Function(StorageSession session)? home,
   bool dev = true,
   bool enabled = false,
   String locale = 'de',
+  Map<ValidationQuantity, ValidationState> state = ppgValidationState,
 }) async {
   final session = (await tester.runAsync(() => FakeStorage().open(testKey)))!;
   await tester.runAsync(() async {
@@ -32,7 +40,11 @@ Future<(StorageSession, FakeReminderScheduler, ReminderController)> _setup(
         .save(session.settings, at: _clock.now());
   });
   final scheduler = FakeReminderScheduler(granted: true);
-  final controller = ReminderController(scheduler: scheduler, clock: _clock);
+  final controller = ReminderController(
+    scheduler: scheduler,
+    clock: _clock,
+    validationState: state,
+  );
   addTearDown(controller.dispose);
   tester.view.physicalSize = const Size(800, 1800);
   tester.view.devicePixelRatio = 2;
@@ -80,7 +92,8 @@ void main() {
     WidgetTester tester, {
     bool dev = true,
     bool enabled = false,
-  }) => _setup(tester, dev: dev, enabled: enabled);
+    Map<ValidationQuantity, ValidationState> state = ppgValidationState,
+  }) => _setup(tester, dev: dev, enabled: enabled, state: state);
 
   testWidgets('Schalter auf Morgenwerte plant, Zeit wählbar, aus streicht', (
     tester,
@@ -164,19 +177,55 @@ void main() {
   });
 
   testWidgets('ohne Erreichbarkeit wird keine geplant', (tester) async {
-    final (_, sched, _) = await onTrend(tester, dev: false, enabled: true);
+    final (_, sched, _) = await onTrend(
+      tester,
+      dev: false,
+      enabled: true,
+      state: _notChecked,
+    );
     await _returnToApp(tester);
     expect(sched.morningAt, isNull);
     expect(sched.morningScheduleCount, 0);
   });
 
-  testWidgets('Ausschalten des Entwicklermodus streicht die Erinnerung', (
+  testWidgets('Standardstand (DEC-0079): ohne Entwicklermodus geplant', (
     tester,
   ) async {
+    final (_, sched, _) = await onTrend(tester, dev: false, enabled: true);
+    await _returnToApp(tester);
+    expect(sched.morningAt, isNotNull);
+  });
+
+  testWidgets('Standardstand: Ausschalten des Entwicklermodus lässt die '
+      'Erinnerung stehen', (tester) async {
     late SettingsDeveloperModeStore store;
     final (_, sched, _) = await _setup(
       tester,
       enabled: true,
+      home: (session) {
+        store = SettingsDeveloperModeStore(session.settings, _clock);
+        return DeveloperSettingsScreen(developerMode: store);
+      },
+    );
+    expect(sched.morningAt, isNotNull);
+    await tester.dragUntilVisible(
+      find.byType(Switch),
+      find.byType(ListView),
+      const Offset(0, -200),
+    );
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(await tester.runAsync(store.read), isFalse);
+    expect(sched.morningAt, isNotNull);
+  });
+
+  testWidgets('Ausschalten des Entwicklermodus streicht die Erinnerung '
+      '(Stand nicht geprüft)', (tester) async {
+    late SettingsDeveloperModeStore store;
+    final (_, sched, _) = await _setup(
+      tester,
+      enabled: true,
+      state: _notChecked,
       home: (session) {
         store = SettingsDeveloperModeStore(session.settings, _clock);
         return DeveloperSettingsScreen(developerMode: store);

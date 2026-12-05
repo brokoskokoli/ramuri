@@ -702,7 +702,7 @@ void main() {
           kind: ReadinessFactKind.hrvDeviation,
           source: ReadinessFactorSource.camera,
           z: -1,
-          mark: MorningRmssdMark.notEnabled,
+          mark: MorningRmssdMark.notChecked,
         );
         const r = ReadinessResult(
           state: ReadinessState.limited,

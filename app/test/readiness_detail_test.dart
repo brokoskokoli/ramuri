@@ -196,10 +196,7 @@ ReadinessSnapshot _marked() {
       today: _today,
       now: _now,
       cameraDeviations: cams,
-      release: const CameraRelease(
-        developerMode: false,
-        state: _passed,
-      ),
+      release: const CameraRelease(developerMode: false, state: _passed),
       sleepBand: SleepBand.from7to8,
       dayStart: localDayStart(_now, LocalFakeClock(DateTime.utc(2026))),
     ),
@@ -717,9 +714,7 @@ void main() {
             developerMode: true,
             extended: true,
             series: s.series,
-            release: const CameraRelease(
-              developerMode: true,
-            ),
+            release: const CameraRelease(developerMode: true),
             today: _today,
           );
           await open(tester, d);

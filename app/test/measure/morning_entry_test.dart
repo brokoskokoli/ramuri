@@ -210,22 +210,12 @@ void main() {
       tester,
     ) async {
       final s = await _session(dev: false);
-      await s.settings.set(
-        SettingKeys.morningCameraRmssdOptIn,
-        '1',
-        at: _clock.now(),
-      );
+      // Ein gespeicherter früherer Opt-in-Wert wird ignoriert (DEC-0079 V2).
+      await s.settings.set('morning.camera_rmssd_optin', '0', at: _clock.now());
       await (s as MorningStorage).morning.add(_today());
       await _pump(
         tester,
-        MorningCard(
-          session: s,
-          clock: _clock,
-          validationState: _state(
-            ValidationState.passed,
-            ValidationState.passed,
-          ),
-        ),
+        MorningCard(session: s, clock: _clock),
         dark: dark,
       );
       expect(find.text('Heute 06:42, liegend'), findsOneWidget);
@@ -233,13 +223,10 @@ void main() {
       expect(find.text('48'), findsOneWidget);
       expect(find.byKey(const Key('morning_card_start')), findsNothing);
       expect(find.byKey(const Key('morning_dev_hint')), findsNothing);
-      // Nach der Freischaltung ohne Modus dieselbe Markierung wie auf Morgenwerte.
-      expect(
-        tester
-            .widget<Text>(find.byKey(const Key('morning_card_rmssd_mark')))
-            .data,
-        'experimentell, mit einem Brustgurt verglichen (ein Handy)',
-      );
+      // Standardstand (DEC-0079): ohne Modus keine Markierung, wie auf
+      // Morgenwerte.
+      expect(find.byKey(const Key('morning_card_rmssd_mark')), findsNothing);
+      expect(find.textContaining('experimentell'), findsNothing);
     });
 
     testWidgets('Karte ($mode): Schrift lesbar auf dem Panel-Hintergrund', (

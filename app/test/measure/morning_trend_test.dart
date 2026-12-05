@@ -35,6 +35,7 @@ MorningMeasurement _m(
   RestingPosture posture = RestingPosture.lying,
   String model = 'M',
   bool outside = false,
+  double noise = 5,
 }) => MorningMeasurement(
   measuredAt: at,
   utcOffset: Duration.zero,
@@ -46,6 +47,8 @@ MorningMeasurement _m(
   quality: PpgQuality.good,
   restingHrBpm: bpm,
   rmssdMs: rmssd,
+  // Unter der RMSSD-Grenze (PAR-160K), damit die RMSSD zählt.
+  timingNoiseMs: noise,
   cameraIntervalsMs: const [],
   beforeValidation: true,
   outsideWindow: outside,
@@ -62,7 +65,7 @@ MorningMeasurement _outOfRange(double bpm) => buildMorningMeasurement(
     reasons: const [],
     bpm: bpm,
     rmssdMs: 40,
-    timingNoiseMs: 10,
+    timingNoiseMs: 5,
     intervalsMs: const [450, 460],
   ),
   measuredAt: _day(1),
@@ -76,12 +79,17 @@ MorningMeasurement _outOfRange(double bpm) => buildMorningMeasurement(
 /// Eine Reihe: 5 liegende und 2 sitzende zählende Tage (heute 52,4); dazu
 /// Nicht-Zählendes: zweite Messung heute (70), anderes Gerät, ältere als
 /// 14 Tage; mit [dev] eine unbrauchbare.
-Future<StorageSession> _session({required bool dev, bool optIn = false}) async {
+/// [legacyOptIn] speichert den früheren Opt-in-Schlüssel der Kamera-RMSSD
+/// (seit DEC-0079 ohne Bedeutung, wird ignoriert).
+Future<StorageSession> _session({
+  required bool dev,
+  String? legacyOptIn,
+}) async {
   final s = await FakeStorage().open(testKey);
-  if (optIn) {
+  if (legacyOptIn != null) {
     await s.settings.set(
-      SettingKeys.morningCameraRmssdOptIn,
-      '1',
+      'morning.camera_rmssd_optin',
+      legacyOptIn,
       at: _clock.now(),
     );
   }
@@ -127,7 +135,7 @@ Future<void> _settle(WidgetTester tester) async {
 Future<void> _pump(
   WidgetTester tester,
   StorageSession s, {
-  required Map<ValidationQuantity, ValidationState> state,
+  Map<ValidationQuantity, ValidationState> state = ppgValidationState,
   bool dark = false,
   PlanRecoveryTrigger? recovery,
 }) async {
@@ -226,57 +234,33 @@ void main() {
       test('Entwicklermodus: keine Markierung (${supine.name})', () {
         final m = morningTrendMarks(
           developerMode: true,
-          optIn: false,
           state: _state(supine: supine, hr: ValidationState.failed),
         );
         expect(m.rmssd, MorningRmssdMark.none);
-        expect(m.optInVisible, isFalse);
         expect(m.hrInaccurate, isFalse);
         expect(m.rmssdLocked, isFalse);
       });
     }
 
-    test('bestanden: ohne Opt-in zählt RMSSD nicht, mit Opt-in zählt sie '
-        '(ein Schalter, keine Haltung)', () {
-      final off = morningTrendMarks(
-        developerMode: false,
-        optIn: false,
-        state: _state(),
-      );
-      expect(off.rmssd, MorningRmssdMark.notEnabled);
-      expect(off.rmssdLocked, isTrue);
-      expect(off.optInVisible, isTrue);
-      final on = morningTrendMarks(
-        developerMode: false,
-        optIn: true,
-        state: _state(),
-      );
-      expect(on.rmssd, MorningRmssdMark.experimental);
-      expect(on.rmssdLocked, isFalse);
-      expect(on.optInVisible, isTrue);
-    });
-
-    test('Entwicklermodus ohne Opt-in: RMSSD zählt', () {
-      final m = morningTrendMarks(
-        developerMode: true,
-        optIn: false,
-        state: _state(),
-      );
+    test('Standardstand (DEC-0079): ohne Entwicklermodus keine Markierung, '
+        'RMSSD zählt (DEC-0079 V2)', () {
+      final m = morningTrendMarks(developerMode: false);
+      expect(m.rmssd, MorningRmssdMark.none);
       expect(m.rmssdLocked, isFalse);
-      expect(m.optInVisible, isFalse);
+      expect(m.hrInaccurate, isFalse);
+      // Übergebener Stand „bestanden“ ebenso.
+      final p = morningTrendMarks(developerMode: false, state: _state());
+      expect(p.rmssd, MorningRmssdMark.none);
+      expect(p.hrInaccurate, isFalse);
     });
 
     test('ein Stand für alle Haltungen: eingeschränkt, nicht bestanden, '
-        'ungeprüft (Opt-in ändert nichts, kein Schalter)', () {
-      MorningTrendMarks marks(ValidationState s) => morningTrendMarks(
-        developerMode: false,
-        optIn: true,
-        state: _state(supine: s),
-      );
+        'ungeprüft (übergebener Stand)', () {
+      MorningTrendMarks marks(ValidationState s) =>
+          morningTrendMarks(developerMode: false, state: _state(supine: s));
       for (final s in [ValidationState.limited, ValidationState.failed]) {
         expect(marks(s).rmssd, MorningRmssdMark.inaccurate);
         expect(marks(s).rmssdLocked, isTrue);
-        expect(marks(s).optInVisible, isFalse);
       }
       expect(
         marks(ValidationState.notChecked).rmssd,
@@ -289,7 +273,6 @@ void main() {
         expect(
           morningTrendMarks(
             developerMode: false,
-            optIn: false,
             state: _state(hr: s),
           ).hrInaccurate,
           s == ValidationState.failed,
@@ -298,7 +281,13 @@ void main() {
     });
 
     test('ungeprüft: noch nicht geprüft', () {
-      final m = morningTrendMarks(developerMode: false, optIn: false);
+      final m = morningTrendMarks(
+        developerMode: false,
+        state: _state(
+          hr: ValidationState.notChecked,
+          supine: ValidationState.notChecked,
+        ),
+      );
       expect(m.rmssd, MorningRmssdMark.notChecked);
     });
   });
@@ -448,53 +437,38 @@ void main() {
         );
       });
 
-      testWidgets('bestanden ohne Opt-in ($mode): nicht eingeschaltet, ein '
-          'Schalter', (tester) async {
-        final s = await _session(dev: false);
-        await _pump(tester, s, dark: dark, state: _state());
-        expect(find.byKey(const Key('morning_dev_hint')), findsNothing);
-        expect(
-          _text(tester, 'morning_rmssd_mark'),
-          'experimentell, nicht eingeschaltet',
-        );
-        expect(find.text('Kamera-RMSSD einbeziehen'), findsOneWidget);
-        expect(find.byType(SwitchListTile), findsOneWidget);
-      });
-
-      testWidgets('bestanden mit Opt-in ($mode): experimentell, mit einem '
-          'Brustgurt verglichen, für beide Haltungen', (tester) async {
-        final s = await _session(dev: false, optIn: true);
-        await _pump(tester, s, dark: dark, state: _state());
-        expect(
-          _text(tester, 'morning_rmssd_mark'),
-          'experimentell, mit einem Brustgurt verglichen (ein Handy)',
-        );
-        expect(find.byType(SwitchListTile), findsOneWidget);
-        expect(
-          tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
-          isTrue,
-        );
-        // Die Reihe enthält sitzende Punkte; es gibt nur diesen Schalter.
-        expect(find.text('sitzend'), findsWidgets);
-      });
+      for (final legacy in [null, '0', '1']) {
+        testWidgets('Standardstand ohne Entwicklermodus ($mode, alter '
+            'Opt-in-Wert $legacy): RMSSD ohne Markierung, kein Schalter '
+            '(DEC-0079 V2)', (tester) async {
+          final s = await _session(dev: false, legacyOptIn: legacy);
+          await _pump(tester, s, dark: dark);
+          expect(find.byKey(const Key('morning_dev_hint')), findsNothing);
+          expect(find.byKey(const Key('morning_rmssd_mark')), findsNothing);
+          expect(find.byKey(const Key('morning_hr_mark')), findsNothing);
+          expect(find.byKey(const Key('morning_optin')), findsNothing);
+          expect(find.textContaining('experimentell'), findsNothing);
+          expect(find.text('Kamera-RMSSD einbeziehen'), findsNothing);
+          expect(find.byType(SwitchListTile), findsNothing);
+          // RMSSD erscheint (zählt), nicht gedämpft mit Sperrhinweis.
+          expect(_text(tester, 'morning_rmssd_card_last'), '48');
+          expect(find.text('sitzend'), findsWidgets);
+        });
+      }
     }
 
-    testWidgets('Schalter setzt und löscht den Opt-in', (tester) async {
-      final s = await _session(dev: false);
-      await _pump(tester, s, state: _state());
-      await tester.tap(find.byKey(const Key('morning_optin')));
-      await _settle(tester);
-      expect(await s.settings.get(SettingKeys.morningCameraRmssdOptIn), '1');
-      expect(
-        _text(tester, 'morning_rmssd_mark'),
-        'experimentell, mit einem Brustgurt verglichen (ein Handy)',
+    testWidgets('gespeicherte Messung mit Zeitrauschen 12 ms: Ruhepuls ja, '
+        'RMSSD nein (PAR-160K)', (tester) async {
+      final s = await FakeStorage().open(testKey);
+      await (s as MorningStorage).morning.add(
+        _m(_day(0), bpm: 52.4, noise: 12),
       );
-      await tester.tap(find.byKey(const Key('morning_optin')));
-      await _settle(tester);
-      expect(await s.settings.get(SettingKeys.morningCameraRmssdOptIn), '0');
+      await _pump(tester, s);
+      expect(_text(tester, 'morning_hr_card_last'), '52,4');
+      expect(_text(tester, 'morning_rmssd_card_last'), '–');
     });
 
-    testWidgets('Entwicklermodus: kein Schalter, auch ohne Opt-in', (
+    testWidgets('Entwicklermodus: keine Markierung, kein Schalter', (
       tester,
     ) async {
       final s = await _session(dev: true);

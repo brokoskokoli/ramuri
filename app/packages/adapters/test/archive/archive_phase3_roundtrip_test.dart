@@ -74,7 +74,9 @@ const _m3Tables = [
 final _m3Settings = <String, String>{
   // Schalter Plananpassung an Erholung (FR-0216).
   planAdaptationKey: PlanAdaptationMode.adaptive.storageValue,
-  SettingKeys.morningCameraRmssdOptIn: '1',
+  // Früherer Opt-in-Schlüssel der Kamera-RMSSD (seit DEC-0079 ohne
+  // Bedeutung): Ein Archiv mit ihm bleibt lesbar, die App ignoriert den Wert.
+  'morning.camera_rmssd_optin': '1',
 };
 
 /// Technische Merker der Phase 3: gehören nicht ins Archiv.
