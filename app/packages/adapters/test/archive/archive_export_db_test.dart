@@ -369,6 +369,44 @@ void main() {
         'start_us': 1000,
         'end_us': 2000000,
         'offset_s': 3600,
+        // Schema 22: Kraftangaben und Stand der Übernahme.
+        'rpe': 6.5,
+        'strength_area': 'legs',
+        'leg_level': 'moderate',
+        'auto_state': 'adopted_unseen',
+        'auto_day': '2026-11-20',
+      },
+    ]);
+    // Geplante Einheiten (Abschnitt 36, Schema 22): Werte exakt, Boolesches
+    // als 0/1, Leeres bleibt null.
+    expect(_rows(lines, 'health_planned_exercises'), [
+      {
+        'id': 1,
+        'hc_id': 'hc-plan-1',
+        'origin': 'com.example.plan',
+        'day': '2026-11-21',
+        'start_us': 5000,
+        'end_us': 6000,
+        'offset_s': 3600,
+        'has_explicit_time': 1,
+        'exercise_type': 70,
+        'strength_area': 'legs',
+        'leg_level': 'hard',
+        'completed_hc_id': null,
+      },
+      {
+        'id': 2,
+        'hc_id': 'hc-plan-2',
+        'origin': 'com.example.plan',
+        'day': '2026-11-19',
+        'start_us': 7000,
+        'end_us': 7000,
+        'offset_s': null,
+        'has_explicit_time': 0,
+        'exercise_type': 56,
+        'strength_area': null,
+        'leg_level': null,
+        'completed_hc_id': 'hc-ex-1',
       },
     ]);
     expect(_rows(lines, 'health_exercise_heart_rates'), [
@@ -376,8 +414,11 @@ void main() {
       {'id': 2, 'exercise_id': 1, 'time_us': 61000000, 'bpm': 150},
     ]);
     expect(
-      [for (final r in _rows(lines, 'manual_trainings')) r['hc_id']],
-      [null, 'hc-ex-1'],
+      [
+        for (final r in _rows(lines, 'manual_trainings'))
+          '${r['hc_id']}:${r['hc_auto']}',
+      ],
+      ['null:0', 'hc-ex-1:1'],
     );
     // Morgenmessungen (WP33, Abschnitte 32 und 33): Werte exakt, BLOB als
     // Hex-Text, Unbekanntes bleibt null, Merkmale als 0/1.

@@ -62,6 +62,15 @@ Object _valueFor(ArchiveColumn c, int i) => switch (c.type) {
 Map<String, Object?> _row(ArchiveSectionSpec s, int i) => {
   for (final c in s.columns)
     c.name: switch ((s.name, c.name)) {
+      // Schema 22: gültige Wertemengen (FR-0023, FR-0199).
+      ('manual_trainings', 'hc_auto') => 1,
+      ('health_exercises', 'rpe') => (i % 10) + 0.5,
+      ('health_exercises' || 'health_planned_exercises', 'strength_area') =>
+        'legs',
+      ('health_exercises' || 'health_planned_exercises', 'leg_level') => 'hard',
+      ('health_exercises', 'auto_state') => 'declined',
+      ('health_exercises', 'auto_day') ||
+      ('health_planned_exercises', 'day') => '2026-01-${'$i'.padLeft(2, '0')}',
       // Ortstag vor heute, Stufe 1 bis 5 (PAR-243).
       ('morning_legs', 'day') => '2026-01-${'$i'.padLeft(2, '0')}',
       ('morning_legs', 'level') => (i - 1) % 5 + 1,
@@ -137,7 +146,7 @@ void main() {
         expect(lines.first, {
           'type': 'manifest',
           'format': 2,
-          'schema_version': 21,
+          'schema_version': 22,
           'created_at_us': DateTime.utc(2026, 11, 7, 12).microsecondsSinceEpoch,
         });
         final sections = [
@@ -145,7 +154,7 @@ void main() {
             if (l['type'] == 'section') l['name'],
         ];
         expect(sections, [for (final s in archiveSections) s.name]);
-        expect(sections, hasLength(35));
+        expect(sections, hasLength(36));
         // Jede Tabelle mit mindestens einer Zeile.
         for (final s in archiveSections.where((s) => !s.isReserved)) {
           final rows = _rowsOf(lines, s.name);
@@ -295,7 +304,7 @@ void main() {
         r'^\| (\d+) \| `(\w+)` \| (.+) \|$',
         multiLine: true,
       ).allMatches(doc).toList();
-      expect(rows, hasLength(35));
+      expect(rows, hasLength(36));
       for (final m in rows) {
         final spec = archiveSections[int.parse(m.group(1)!) - 1];
         expect(spec.name, m.group(2));

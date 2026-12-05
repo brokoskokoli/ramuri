@@ -1,4 +1,13 @@
-import 'package:core/core.dart' show HealthImportStore;
+import 'package:core/core.dart'
+    show
+        HealthAutoState,
+        HealthImportStore,
+        HealthPlannedExercise,
+        LegTrainingLevel,
+        StoredHealthExercise,
+        StrengthArea,
+        StrengthClass,
+        isoDay;
 import 'package:drift/drift.dart';
 
 import '../health/health_connect_port.dart';
@@ -113,10 +122,16 @@ class DriftHealthStore implements HealthImportStore {
     );
   }
 
-  /// Trainingseinheiten schreiben ([HealthRecord.exerciseType] ist Pflicht).
-  /// Schon gespeicherte Pulswerte einer bekannten Einheit bleiben.
+  /// Trainingseinheiten schreiben ([HealthRecord.exerciseType] ist Pflicht),
+  /// mit der RPE der Einheit und Bereich und Stufe aus [strength]. Bei gleicher
+  /// ID werden Zeiten, Typ, RPE, Bereich und Stufe überschrieben; Stand und Tag
+  /// der automatischen Übernahme und schon gespeicherte Pulswerte bleiben.
+  /// Titel, Notiz und Übungsabschnitte werden nicht gespeichert (SEC-0001).
   @override
-  Future<void> upsertExercises(List<HealthRecord> records) {
+  Future<void> upsertExercises(
+    List<HealthRecord> records, {
+    Map<String, StrengthClass> strength = const {},
+  }) {
     _require(records, (k) => k == HealthDataKind.exercise);
     for (final r in records) {
       if (r.exerciseType == null) throw ArgumentError.value('exercise', 'type');
@@ -125,6 +140,8 @@ class DriftHealthStore implements HealthImportStore {
       () => _db.transaction(() async {
         final t = _db.healthExercises;
         for (final r in records) {
+          final s = strength[r.id];
+          // Ohne auto_state und auto_day: Ein Konflikt überschreibt sie nicht.
           final row = d.HealthExercisesCompanion.insert(
             hcId: r.id,
             origin: r.origin,
@@ -132,12 +149,51 @@ class DriftHealthStore implements HealthImportStore {
             startUs: _us(r.start),
             endUs: _us(r.end),
             offsetS: Value(r.offsetSeconds),
+            rpe: Value(r.rpe),
+            strengthArea: Value(s?.area.wire),
+            legLevel: Value(s?.legLevel?.wire),
           );
           await _db
               .into(t)
               .insert(row, onConflict: DoUpdate((_) => row, target: [t.hcId]));
         }
       }),
+    );
+  }
+
+  /// Setzt Stand und Ortstag der automatischen Übernahme der Einheit [hcId];
+  /// eine unbekannte ID ändert nichts (`false`).
+  @override
+  Future<bool> setExerciseAuto(
+    String hcId, {
+    required HealthAutoState? state,
+    required DateTime? day,
+  }) => guarded(() async {
+    final n =
+        await (_db.update(
+          _db.healthExercises,
+        )..where((r) => r.hcId.equals(hcId))).write(
+          d.HealthExercisesCompanion(
+            autoState: Value(state?.wire),
+            autoDay: Value(day == null ? null : _isoDay(day)),
+          ),
+        );
+    return n > 0;
+  });
+
+  /// Ortstag `JJJJ-MM-TT` aus Jahr, Monat und Tag (ohne Zeitzone).
+  static String _isoDay(DateTime day) =>
+      isoDay(DateTime.utc(day.year, day.month, day.day));
+
+  static DateTime _day(String iso) => DateTime.parse('${iso}T00:00:00Z');
+
+  static StrengthClass? _strength(String? area, String? level) {
+    if (area == null) return null;
+    return StrengthClass(
+      enumOf(StrengthArea.values, area, (v) => v.wire),
+      legLevel: level == null
+          ? null
+          : enumOf(LegTrainingLevel.values, level, (v) => v.wire),
     );
   }
 
@@ -265,7 +321,7 @@ class DriftHealthStore implements HealthImportStore {
   /// Trainingseinheiten, die das Fenster [from, to) berühren, nach Beginn
   /// (ohne Pulswerte, siehe [exerciseHeartRate]).
   @override
-  Future<List<HealthRecord>> exercises(DateTime from, DateTime to) =>
+  Future<List<StoredHealthExercise>> exercises(DateTime from, DateTime to) =>
       guarded(() async {
         final rows =
             await (_db.select(_db.healthExercises)
@@ -281,14 +337,22 @@ class DriftHealthStore implements HealthImportStore {
                 .get();
         return [
           for (final r in rows)
-            HealthRecord(
-              kind: HealthDataKind.exercise,
-              id: r.hcId,
-              origin: r.origin,
-              start: _t(r.startUs),
-              end: _t(r.endUs),
-              offsetSeconds: r.offsetS,
-              exerciseType: r.exerciseType,
+            StoredHealthExercise(
+              record: HealthRecord(
+                kind: HealthDataKind.exercise,
+                id: r.hcId,
+                origin: r.origin,
+                start: _t(r.startUs),
+                end: _t(r.endUs),
+                offsetSeconds: r.offsetS,
+                exerciseType: r.exerciseType,
+                rpe: r.rpe,
+              ),
+              strength: _strength(r.strengthArea, r.legLevel),
+              autoState: r.autoState == null
+                  ? null
+                  : enumOf(HealthAutoState.values, r.autoState!, (v) => v.wire),
+              autoDay: r.autoDay == null ? null : _day(r.autoDay!),
             ),
         ];
       });
@@ -357,4 +421,92 @@ class DriftHealthStore implements HealthImportStore {
       }
     }),
   );
+
+  /// Ersetzt die geplanten Einheiten im Fenster [from, to) in einer
+  /// Transaktion (siehe Port).
+  @override
+  Future<void> replacePlannedExercises(
+    DateTime from,
+    DateTime to, {
+    required DateTime fromDay,
+    required List<HealthPlannedExercise> planned,
+  }) => guarded(
+    () => _db.transaction(() async {
+      final t = _db.healthPlannedExercises;
+      final keep = [for (final p in planned) p.id];
+      await (_db.delete(t)..where(
+            (r) =>
+                r.day.isSmallerThanValue(_isoDay(fromDay)) |
+                (r.startUs.isBiggerOrEqualValue(_us(from)) &
+                    r.startUs.isSmallerThanValue(_us(to)) &
+                    r.hcId.isNotIn(keep)),
+          ))
+          .go();
+      for (final p in planned) {
+        final row = d.HealthPlannedExercisesCompanion.insert(
+          hcId: p.id,
+          origin: p.origin,
+          day: _isoDay(p.day),
+          startUs: _us(p.start),
+          endUs: _us(p.end),
+          offsetS: Value(p.offsetSeconds),
+          hasExplicitTime: p.hasExplicitTime ? 1 : 0,
+          exerciseType: p.exerciseType,
+          strengthArea: Value(p.strength?.area.wire),
+          legLevel: Value(p.strength?.legLevel?.wire),
+          completedHcId: Value(p.completedId),
+        );
+        await _db
+            .into(t)
+            .insert(row, onConflict: DoUpdate((_) => row, target: [t.hcId]));
+      }
+    }),
+  );
+
+  /// Geplante Einheiten mit Beginn im Fenster [from, to), nach Beginn.
+  @override
+  Future<List<HealthPlannedExercise>> plannedExercises(
+    DateTime from,
+    DateTime to,
+  ) => guarded(() async {
+    final rows =
+        await (_db.select(_db.healthPlannedExercises)
+              ..where(
+                (r) =>
+                    r.startUs.isBiggerOrEqualValue(_us(from)) &
+                    r.startUs.isSmallerThanValue(_us(to)),
+              )
+              ..orderBy([
+                (r) => OrderingTerm.asc(r.startUs),
+                (r) => OrderingTerm.asc(r.id),
+              ]))
+            .get();
+    return [
+      for (final r in rows)
+        HealthPlannedExercise(
+          id: r.hcId,
+          origin: r.origin,
+          day: _day(r.day),
+          start: _t(r.startUs),
+          end: _t(r.endUs),
+          offsetSeconds: r.offsetS,
+          hasExplicitTime: r.hasExplicitTime == 1,
+          exerciseType: r.exerciseType,
+          strength: _strength(r.strengthArea, r.legLevel),
+          completedId: r.completedHcId,
+        ),
+    ];
+  });
+
+  @override
+  Future<void> deletePlannedExercises() =>
+      guarded(() => _db.delete(_db.healthPlannedExercises).go());
+
+  @override
+  Future<int> countPlannedExercises() => guarded(() async {
+    final r = await _db
+        .customSelect('SELECT COUNT(*) AS n FROM health_planned_exercises')
+        .getSingle();
+    return r.read<int>('n');
+  });
 }

@@ -608,6 +608,66 @@ void main() {
     expect(lines.last['rows'], v['row_counts']);
   });
 
+  test('archive_v2_s22: Format 2, Schema 22, Merker, Kraftangaben und geplante Einheit (Abschnitt 36)', () async {
+    final v = positive.firstWhere((v) => v['name'] == 'archive_v2_s22');
+    final plain = await _collect(
+      createArchiveCipher().decrypt(
+        v['password'] as String,
+        Stream.value(_read(v['file'] as String)),
+      ),
+    );
+    expect(_read(v['file'] as String)[9], 2);
+    final text = utf8.decode(gzip.decode(plain));
+    expect(await _sha(utf8.encode(text)), v['jsonl_sha256']);
+    final lines = [
+      for (final l in const LineSplitter().convert(text))
+        jsonDecode(l) as Map<String, dynamic>,
+    ];
+    expect(lines.first['format'], 2);
+    expect(lines.first['schema_version'], 22);
+    final sections = [
+      for (final l in lines)
+        if (l['type'] == 'section') l['name'],
+    ];
+    expect(sections, hasLength(36));
+    expect(sections.last, 'health_planned_exercises');
+    List<Map> rows(String name) {
+      final start = lines.indexWhere(
+        (l) => l['type'] == 'section' && l['name'] == name,
+      );
+      return [
+        for (final l
+            in lines.skip(start + 1).takeWhile((l) => l['type'] == 'row'))
+          l['data'] as Map,
+      ];
+    }
+
+    expect(
+      [
+        for (final r in rows('manual_trainings'))
+          '${r['hc_id']}:${r['hc_auto']}',
+      ],
+      ['null:0', 'hc-ex-1:1', 'null:0', 'null:0', 'null:0', 'null:0'],
+    );
+    final ex = rows('health_exercises').single;
+    expect(
+      [
+        ex['rpe'],
+        ex['strength_area'],
+        ex['leg_level'],
+        ex['auto_state'],
+        ex['auto_day'],
+      ],
+      [6.5, 'legs', 'moderate', 'adopted_unseen', '2026-11-19'],
+    );
+    final plan = rows('health_planned_exercises').single;
+    expect(plan['day'], '2026-11-21');
+    expect(plan['has_explicit_time'], 1);
+    expect(plan['strength_area'], 'upper');
+    expect(plan['completed_hc_id'], isNull);
+    expect(lines.last['rows'], v['row_counts']);
+  });
+
   test('archive_v2_s21: Format 2, Schema 21, morning_legs mit den Stufen 1, 3 und 5 (Abschnitt 35)', () async {
     final v = positive.firstWhere((v) => v['name'] == 'archive_v2_s21');
     final plain = await _collect(

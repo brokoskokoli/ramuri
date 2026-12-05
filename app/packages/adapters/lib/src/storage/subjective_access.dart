@@ -129,6 +129,7 @@ class DriftManualTrainingStore implements ManualTrainingStore {
               ? null
               : enumOf(LegTrainingLevel.values, r.legLevel!, (v) => v.wire),
           hcId: r.hcId,
+          hcAuto: r.hcAuto == 1,
         ),
       );
 
@@ -140,6 +141,7 @@ class DriftManualTrainingStore implements ManualTrainingStore {
         rpe: Value(t.rpe),
         legLevel: Value(t.legLevel?.wire),
         hcId: Value(t.hcId),
+        hcAuto: Value(t.hcAuto ? 1 : 0),
       );
 
   @override

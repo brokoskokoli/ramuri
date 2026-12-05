@@ -168,7 +168,8 @@ Future<void> fillAllTables(AppDatabase db) async {
   );
   await sql(
     db,
-    "INSERT INTO manual_trainings (day, kind, duration_s, rpe, hc_id) VALUES ('2026-11-01', 'other', 3600, 4, NULL), ('2026-11-20', 'run', 1800, 0, 'hc-ex-1')",
+    // Schema 22: das zweite Training ist automatisch übernommen (hc_auto 1).
+    "INSERT INTO manual_trainings (day, kind, duration_s, rpe, hc_id, hc_auto) VALUES ('2026-11-01', 'other', 3600, 4, NULL, 0), ('2026-11-20', 'run', 1800, 0, 'hc-ex-1', 1)",
   );
   // Morgenfrage Beine (Schema 21): drei Tage mit den Stufen 1, 3 und 5.
   await sql(
@@ -196,8 +197,21 @@ Future<void> fillAllTables(AppDatabase db) async {
   );
   await sql(
     db,
-    'INSERT INTO health_exercises (id, hc_id, origin, exercise_type, start_us, end_us, offset_s) '
-    "VALUES (1, 'hc-ex-1', 'com.example.sport', 56, 1000, 2000000, 3600)",
+    // Schema 22: RPE, Bereich, Stufe, Stand und Ortstag der Übernahme.
+    'INSERT INTO health_exercises (id, hc_id, origin, exercise_type, start_us, end_us, offset_s, '
+    'rpe, strength_area, leg_level, auto_state, auto_day) '
+    "VALUES (1, 'hc-ex-1', 'com.example.sport', 56, 1000, 2000000, 3600, "
+    "6.5, 'legs', 'moderate', 'adopted_unseen', '2026-11-20')",
+  );
+  // Geplante Einheiten (Schema 22): eine mit Uhrzeit und Bereich, eine nur
+  // mit Datum und erledigt.
+  await sql(
+    db,
+    'INSERT INTO health_planned_exercises (id, hc_id, origin, day, start_us, '
+    'end_us, offset_s, has_explicit_time, exercise_type, strength_area, '
+    'leg_level, completed_hc_id) VALUES '
+    "(1, 'hc-plan-1', 'com.example.plan', '2026-11-21', 5000, 6000, 3600, 1, 70, 'legs', 'hard', NULL), "
+    "(2, 'hc-plan-2', 'com.example.plan', '2026-11-19', 7000, 7000, NULL, 0, 56, NULL, NULL, 'hc-ex-1')",
   );
   await sql(
     db,

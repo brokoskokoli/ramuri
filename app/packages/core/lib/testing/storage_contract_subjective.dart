@@ -16,6 +16,11 @@ final subjectiveContractCases = <StorageContractCase>[
     _strengthTrainings,
   ),
   const StorageContractCase(
+    'Nachgetragene Trainings: Merker automatisch übernommen (hcAuto) speichern, '
+    'ändern, Neuöffnen',
+    _hcAuto,
+  ),
+  const StorageContractCase(
     'Angaben: Lauf löschen entfernt Angaben und sRPE, Training bleibt',
     _deleteRun,
   ),
@@ -319,6 +324,75 @@ Future<void> _strengthTrainings(StorageContractHarness h) async {
     [for (final t in await s.manualTrainings.list()) t.id],
     [other.id, upper.id, moderate.id],
     'Kraft-Nachträge einzeln gelöscht',
+  );
+  await s.close();
+}
+
+Future<void> _hcAuto(StorageContractHarness h) async {
+  var s = await h.open();
+  final auto = await s.manualTrainings.add(
+    ManualTraining(
+      day: DateTime.utc(2030, 1, 4),
+      kind: ManualTrainingKind.strengthLegs,
+      duration: const Duration(minutes: 50),
+      rpe: 7,
+      legLevel: LegTrainingLevel.moderate,
+      hcId: 'hc-auto',
+      hcAuto: true,
+    ),
+  );
+  final manual = await s.manualTrainings.add(
+    _strength(4, ManualTrainingKind.strengthUpper, hcId: 'hc-hand'),
+  );
+  final own = await s.manualTrainings.add(_training(5));
+  Future<List<String>> flags() async => [
+    for (final t in await s.manualTrainings.list())
+      '${t.training.hcId}|${t.training.hcAuto}',
+  ];
+  expectEq(await flags(), [
+    'null|false',
+    'hc-hand|false',
+    'hc-auto|true',
+  ], 'Merker zurückgelesen, sonst false');
+  expectTrue(
+    (await s.manualTrainings.get(auto.id))!.training.hcAuto,
+    'get liest den Merker',
+  );
+  // Von Hand geändert: Merker weg, hcId bleibt.
+  await s.manualTrainings.update(
+    auto.id,
+    ManualTraining(
+      day: DateTime.utc(2030, 1, 4),
+      kind: ManualTrainingKind.strengthLegs,
+      duration: const Duration(minutes: 55),
+      rpe: 8,
+      legLevel: LegTrainingLevel.hard,
+      hcId: 'hc-auto',
+    ),
+  );
+  // Und umgekehrt (z. B. Folgen der Einheit): Merker gesetzt.
+  await s.manualTrainings.update(
+    manual.id,
+    ManualTraining(
+      day: DateTime.utc(2030, 1, 4),
+      kind: ManualTrainingKind.strengthUpper,
+      duration: const Duration(minutes: 50),
+      rpe: 7,
+      hcId: 'hc-hand',
+      hcAuto: true,
+    ),
+  );
+  await s.close();
+  s = await h.open();
+  expectEq(await flags(), [
+    'null|false',
+    'hc-hand|true',
+    'hc-auto|false',
+  ], 'Merker nach dem Ändern und Neuöffnen');
+  expectEq(
+    (await s.manualTrainings.get(own.id))!.training.hcAuto,
+    false,
+    'eigener Nachtrag ohne Merker',
   );
   await s.close();
 }

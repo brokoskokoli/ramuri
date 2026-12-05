@@ -92,6 +92,22 @@ void main() {
               // Archive bis Schema 19 haben keine Stufe (Schema 20), der
               // Leser setzt null.
               row.putIfAbsent('leg_level', () => null);
+              // Archive bis Schema 21 haben den Merker (Schema 22) nicht,
+              // der Leser setzt 0.
+              row.putIfAbsent('hc_auto', () => 0);
+            }
+            // Archive bis Schema 21 haben die Kraftangaben (Schema 22) nicht,
+            // der Leser setzt null.
+            if (section == 'health_exercises') {
+              for (final c in const [
+                'rpe',
+                'strength_area',
+                'leg_level',
+                'auto_state',
+                'auto_day',
+              ]) {
+                row.putIfAbsent(c, () => null);
+              }
             }
             // Vertrag archive.md 4.3: Archive bis Schema 13 haben die neuen
             // Spalten von Schema 14 nicht, der Leser setzt null.
@@ -326,6 +342,21 @@ void main() {
         };
         r['kind'] = kind;
         r['leg_level'] = level;
+      }
+      // Schema 22 (FR-0023, FR-0199): Merker 0/1 (1 nur mit hc_id), Bereich
+      // und Stufe, Stand und Ortstag prüft der Leser.
+      for (final (i, r) in db['manual_trainings']!.indexed) {
+        r['hc_auto'] = i % 2;
+      }
+      for (final n in ['health_exercises', 'health_planned_exercises']) {
+        for (final (i, r) in db[n]!.indexed) {
+          r['strength_area'] = ['legs', 'upper', null][i];
+          r['leg_level'] = ['light', null, null][i];
+          if (n == 'health_exercises') {
+            r['auto_state'] = ['adopted_unseen', 'declined', null][i];
+            r['auto_day'] = ['2026-11-01', '2026-11-02', null][i];
+          }
+        }
       }
       final handoff = FakeFileHandoff()..directory = dir.path;
       const password = 'synthetisches Testpasswort';

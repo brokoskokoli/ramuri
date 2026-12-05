@@ -69,7 +69,8 @@ Future<Uint8List> _collect(Stream<List<int>> s) async {
 }
 
 /// Schreibt das Archiv [path] als Schema 18 um: Manifest mit Schema 18, an
-/// `computed_values` ohne `preprocessing_version` (Form vor Schema 19).
+/// `computed_values` ohne `preprocessing_version` (Form vor Schema 19); ohne
+/// die Teile von Schema 22 (`hc_auto`, Kraftangaben, Abschnitt 36).
 Future<String> _asSchema18(String path, String out) async {
   final cipher = createArchiveCipher();
   final plain = await _collect(
@@ -83,14 +84,33 @@ Future<String> _asSchema18(String path, String out) async {
   )) {
     final m = jsonDecode(l) as Map<String, dynamic>;
     if (m['type'] == 'manifest') {
-      expect(m['schema_version'], 21);
+      expect(m['schema_version'], 22);
       m['schema_version'] = 18;
     } else if (m['type'] == 'section') {
       section = m['name'] as String;
-      // Abschnitt 35 (`morning_legs`) gibt es erst ab Schema 21.
-      if (section == 'morning_legs') continue;
+      // Abschnitt 35 (`morning_legs`) gibt es erst ab Schema 21, Abschnitt
+      // 36 (`health_planned_exercises`) erst ab Schema 22.
+      if (section == 'morning_legs' || section == 'health_planned_exercises') {
+        continue;
+      }
     } else if (m['type'] == 'end') {
       expect((m['rows'] as Map).remove('morning_legs'), 0);
+      expect((m['rows'] as Map).remove('health_planned_exercises'), 0);
+    } else if (m['type'] == 'row' && section == 'health_exercises') {
+      // Kraftangaben gibt es erst ab Schema 22.
+      final data = m['data'] as Map<String, dynamic>;
+      for (final c in const [
+        'rpe',
+        'strength_area',
+        'leg_level',
+        'auto_state',
+        'auto_day',
+      ]) {
+        expect(data.remove(c), isNull);
+      }
+    } else if (m['type'] == 'row' && section == 'manual_trainings') {
+      // Den Merker `hc_auto` gibt es erst ab Schema 22.
+      expect((m['data'] as Map).remove('hc_auto'), 0);
     } else if (m['type'] == 'row' && section == 'computed_values') {
       expect((m['data'] as Map).remove('preprocessing_version'), isNotNull);
       seen++;

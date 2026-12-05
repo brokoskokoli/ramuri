@@ -692,7 +692,7 @@ void main() {
               .data
               .values
               .single,
-          21,
+          22,
         );
         await s.database.validateDatabaseSchema();
         expect(await count(s, 'computed_values'), 6);

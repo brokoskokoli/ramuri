@@ -122,6 +122,7 @@ void main() {
       expect(t.kind, ManualTrainingKind.other);
       expect(t.duration, const Duration(minutes: 45));
       expect(t.rpe, 5);
+      expect(t.hcAuto, isFalse);
       expect(t.isoDay, '2026-06-17', reason: 'Standard ist heute');
 
       final id = list.single.id;
@@ -672,8 +673,10 @@ void main() {
           duration: const Duration(minutes: 50),
           rpe: 6,
           hcId: 'hc-test-2',
+          hcAuto: true,
         ),
       );
+      expect((await _stored(d)).single.training.hcAuto, isTrue);
       await _openHistory(tester);
       expect(text('manual_kind_${s.id}'), 'Kraft Beine/Hüfte · hart');
       await tapKey(tester, 'manual_training_${s.id}');
@@ -688,6 +691,11 @@ void main() {
       expect(now.id, s.id);
       expect(now.training.legLevel, LegTrainingLevel.light);
       expect(now.training.hcId, 'hc-test-2', reason: 'Herkunft bleibt');
+      expect(
+        now.training.hcAuto,
+        isFalse,
+        reason: 'von Hand geändert: nicht mehr automatisch übernommen',
+      );
       expect(text('manual_kind_${s.id}'), 'Kraft Beine/Hüfte · leicht');
 
       await tapKey(tester, 'manual_training_${s.id}');
@@ -792,6 +800,7 @@ void main() {
       expect(stored.training.kind, ManualTrainingKind.strengthUpper);
       expect(stored.training.legLevel, isNull);
       expect(stored.training.hcId, 'hc-test-3');
+      expect(stored.training.hcAuto, isFalse);
       expect(stored.training.isoDay, '2026-06-16');
       expect(key('health_taken'), findsOneWidget);
       expect(key('health_take'), findsNothing);
@@ -845,6 +854,7 @@ void main() {
       expect(t.kind, ManualTrainingKind.strengthLegs);
       expect(t.legLevel, LegTrainingLevel.hard);
       expect(t.hcId, 'hc-test-4');
+      expect(t.hcAuto, isFalse);
     });
 
     testWidgets('Verlauf Englisch: Kraftarten mit Stufe', (tester) async {

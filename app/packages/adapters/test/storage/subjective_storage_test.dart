@@ -279,7 +279,7 @@ void main() {
     };
 
     test('Felder gleich, leg_level NULL, Indizes und Zähler bleiben, '
-        'Schema = Dump v21', () async {
+        'Schema = Dump v22', () async {
       final verifier = SchemaVerifier(GeneratedHelper());
       final v19 = await verifier.schemaAt(19);
       v19.rawDatabase
@@ -292,7 +292,7 @@ void main() {
         ..execute('DELETE FROM manual_trainings WHERE id = 9');
       final db = AppDatabase(v19.newConnection());
       addTearDown(db.close);
-      await verifier.migrateAndValidate(db, 21);
+      await verifier.migrateAndValidate(db, 22);
 
       expect(await rows(db), [
         '3|2030-01-04|run|2700|4||',
@@ -392,7 +392,7 @@ void main() {
             .data
             .values
             .single,
-        21,
+        22,
       );
       await db1.validateDatabaseSchema();
       expect(await rows(db1), [
@@ -423,7 +423,7 @@ void main() {
   });
 
   group('Migration von Schema 4 mit Bestandsdaten', () {
-    test('Daten bleiben, neue Tabellen leer und benutzbar, Schema = Dump v21', () async {
+    test('Daten bleiben, neue Tabellen leer und benutzbar, Schema = Dump v22', () async {
       final verifier = SchemaVerifier(GeneratedHelper());
       final v4 = await verifier.schemaAt(4);
       v4.rawDatabase
@@ -449,7 +449,7 @@ void main() {
       // Bis zum aktuellen Stand: Schritt 9 legt `runs.mode` mit der Definition
       // der App an (samt 'sport'), die Zwischenstände 10–17 gleichen dem Dump
       // daher nicht; erst Schritt 17 baut `runs` passend um.
-      await verifier.migrateAndValidate(db, 21);
+      await verifier.migrateAndValidate(db, 22);
 
       expect(await count(db, 'runs'), 1);
       final pre = await db
@@ -532,7 +532,7 @@ void main() {
             .data
             .values
             .single,
-        21,
+        22,
       );
       await db1.validateDatabaseSchema();
     });
@@ -724,7 +724,7 @@ void main() {
 
   group('Migration 20 -> 21: morning_legs (alte Daten, neue Version)', () {
     test('Daten der Vorversion bleiben, neue Tabelle leer, '
-        'Schema = Dump v21', () async {
+        'Schema = Dump v22', () async {
       final verifier = SchemaVerifier(GeneratedHelper());
       final v20 = await verifier.schemaAt(20);
       v20.rawDatabase
@@ -738,7 +738,7 @@ void main() {
         );
       final db = AppDatabase(v20.newConnection());
       addTearDown(db.close);
-      await verifier.migrateAndValidate(db, 21);
+      await verifier.migrateAndValidate(db, 22);
       expect(await count(db, 'morning_legs'), 0);
       expect(
         [
@@ -788,7 +788,7 @@ void main() {
             .data
             .values
             .single,
-        21,
+        22,
       );
       await db1.validateDatabaseSchema();
       expect((await s1.manualTrainings.list()).single.training.rpe, 4);

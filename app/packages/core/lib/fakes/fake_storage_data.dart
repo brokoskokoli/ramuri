@@ -213,6 +213,7 @@ class FakeStorageData {
     subjective.clear();
     legFeelings.clear();
     manualTrainings.clear();
+    health.clear();
     profile = const ProfileRecord();
     settings.clear();
     devices.clear();
