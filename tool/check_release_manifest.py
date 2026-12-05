@@ -48,7 +48,7 @@ FORBIDDEN = (
 HEALTH_PREFIX = "android.permission.health."
 HEALTH_READ = frozenset(HEALTH_PREFIX + n for n in (
     "READ_EXERCISE", "READ_HEART_RATE", "READ_RESTING_HEART_RATE", "READ_HEART_RATE_VARIABILITY", "READ_SLEEP",
-    "READ_VO2_MAX"))
+    "READ_VO2_MAX", "READ_PLANNED_EXERCISE"))
 BOOT_PERMISSION = "android.permission.RECEIVE_BOOT_COMPLETED"
 RECORDING_SERVICE = PACKAGE + ".RecordingService"
 HEALTH_SERVICE_PERMISSION = "android.permission.FOREGROUND_SERVICE_HEALTH"
@@ -291,7 +291,7 @@ def check_health(perms, application):
 
 
 def check_health_connect(perms):
-    """Genau die sechs Health-Connect-Leserechte; kein Schreib-, Hintergrund- oder Verlaufsrecht, kein weiteres."""
+    """Genau die sieben Health-Connect-Leserechte; kein Schreib-, Hintergrund- oder Verlaufsrecht, kein weiteres."""
     errors = []
     found = {p for p in perms if p.startswith(HEALTH_PREFIX)}
     for p in sorted(found - HEALTH_READ):

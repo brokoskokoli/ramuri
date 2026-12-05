@@ -1,8 +1,9 @@
 package io.github.brokoskokoli.ramuri
 
 /**
- * Die sechs Datenarten aus ADR-0007 Punkt 2 mit ihrem Leserecht. Mehr gibt es nicht: Schreibrechte,
- * Hintergrundlesen und alte Daten (READ_HEALTH_DATA_HISTORY) kommen hier nicht vor.
+ * Die sieben Datenarten aus ADR-0007 Punkt 2 mit ihrem Leserecht. Mehr gibt es nicht: Schreibrechte,
+ * Hintergrundlesen und alte Daten (READ_HEALTH_DATA_HISTORY) kommen hier nicht vor. Geplante Einheiten
+ * ([PLANNED_EXERCISE]) gibt es nur, wenn das Gerät die Funktion hat ([HealthSource.plannedExerciseAvailable]).
  */
 enum class HealthKind(val key: String, val permission: String) {
     EXERCISE("exercise", "android.permission.health.READ_EXERCISE"),
@@ -10,7 +11,8 @@ enum class HealthKind(val key: String, val permission: String) {
     RESTING_HEART_RATE("resting_heart_rate", "android.permission.health.READ_RESTING_HEART_RATE"),
     HRV_RMSSD("hrv_rmssd", "android.permission.health.READ_HEART_RATE_VARIABILITY"),
     SLEEP("sleep", "android.permission.health.READ_SLEEP"),
-    VO2_MAX("vo2_max", "android.permission.health.READ_VO2_MAX");
+    VO2_MAX("vo2_max", "android.permission.health.READ_VO2_MAX"),
+    PLANNED_EXERCISE("planned_exercise", "android.permission.health.READ_PLANNED_EXERCISE");
 
     companion object {
         fun fromKey(key: String?): HealthKind? = values().firstOrNull { it.key == key }
@@ -28,6 +30,9 @@ interface HealthSource {
     /** "available", "update_required" oder "unavailable". */
     fun sdkStatus(): String
     fun grantedPermissions(): Set<String>
+
+    /** Ob das Gerät geplante Einheiten kennt (`FEATURE_PLANNED_EXERCISE`); `false` auch, wenn die Abfrage scheitert. */
+    fun plannedExerciseAvailable(): Boolean
     fun readPage(kind: HealthKind, fromMs: Long, toMs: Long, pageToken: String?, pageSize: Int): HealthPage
 }
 
@@ -47,11 +52,18 @@ class HealthReader(
 
     fun sdkStatus(): String = source.sdkStatus()
 
-    /** Nur die sechs Arten dieses Adapters; fremde Rechte der Quelle werden nicht weitergereicht. */
+    /** Nur die sieben Arten dieses Adapters; fremde Rechte der Quelle werden nicht weitergereicht. */
     fun grantedKeys(): List<String> {
         val granted = source.grantedPermissions()
         return HealthKind.values().filter { it.permission in granted }.map { it.key }
     }
+
+    /**
+     * Schlüssel der Arten, die das Gerät unterstützt: die sechs bisherigen immer, `planned_exercise` nur mit der Funktion
+     * (ADR-0007, Nachtrag 2026-12-04).
+     */
+    fun supportedKeys(): List<String> =
+        HealthKind.values().filter { it != HealthKind.PLANNED_EXERCISE || source.plannedExerciseAvailable() }.map { it.key }
 
     fun read(kindKey: String?, fromMs: Long?, toMs: Long?, pageToken: String?, pageSize: Int?): HealthPage {
         val kind = HealthKind.fromKey(kindKey) ?: throw HealthReadException("bad_arguments")
@@ -61,6 +73,9 @@ class HealthReader(
             throw HealthReadException("bad_arguments")
         }
         if (kind.permission !in source.grantedPermissions()) throw HealthReadException("permission_missing")
+        if (kind == HealthKind.PLANNED_EXERCISE && !source.plannedExerciseAvailable()) {
+            throw HealthReadException("unavailable")
+        }
         throttle()
         val size = (pageSize ?: DEFAULT_PAGE_SIZE).coerceIn(1, MAX_PAGE_SIZE)
         return source.readPage(kind, fromMs, toMs, pageToken?.takeIf { it.isNotEmpty() }, size)
