@@ -345,7 +345,7 @@ void main() {
           findsOneWidget,
         );
         expect(_key('readiness_detail_model'), findsOneWidget);
-        expect(_text('readiness_detail_model'), contains('readiness v1'));
+        expect(_text('readiness_detail_model'), contains('readiness v2'));
         expect(
           find.text(de ? 'Entwicklermodus aktiv' : 'Developer mode active'),
           findsNothing,

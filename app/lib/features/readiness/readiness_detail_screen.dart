@@ -41,7 +41,7 @@ class ReadinessActions {
 /// `design/screens/readiness/Detail.dc.html`): Zahl oder eingeschränkte
 /// Einschätzung, Zustand, Bänderskala, Datenlage mit Grund (PAR-159),
 /// Ursachen (PAR-172), Faktoren mit Quelle, Gewicht und Teilwert, fehlende
-/// Faktoren, markierte Tatsachen (PAR-171K) und das Modell `readiness v1`.
+/// Faktoren, markierte Tatsachen (PAR-171K) und das Modell `readiness` in Version [readinessMethodVersion].
 /// Beschreibt Daten, stellt keine Diagnose; der Entwicklermodus kennzeichnet
 /// nichts (K62 Punkt 6), nur der unauffällige Hinweis steht da.
 class ReadinessDetailScreen extends StatefulWidget {
@@ -325,7 +325,7 @@ class _ReadinessDetailScreenState extends State<ReadinessDetailScreen> {
                   Text(l.readinessWhereFromText),
                   const SizedBox(height: 8),
                   Text(
-                    l.readinessWhereFromSources,
+                    l.readinessWhereFromSources(readinessMethodVersion),
                     key: const Key('readiness_detail_model'),
                     style: _muted(context),
                   ),
