@@ -4,10 +4,10 @@
 // im Betrieb. Szenarien in Reihenfolge, jedes baut auf dem Stand des vorigen auf:
 //  1 Basisstufe: kein Gesundheitsdatum, Warnsignal als Ausloeser, Stufe auf der Karte
 //  2 Entwicklermodus aus + gespeicherte Morgenmessungen: erweiterte Stufe
-//    (Kamera-Ruhepuls und -RMSSD zaehlen fuer alle, DEC-0079)
+//    (Kamera-Ruhepuls und -RMSSD zaehlen fuer alle, DEC-0080)
 //  3 Entwicklermodus an: erweiterte Stufe (Kamera), Warnsignal vor der Einschaetzung,
 //    Detailseite, Verlauf (Kamerareihen), Karten flackern beim Aufheben nicht
-//  4 Entwicklermodus wieder aus: weiter erweitert (DEC-0079)
+//  4 Entwicklermodus wieder aus: weiter erweitert (DEC-0080)
 //  5 Health-Connect-Reihen (Einwilligung HRV, Ruhepuls, Schlaf), feste Uhr 09:00
 //    Ortszeit, Entwicklermodus aus: Schlaf zaehlt (PAR-164), Detailseite,
 //    Verlauf mit Luecke (HC) neben den Kamerareihen
@@ -353,7 +353,7 @@ void main() {
 
     step('READINESS S2 morgenmessungen');
     // 2) Entwicklermodus aus, Morgenmessungen gespeichert: erweiterte Stufe,
-    // die Kamera-Tagesmessung gilt als validiert (DEC-0079).
+    // die Kamera-Tagesmessung gilt als validiert (DEC-0080).
     await t.runAsync(() async {
       await _dev(s, clock, false);
       await _seedCamera(s, d);
@@ -364,7 +364,7 @@ void main() {
     expect(
       has('readiness_card'),
       isTrue,
-      reason: 'S2 erweiterte Karte ohne Entwicklermodus (DEC-0079)',
+      reason: 'S2 erweiterte Karte ohne Entwicklermodus (DEC-0080)',
     );
     expect(has('readiness_basis_note'), isFalse, reason: 'S2 kein Basis-Satz');
     log('S2 ok');
@@ -459,7 +459,7 @@ void main() {
     log('S3 ok');
 
     step('READINESS S4 basis_wieder');
-    // 4) Entwicklermodus wieder aus: weiter erweitert (DEC-0079), Warnsignal
+    // 4) Entwicklermodus wieder aus: weiter erweitert (DEC-0080), Warnsignal
     // wieder gesetzt.
     await t.runAsync(() async {
       await _dev(s, clock, false);
@@ -471,7 +471,7 @@ void main() {
     expect(
       has('readiness_card'),
       isTrue,
-      reason: 'S4 erweitert ohne Entwicklermodus (DEC-0079)',
+      reason: 'S4 erweitert ohne Entwicklermodus (DEC-0080)',
     );
     expect(has('readiness_basis_note'), isFalse, reason: 'S4 kein Basis-Satz');
     log('S4 ok');
@@ -554,7 +554,7 @@ void main() {
         if (k.startsWith('hc_')) k,
     ];
     expect(hcKeys.length, 2, reason: 'S5 zwei HC-Reihen (HRV, Ruhepuls)');
-    // Die Kamerareihen stehen ohne Entwicklermodus daneben (DEC-0079).
+    // Die Kamerareihen stehen ohne Entwicklermodus daneben (DEC-0080).
     expect(
       keys5.where((k) => k.startsWith('camera_')).length,
       2,

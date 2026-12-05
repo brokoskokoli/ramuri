@@ -188,7 +188,7 @@ const _hrFailed = {
 };
 
 /// Kamera mit übergebenem Stand: Ruhepuls „nicht bestanden“ (gesperrt,
-/// markiert), lnRMSSD bestanden. Mit dem Standardstand (DEC-0079) gibt es
+/// markiert), lnRMSSD bestanden. Mit dem Standardstand (DEC-0080) gibt es
 /// keine Markierung; die Zweige bleiben für einen anderen Stand. Zeitrauschen
 /// 12 ms (über PAR-160K): keine Kamera-RMSSD, also kein HRV-Faktor.
 ReadinessSnapshot _marked() {

@@ -55,7 +55,7 @@ void main() {
           );
           final name = '${supine.name} ${posture.name} dev=$dev';
           test('HRV $name', () {
-            // Kein Opt-in mehr (DEC-0079 V2): bestanden zählt.
+            // Kein Opt-in mehr (DEC-0080 V2): bestanden zählt.
             final expected = dev || supine == P;
             final r = rel.forFactor(ReadinessFactor.hrv);
             expect(r.released, expected);
@@ -117,7 +117,7 @@ void main() {
             }
           }
         }
-        // Standardstand (bestanden, DEC-0079) ohne Entwicklermodus: beide
+        // Standardstand (bestanden, DEC-0080) ohne Entwicklermodus: beide
         // Faktoren zählen, ohne Markierung.
         const rel = CameraRelease(developerMode: false);
         final all = series(RestingPosture.lying);
@@ -139,7 +139,7 @@ void main() {
       expect(rel.isReleased(r), isFalse);
     });
 
-    test('bestanden: keine Markierung, nicht je Haltung (DEC-0079 V2)', () {
+    test('bestanden: keine Markierung, nicht je Haltung (DEC-0080 V2)', () {
       final rel = CameraRelease(developerMode: false, state: st());
       expect(rel.forFactor(ReadinessFactor.hrv).mark, MorningRmssdMark.none);
       for (final p in RestingPosture.values) {

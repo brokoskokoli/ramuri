@@ -41,7 +41,7 @@ const int readinessFewMeasurementsBelow = 5;
 
 /// NFR-0001: Methode und Version des Gesamtmodells (Gewichte, Teilskalen,
 /// Kappung, Bänder, Entscheidung Zahl/Einschätzung) und damit der Tageswerte
-/// aus der Tagesmessung, die darin eingehen. Version 2 (DEC-0079): Kamera-RMSSD
+/// aus der Tagesmessung, die darin eingehen. Version 2 (DEC-0080): Kamera-RMSSD
 /// zählt ohne Opt-in, und die RMSSD-Qualitätsgrenze PAR-160K ist Zeitrauschen
 /// ≤ 8 ms statt ≤ 25 ms, auch für gespeicherte Messungen.
 const String readinessMethod = 'readiness';

@@ -1107,7 +1107,7 @@ void main() {
           ValidationQuantity.restingHr: ValidationState.passed,
           ValidationQuantity.lnRmssdSupine: ValidationState.passed,
         };
-        // Standardstand bestanden (DEC-0079 V2): ohne Modus keine
+        // Standardstand bestanden (DEC-0080 V2): ohne Modus keine
         // Markierung, auch mit gespeichertem früheren Opt-in-Wert.
         final o = await _Rig.make(state: passed);
         await o.show(tester, dark: dark);

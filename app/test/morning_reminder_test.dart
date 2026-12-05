@@ -19,7 +19,7 @@ import 'helpers/local_clock.dart';
 final _clock = LocalFakeClock(DateTime(2026, 11, 15, 5));
 
 // Übergebener Stand vor der Validierung; der Standardstand ist bestanden
-// (DEC-0079), die Zweige bleiben für einen anderen Stand.
+// (DEC-0080), die Zweige bleiben für einen anderen Stand.
 const _notChecked = {
   ValidationQuantity.restingHr: ValidationState.notChecked,
   ValidationQuantity.lnRmssdSupine: ValidationState.notChecked,
@@ -188,7 +188,7 @@ void main() {
     expect(sched.morningScheduleCount, 0);
   });
 
-  testWidgets('Standardstand (DEC-0079): ohne Entwicklermodus geplant', (
+  testWidgets('Standardstand (DEC-0080): ohne Entwicklermodus geplant', (
     tester,
   ) async {
     final (_, sched, _) = await onTrend(tester, dev: false, enabled: true);

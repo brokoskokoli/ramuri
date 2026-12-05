@@ -20,7 +20,7 @@ class _Texts implements MorningReminderTexts {
 const _validated = {ValidationQuantity.lnRmssdSupine: ValidationState.passed};
 
 // Übergebener Stand vor der Validierung: Die Zweige bleiben für einen
-// späteren anderen Stand erhalten (Standardstand ist bestanden, DEC-0079).
+// späteren anderen Stand erhalten (Standardstand ist bestanden, DEC-0080).
 const _notChecked = {
   ValidationQuantity.restingHr: ValidationState.notChecked,
   ValidationQuantity.lnRmssdSupine: ValidationState.notChecked,
@@ -104,7 +104,7 @@ void main() {
     expect(scheduler.morningAt, isNull);
   });
 
-  test('Standardstand (DEC-0079): ohne Entwicklermodus geplant', () async {
+  test('Standardstand (DEC-0080): ohne Entwicklermodus geplant', () async {
     await MorningReminderSettings(enabled: true)
         .save(session.settings, at: clock.now());
     await SettingsDeveloperModeStore(session.settings, clock).set(false);

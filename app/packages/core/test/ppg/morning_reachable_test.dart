@@ -10,16 +10,16 @@ void main() {
     q: s,
   };
 
-  test('heutiger Stand: bestanden (DEC-0079), Verfahren camera-ppg v7', () {
+  test('heutiger Stand: bestanden (DEC-0080), Verfahren camera-ppg v7', () {
     // Bestanden nach Entscheidung des Maintainers; der Stand bleibt bei neuen
-    // Verfahrensversionen bestehen (DEC-0079 V3).
+    // Verfahrensversionen bestehen (DEC-0080 V3).
     expect(ppgMethod, 'camera-ppg');
     expect(ppgMethodVersion, 7);
     expect(ppgValidationState, {
       ValidationQuantity.restingHr: ValidationState.passed,
       ValidationQuantity.lnRmssdSupine: ValidationState.passed,
     });
-    // FR-0215, DEC-0079: für alle erreichbar, neue Messungen ohne Merkmal.
+    // FR-0215, DEC-0080: für alle erreichbar, neue Messungen ohne Merkmal.
     expect(morningMeasurementReachable(developerMode: false), isTrue);
     expect(morningMeasurementReachable(developerMode: true), isTrue);
     expect(measuredBeforeValidation(), isFalse);

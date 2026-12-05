@@ -20,10 +20,10 @@ class CameraFactorRelease {
 ///
 /// Entwicklermodus: Ruhepuls und RMSSD immer freigegeben, ohne Markierung; das
 /// Merkmal „vor der Validierung gemessen“ spielt keine Rolle. Sonst: RMSSD bei
-/// Stand „bestanden“, ohne Opt-in (DEC-0079 V2), für beide Haltungen gleich
+/// Stand „bestanden“, ohne Opt-in (DEC-0080 V2), für beide Haltungen gleich
 /// (K67); Ruhepuls bei „nicht geprüft“, „bestanden“ und „eingeschränkt“, nur
 /// bei „nicht bestanden“ gesperrt (Markierung „ungenauer als erwartet“). Mit
-/// dem Standardstand (bestanden, DEC-0079) ist die Sperre aufgehoben.
+/// dem Standardstand (bestanden, DEC-0080) ist die Sperre aufgehoben.
 class CameraRelease {
   const CameraRelease({
     required this.developerMode,

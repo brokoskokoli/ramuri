@@ -69,7 +69,7 @@ void pageTests() {
     await _pumpAll(tester);
     expect(find.widgetWithText(AppBar, 'Entwicklereinstellungen'), findsOne);
     expect(find.text('Entwicklermodus'), findsOneWidget);
-    // Zweck des Modus nach DEC-0079 V5: Optimierung, nicht Freischaltung.
+    // Zweck des Modus nach DEC-0080 V5: Optimierung, nicht Freischaltung.
     expect(
       find.text(
         'Optimierung der Kamera-Messung: Kamerawahl, Bildverarbeitung, '

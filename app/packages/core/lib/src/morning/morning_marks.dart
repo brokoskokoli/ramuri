@@ -3,7 +3,7 @@ import '../ppg/validation_status.dart';
 /// Markierung des Kamera-RMSSD auf der Seite Tageswerte (K-1, PAR-171K und
 /// Validierungssperre). Es gibt einen Stand für das Verfahren, keinen je
 /// Haltung (K67). Bei „bestanden“ zählt die Kamera-RMSSD für alle ohne Opt-in
-/// und ohne Kennzeichnung (DEC-0079 V2).
+/// und ohne Kennzeichnung (DEC-0080 V2).
 enum MorningRmssdMark {
   /// Keine Markierung (lnRMSSD bestanden oder Entwicklermodus).
   none,
@@ -30,7 +30,7 @@ class MorningTrendMarks {
 }
 
 /// Markierungen aus dem Stand des Verfahrens, für beide Haltungen gleich (K67).
-/// Im Entwicklermodus und bei lnRMSSD „bestanden“ keine Markierung (DEC-0079
+/// Im Entwicklermodus und bei lnRMSSD „bestanden“ keine Markierung (DEC-0080
 /// V2); die Zweige für „eingeschränkt“, „nicht bestanden“ und „nicht geprüft“
 /// gelten nur für einen übergebenen anderen Stand.
 MorningTrendMarks morningTrendMarks({

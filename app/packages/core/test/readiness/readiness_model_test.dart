@@ -658,7 +658,7 @@ void main() {
       expect(dev.state, isNot(ReadinessState.insufficient));
       expect(dev.hasFreshMeasurement, isTrue);
     });
-    test('Standardstand (DEC-0079): ohne Entwicklermodus zählt Kamera-RMSSD '
+    test('Standardstand (DEC-0080): ohne Entwicklermodus zählt Kamera-RMSSD '
         'wie im Entwicklermodus (FR-0109, FR-0215)', () {
       final std = calc(camIn(const CameraRelease(developerMode: false)));
       final dev = calc(camIn(const CameraRelease(developerMode: true)));
@@ -862,7 +862,7 @@ void main() {
       }
       // Nur bei freigeschalteter Morgenmessung (supine bestanden) gibt es
       // überhaupt Tatsachen (K62 Punkt 1); markiert ist dann nur der Ruhepuls
-      // bei „nicht bestanden“ (RMSSD ohne Kennzeichnung, DEC-0079 V2).
+      // bei „nicht bestanden“ (RMSSD ohne Kennzeichnung, DEC-0080 V2).
       expect(marked, greaterThan(5));
     });
 
@@ -871,7 +871,7 @@ void main() {
       for (var seed = 0; seed < 200; seed++) {
         final rnd = Random(seed);
         // lnRMSSD nie „bestanden“: HRV nie frei (übergebener Stand; der
-        // Standardstand ist bestanden, DEC-0079).
+        // Standardstand ist bestanden, DEC-0080).
         final locked = [
           for (final v in ValidationState.values)
             if (v != ValidationState.passed) v,

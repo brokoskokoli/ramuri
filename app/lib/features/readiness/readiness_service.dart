@@ -122,10 +122,7 @@ class ReadinessService {
       session.settings,
       clock,
     ).read();
-    final release = CameraRelease(
-      developerMode: dev,
-      state: validationState,
-    );
+    final release = CameraRelease(developerMode: dev, state: validationState);
 
     final health = session is HealthStorage
         ? (session as HealthStorage).health

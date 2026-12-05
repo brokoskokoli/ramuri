@@ -6,7 +6,7 @@
 //  1 Health Connect (Debug-Quelle): Einwilligung fuer HRV, Ruhepuls und Schlaf,
 //    "Jetzt abrufen": nur diese Arten gespeichert, Einheit bleibt hart
 //    ("Heute" zeigt schon ohne Entwicklermodus die Karte "Erholung", die
-//    Kamera-Reihe zaehlt fuer alle, DEC-0079)
+//    Kamera-Reihe zaehlt fuer alle, DEC-0080)
 //  2 Entwicklermodus ueber zehn Tipps auf die Version (fuer die Gurt-Paare)
 //  3 Modus "adaptiv" im Plan: ohne heutige Messung keine Aenderung
 //  4 Test-Gurt mit RR verbinden, Morgenmessung mit Fake-Kamera ueber die Karte
@@ -183,7 +183,7 @@ Future<PlanUnit> _waitUnit(
 }
 
 /// "Heute" mit der Karte "Erholung" (erweiterte Stufe): die Kamera-Reihe der
-/// Vortage zaehlt mit und ohne Entwicklermodus (DEC-0079).
+/// Vortage zaehlt mit und ohne Entwicklermodus (DEC-0080).
 Future<void> _onHome(WidgetTester t) async {
   await waitFor(t, () => has('home_overview'), 'Heute');
   await waitFor(t, () => has('readiness_card'), 'Karte Erholung');
@@ -329,7 +329,7 @@ void main() {
         ).setAuto(const PpgCameraRef('0')),
       );
       await startApp(t, w);
-      // Ohne Entwicklermodus zaehlt die Kamera-Reihe schon (DEC-0079).
+      // Ohne Entwicklermodus zaehlt die Kamera-Reihe schon (DEC-0080).
       await _onHome(t);
 
       step('M3 S1 health_connect');

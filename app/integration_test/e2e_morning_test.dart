@@ -1,7 +1,7 @@
 // E2E: Morgenmessung (FR-0215/0217, WP33) mit Fake-Kamera (DebugTestPpgCamera,
 // Zeitraffer 30) und Test-Sensor mit RR (DebugTestSensor sendRr). Ein Ablauf,
 // weil die Schritte aufeinander aufbauen (Entwicklermodus, Messungen des Tages):
-// 1 ohne Entwicklermodus Karte und Einstieg (DEC-0079), aber keine
+// 1 ohne Entwicklermodus Karte und Einstieg (DEC-0080), aber keine
 // Entwicklereinstellungen, 3 die erste Messung zeigt die
 // Kamerasuche vor der Ruhephase (FR-0220, volle Ruhephase danach), 2 neun Tipps nein / zehn ja, 3 liegend und
 // sitzend: beide gespeichert, aber nur die erste gueltige des Morgens zaehlt
@@ -28,9 +28,9 @@
 // Diagnose-Schalter Rauschunterdrueckung aus -> Morgenmessung -> Messpaare-CSV
 // mit Schalter und raw_isp je Bild -> Schalter aus (FR-0217), 8
 // Entwicklermodus aus -> Entwicklereinstellungen weg, Karte und Einstieg
-// bleiben (DEC-0079), 9 ohne Entwicklermodus: Messung ueber den Einstieg mit
+// bleiben (DEC-0080), 9 ohne Entwicklermodus: Messung ueber den Einstieg mit
 // Fake-Kamera (Zeitrauschen unter 8 ms, PAR-160K) -> Morgenwerte zeigen RMSSD
-// ohne Kennzeichnung und ohne Hinweis auf den Entwicklermodus (DEC-0079 V2).
+// ohne Kennzeichnung und ohne Hinweis auf den Entwicklermodus (DEC-0080 V2).
 // Nur Zaehler und Marken in der Ausgabe.
 // Mit E2E_SHOTS=1 sh tool/ci_e2e.sh macht der Host bei "E2E_.. SHOT <name>" ein Bildschirmfoto (shot in support/e2e_support.dart).
 import 'dart:async';
@@ -854,7 +854,7 @@ void main() {
 
     step('MORNING S1 ohne_entwicklermodus');
     // 1) ohne Entwicklermodus: Karte und Eintrag (die Tagesmessung gilt als
-    // validiert, DEC-0079), aber keine Entwicklereinstellungen. Das gilt erst,
+    // validiert, DEC-0080), aber keine Entwicklereinstellungen. Das gilt erst,
     // wenn Heute steht und der Einstieg seinen Zustand geladen hat.
     expect(
       (await t.runAsync(
@@ -1573,7 +1573,7 @@ void main() {
 
     step('MORNING S8 entwicklermodus_aus');
     // 8) Entwicklermodus aus: Seite zu, Entwicklereinstellungen weg; Karte und
-    // Eintrag der Tagesmessung bleiben (DEC-0079).
+    // Eintrag der Tagesmessung bleiben (DEC-0080).
     await tapKey(t, 'about_dev_switch');
     await waitFor(
       t,
@@ -1609,7 +1609,7 @@ void main() {
     step('MORNING S9 ohne_entwicklermodus_messen');
     // 9) ohne Entwicklermodus messen: die Fake-Kamera liefert eine gueltige
     // Messung mit Zeitrauschen unter 8 ms (PAR-160K); gespeichert mit RMSSD und
-    // ohne Merkmal „vor der Validierung gemessen“ (DEC-0079).
+    // ohne Merkmal „vor der Validierung gemessen“ (DEC-0080).
     final list9 = await stored(t, s);
     final before9 = {
       for (final m in list9) m.measuredAt.microsecondsSinceEpoch,
@@ -1637,7 +1637,7 @@ void main() {
     expect(m9.beforeValidation, isFalse, reason: 'S9 nach der Validierung');
     await closeResultToOverview(t, 'S9');
     // Morgenwerte: RMSSD steht ohne Kennzeichnung, kein Hinweis auf den
-    // Entwicklermodus, kein Opt-in-Schalter (DEC-0079 V2).
+    // Entwicklermodus, kein Opt-in-Schalter (DEC-0080 V2).
     await tapKey(t, 'overview_morning_values');
     await waitFor(t, () => has('morning_legend'), 'S9 Morgenwerte');
     await waitFor(t, () => has('morning_rmssd_card'), 'S9 RMSSD-Karte');

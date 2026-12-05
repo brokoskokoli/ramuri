@@ -147,7 +147,7 @@ void main() {
       expect(build(meas(bpm: 120.1)), isNull);
     });
 
-    test('RMSSD-Qualitätsgrenze je Messung (PAR-160K, DEC-0079 V4): 8,0 ms '
+    test('RMSSD-Qualitätsgrenze je Messung (PAR-160K, DEC-0080 V4): 8,0 ms '
         'gilt, 8,01 ms nicht', () {
       expect(morningRmssdTimingNoiseLimitMs, 8.0);
       final at = build(meas(noise: 8.0))!;
@@ -625,7 +625,7 @@ void main() {
       ValidationQuantity.lnRmssdSupine: s,
     };
     test(
-      'Standardstand (bestanden, DEC-0079): nein',
+      'Standardstand (bestanden, DEC-0080): nein',
       () => expect(build(meas())!.beforeValidation, isFalse),
     );
     for (final s in ValidationState.values) {
@@ -1158,7 +1158,7 @@ void main() {
         isEmpty,
       );
     });
-    test('ohne Entwicklermodus, Standardstand (DEC-0079): alles', () {
+    test('ohne Entwicklermodus, Standardstand (DEC-0080): alles', () {
       expect(visibleMorningMeasurements(all, developerMode: false), all);
     });
     test('Entwicklermodus: alles', () {

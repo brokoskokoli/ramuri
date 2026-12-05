@@ -210,7 +210,7 @@ void main() {
       tester,
     ) async {
       final s = await _session(dev: false);
-      // Ein gespeicherter früherer Opt-in-Wert wird ignoriert (DEC-0079 V2).
+      // Ein gespeicherter früherer Opt-in-Wert wird ignoriert (DEC-0080 V2).
       await s.settings.set('morning.camera_rmssd_optin', '0', at: _clock.now());
       await (s as MorningStorage).morning.add(_today());
       await _pump(
@@ -223,7 +223,7 @@ void main() {
       expect(find.text('48'), findsOneWidget);
       expect(find.byKey(const Key('morning_card_start')), findsNothing);
       expect(find.byKey(const Key('morning_dev_hint')), findsNothing);
-      // Standardstand (DEC-0079): ohne Modus keine Markierung, wie auf
+      // Standardstand (DEC-0080): ohne Modus keine Markierung, wie auf
       // Morgenwerte.
       expect(find.byKey(const Key('morning_card_rmssd_mark')), findsNothing);
       expect(find.textContaining('experimentell'), findsNothing);
@@ -531,7 +531,7 @@ void main() {
     expect(find.byKey(const Key('morning_card_start')), findsOneWidget);
   });
 
-  testWidgets('Übersicht: Standardstand (DEC-0079) zeigt den Eintrag ohne '
+  testWidgets('Übersicht: Standardstand (DEC-0080) zeigt den Eintrag ohne '
       'Entwicklermodus; Einschalten (Über) lässt ihn stehen', (tester) async {
     await started(tester);
     await tester.tap(find.byKey(const Key('home_overview')));
@@ -551,7 +551,7 @@ void main() {
     expect(find.byKey(const Key('overview_morning_values')), findsOneWidget);
   });
 
-  testWidgets('App, Standardstand (DEC-0079): ohne Entwicklermodus auf Heute '
+  testWidgets('App, Standardstand (DEC-0080): ohne Entwicklermodus auf Heute '
       'und in der Übersicht erreichbar, Ausschalten lässt den Einstieg '
       'stehen', (tester) async {
     final d = await started(tester);
@@ -578,7 +578,7 @@ void main() {
     expect(find.byKey(const Key('morning_card')), findsOneWidget);
     expect(find.text('Entwicklermodus aktiv'), findsOneWidget);
 
-    // Modus aus: Einstieg bleibt (DEC-0079 V5).
+    // Modus aus: Einstieg bleibt (DEC-0080 V5).
     await SettingsDeveloperModeStore(d.session.settings, d.clock).set(false);
     await tester.tap(find.byKey(const Key('home_overview')));
     await tester.pumpAndSettle();

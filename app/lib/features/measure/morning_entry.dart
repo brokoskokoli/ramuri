@@ -26,7 +26,7 @@ class MorningEntryState {
 
 /// Lädt Entwicklermodus und Messungen; `null`, wenn die Morgenmessung nicht
 /// erreichbar ist ([morningMeasurementReachable]: Entwicklermodus oder lnRMSSD
-/// liegend „bestanden“, mit dem Standardstand also immer, DEC-0079), kein Speicher für Morgenmessungen da ist oder das
+/// liegend „bestanden“, mit dem Standardstand also immer, DEC-0080), kein Speicher für Morgenmessungen da ist oder das
 /// Laden scheitert (dann fehlt der Einstieg still).
 Future<MorningEntryState?> loadMorningEntry({
   required StorageSession session,

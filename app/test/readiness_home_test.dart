@@ -626,7 +626,7 @@ void main() {
     });
 
     testWidgets('Messung gespeichert, Entwicklermodus aus, Standardstand '
-        '(DEC-0079): erweiterte Stufe, Kamera-HRV und -Ruhepuls zählen', (
+        '(DEC-0080): erweiterte Stufe, Kamera-HRV und -Ruhepuls zählen', (
       tester,
     ) async {
       final d = Device();
@@ -683,7 +683,7 @@ void main() {
         await _seedCamera(s);
         // Übergebener Stand: RMSSD liegend bestanden, Ruhepuls „nicht
         // bestanden“: die Ruhepulsreihe ist gesperrt und nur markierte
-        // Tatsache (nie in der Zahl); die HRV zählt (DEC-0079 V2).
+        // Tatsache (nie in der Zahl); die HRV zählt (DEC-0080 V2).
         final service = ReadinessService(
           session: s,
           clock: d.clock,
@@ -920,7 +920,7 @@ void main() {
       // Kleines Fenster: Der Aufheben-Knopf liegt am Ende der Liste. Fällt die
       // Erinnerung weg, wird die Liste kürzer, die Position springt zurück
       // und die Liste baut die Karten neu auf. Höhe 500 dp plus die Karte der
-      // Tagesmessung (rund 270 dp, seit DEC-0079 auch ohne Entwicklermodus).
+      // Tagesmessung (rund 270 dp, seit DEC-0080 auch ohne Entwicklermodus).
       tester.view.physicalSize = const Size(411, 770);
       await tester.pumpAndSettle();
       expect(_key('readiness_card'), findsOneWidget);
@@ -1214,11 +1214,11 @@ void main() {
     });
 
     testWidgets('Heute → Detailseite ohne Entwicklermodus, Standardstand '
-        '(DEC-0079): „Schlaf angeben“ steht da', (tester) async {
+        '(DEC-0080): „Schlaf angeben“ steht da', (tester) async {
       final d = Device();
       final s = await _preopen(d);
       // Zahl aus Health Connect ohne Schlaf; heutige Morgenmessung
-      // gespeichert und seit DEC-0079 auch ohne Entwicklermodus zulässig.
+      // gespeichert und seit DEC-0080 auch ohne Entwicklermodus zulässig.
       await _seedHealth(s, sleepDays: 0);
       await _grant(s, _allKinds);
       await _seedCamera(s);

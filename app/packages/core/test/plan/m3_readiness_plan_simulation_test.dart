@@ -16,7 +16,7 @@ import 'package:test/test.dart';
 // Woche ohne Uhr – laufen Tag für Tag durch Readiness (wie der
 // Readiness-Dienst der App die Eingaben baut) und Plan (Wochenprüfung und
 // Nachprüfung nach Import oder Morgenmessung). Das für jeden Validierungsstand
-// (nicht geprüft, bestanden – der Standardstand, DEC-0079 –, eingeschränkt,
+// (nicht geprüft, bestanden – der Standardstand, DEC-0080 –, eingeschränkt,
 // nicht bestanden), mit und ohne Entwicklermodus, bei „fix“ und „adaptiv“.
 //
 // Invarianten je Tag:

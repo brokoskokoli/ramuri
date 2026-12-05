@@ -225,7 +225,7 @@ void main() {
     test('gesperrte Kamera-HRV mit z: Grund hrvCameraLocked', () {
       // Mit einem übergebenen Stand ist die Kamera-HRV ohne Entwicklermodus
       // nie zugleich erreichbar und gesperrt; die Regel steht daher direkt an
-      // readinessLevelOf (Zweig bleibt für einen anderen Stand, DEC-0079).
+      // readinessLevelOf (Zweig bleibt für einen anderen Stand, DEC-0080).
       final sleepOnly = computeReadiness(
         ReadinessInputs(
           today: today,
@@ -250,7 +250,7 @@ void main() {
         contains(ReadinessLevelReasonCode.hrvCameraLocked),
       );
     });
-    test('Standardstand (DEC-0079): Kamera-HRV ohne Entwicklermodus nicht '
+    test('Standardstand (DEC-0080): Kamera-HRV ohne Entwicklermodus nicht '
         'gesperrt', () {
       final key = const MorningSeriesKey('H', 'M1');
       final i = ReadinessInputs(

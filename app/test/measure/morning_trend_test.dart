@@ -80,7 +80,7 @@ MorningMeasurement _outOfRange(double bpm) => buildMorningMeasurement(
 /// Nicht-Zählendes: zweite Messung heute (70), anderes Gerät, ältere als
 /// 14 Tage; mit [dev] eine unbrauchbare.
 /// [legacyOptIn] speichert den früheren Opt-in-Schlüssel der Kamera-RMSSD
-/// (seit DEC-0079 ohne Bedeutung, wird ignoriert).
+/// (seit DEC-0080 ohne Bedeutung, wird ignoriert).
 Future<StorageSession> _session({
   required bool dev,
   String? legacyOptIn,
@@ -242,8 +242,8 @@ void main() {
       });
     }
 
-    test('Standardstand (DEC-0079): ohne Entwicklermodus keine Markierung, '
-        'RMSSD zählt (DEC-0079 V2)', () {
+    test('Standardstand (DEC-0080): ohne Entwicklermodus keine Markierung, '
+        'RMSSD zählt (DEC-0080 V2)', () {
       final m = morningTrendMarks(developerMode: false);
       expect(m.rmssd, MorningRmssdMark.none);
       expect(m.rmssdLocked, isFalse);
@@ -440,7 +440,7 @@ void main() {
       for (final legacy in [null, '0', '1']) {
         testWidgets('Standardstand ohne Entwicklermodus ($mode, alter '
             'Opt-in-Wert $legacy): RMSSD ohne Markierung, kein Schalter '
-            '(DEC-0079 V2)', (tester) async {
+            '(DEC-0080 V2)', (tester) async {
           final s = await _session(dev: false, legacyOptIn: legacy);
           await _pump(tester, s, dark: dark);
           expect(find.byKey(const Key('morning_dev_hint')), findsNothing);

@@ -316,7 +316,7 @@ void main() {
       expect(r.missing, isNot(contains(ReadinessFactorId.hrv)));
     });
 
-    test('Standardstand (DEC-0079): Kamera-HRV ohne Entwicklermodus '
+    test('Standardstand (DEC-0080): Kamera-HRV ohne Entwicklermodus '
         'freigegeben, ohne Opt-in', () {
       const release = CameraRelease(developerMode: false);
       final r = _run([..._history(1, 20), _m(_today)], release: release);

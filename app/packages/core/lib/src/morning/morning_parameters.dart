@@ -8,7 +8,7 @@ const int morningRestSeconds = 120;
 const int morningMeasureSeconds = 60;
 
 /// PAR-160K: RMSSD-Qualitätsgrenze, Zeitrauschen der Schlagzeitpunkte höchstens
-/// so viel (ms, die Grenze selbst gilt; DEC-0079 V4). Gilt je Messung, auch im
+/// so viel (ms, die Grenze selbst gilt; DEC-0080 V4). Gilt je Messung, auch im
 /// Entwicklermodus, beim Bauen einer neuen Messung und beim Zählen gespeicherter
 /// Messungen (auch älterer Verfahrensversionen). Ein eigener Parameter neben
 /// `ppgLimitedTimingNoiseMs` (Stufe "gut", 25 ms), die unverändert bleibt.

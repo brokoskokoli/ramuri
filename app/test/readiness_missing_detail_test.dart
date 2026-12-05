@@ -19,7 +19,7 @@ import 'package:running_app/ui/ui.dart';
 
 const _offset = Duration(hours: 1);
 
-// Übergebener Stand vor der Validierung (Standardstand bestanden, DEC-0079).
+// Übergebener Stand vor der Validierung (Standardstand bestanden, DEC-0080).
 const _notChecked = {
   ValidationQuantity.restingHr: ValidationState.notChecked,
   ValidationQuantity.lnRmssdSupine: ValidationState.notChecked,
@@ -607,7 +607,7 @@ void main() {
         expect(_text('readiness_text'), isNot(contains(sleptAbout(7))));
       });
 
-      testWidgets('Standardstand (DEC-0079): ohne Entwicklermodus zählt die '
+      testWidgets('Standardstand (DEC-0080): ohne Entwicklermodus zählt die '
           'Kamera-RMSSD', (tester) async {
         final env = (await tester.runAsync(
           () => _env(today: true, dev: false, history: 30),

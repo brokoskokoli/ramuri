@@ -79,7 +79,7 @@ DeviationResult healthConnectRestingHrDeviation({
 /// RMSSD der Messung, wenn sie für die Reihe zählt (PAR-160K): Qualität „gut“,
 /// Zeitrauschen bekannt und höchstens [morningRmssdTimingNoiseLimitMs],
 /// Bereich 1–200 ms. Der Bau einer neuen Messung prüft das schon; gespeicherte
-/// Messungen mit RMSSD unter einer früheren, lascheren Grenze (bis DEC-0079
+/// Messungen mit RMSSD unter einer früheren, lascheren Grenze (bis DEC-0080
 /// 25 ms) verlieren hier beim Zählen ihre RMSSD, der gespeicherte Wert bleibt.
 /// Für Trends, Readiness und Plan die einzige Quelle der Kamera-RMSSD.
 double? cameraRmssdValue(MorningMeasurement m) {
