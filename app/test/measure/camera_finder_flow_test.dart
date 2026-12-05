@@ -45,6 +45,7 @@ class _Env {
     WidgetTester t, {
     PpgCamera? camera,
     bool developerMode = false,
+    bool diagnosticsOff = false,
     PpgCameraRef? manual,
     PpgCameraRef? auto,
   }) async {
@@ -58,6 +59,12 @@ class _Env {
         const ProfileRecord(maxHeartRateBpm: 190, restingHeartRateBpm: 60),
       );
       await SettingsDeveloperModeStore(s.settings, clock).set(developerMode);
+      if (diagnosticsOff) {
+        final store = SettingsPpgCameraDiagnosticsStore(s.settings, clock);
+        for (final d in PpgCameraDiagnostic.values) {
+          await store.set(d, on: false);
+        }
+      }
       final choice = SettingsPpgCameraChoiceStore(s.settings, clock);
       await choice.setManual(manual);
       await choice.setAuto(auto);
@@ -354,5 +361,35 @@ void main() {
     expect(e.debug.startedCameras, isEmpty);
     await _back(t);
     await _end(t);
+  });
+
+  group('Bildverarbeitung der Vorschau (FR-0220, FR-0217)', () {
+    testWidgets('ohne Entwicklermodus: Standard', (t) async {
+      final e = await _Env.make(t, diagnosticsOff: true);
+      await e.pumpProfile(t);
+      await _startResting(t);
+      expect(_finder, findsOneWidget);
+      expect(e.debug.previewDiagnosticsRequests, isNotEmpty);
+      for (final d in e.debug.previewDiagnosticsRequests) {
+        expect(d, ppgCameraDiagnosticsDefault);
+      }
+      await _back(t);
+      await _end(t);
+    });
+
+    testWidgets('Entwicklermodus, alle Schalter aus: keine', (t) async {
+      final e = await _Env.make(t, developerMode: true, diagnosticsOff: true);
+      // Zahlen je Kamera im Entwicklermodus brauchen in der Testschrift mehr Breite.
+      t.view.physicalSize = const Size(800, 2400);
+      await e.pumpProfile(t);
+      await _startResting(t);
+      expect(_finder, findsOneWidget);
+      expect(e.debug.previewDiagnosticsRequests, isNotEmpty);
+      for (final d in e.debug.previewDiagnosticsRequests) {
+        expect(d, isEmpty);
+      }
+      await _back(t);
+      await _end(t);
+    });
   });
 }

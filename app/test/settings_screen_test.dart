@@ -222,6 +222,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('settings_ppg_camera')), findsNothing);
   });
+  // Die Vorschau der Suche nutzt die Bildverarbeitung der Messung (FR-0220, FR-0217).
+  for (final dev in [false, true]) {
+    testWidgets('Suche mit Entwicklermodus ${dev ? 'an' : 'aus'}, alle '
+        'Schalter aus: Vorschau ${dev ? 'ohne Schalter' : 'mit Standard'}', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1200, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final cam = _debugCam();
+      final s = await _setup(cam);
+      await SettingsDeveloperModeStore(s.session.settings, s.clock).set(dev);
+      final store = SettingsPpgCameraDiagnosticsStore(
+        s.session.settings,
+        s.clock,
+      );
+      for (final d in PpgCameraDiagnostic.values) {
+        await store.set(d, on: false);
+      }
+      await _pump(tester, s, 'de');
+      await tester.tap(find.byKey(const Key('settings_ppg_camera_find')));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(CameraFinderScreen), findsOneWidget);
+      expect(cam.previewDiagnosticsRequests, isNotEmpty);
+      for (final d in cam.previewDiagnosticsRequests) {
+        expect(d, dev ? isEmpty : ppgCameraDiagnosticsDefault);
+      }
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(milliseconds: 200));
+      await _end(tester);
+    });
+  }
 }
 
 class _BrokenList extends FakePpgCamera {
