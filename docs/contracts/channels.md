@@ -108,5 +108,5 @@ Dart-Pfade stehen relativ zu `app/`, Kotlin-Pfade relativ zu
 |---|---|---|
 | `ramuri/location_stream` | `intervalMs` | Map je Standortpunkt; Fehlerereignis `permission_denied` bzw. `provider_disabled` |
 | `ramuri/ppg_camera_stream` | `null` oder `cameraId`, `physicalCameraId`, `diagnostics`, `ispFrames` | Map mit `type`: `frame`, `details`, `started`, `locked`, `relocking`, `stopped` (ADR-0011) |
-| `ramuri/ppg_camera_preview` | `cameras` (Liste mit `cameraId`, `physicalCameraId`) | Map mit `type`: `started`, `frame`, `turn`, `failed` |
+| `ramuri/ppg_camera_preview` | `cameras` (Liste mit `cameraId`, `physicalCameraId`), `diagnostics` (Namen der Diagnose-Schalter wie bei `ramuri/ppg_camera_stream`, ohne Schalter kein Eintrag; Weißabgleich fest setzt die Vorschau nicht, FR-0220) | Map mit `type`: `started`, `frame`, `turn`, `failed` |
 | `ramuri/step_stream` | – | Map je Schritt mit `timeMs` (UTC-ms) und `elapsedMs` (Monotonzeit) |
