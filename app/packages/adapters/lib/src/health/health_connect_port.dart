@@ -9,6 +9,7 @@ export 'package:core/core.dart'
         HealthExerciseSegment,
         HealthHeartRateSample,
         HealthPage,
+        HealthPlannedStep,
         HealthReadError,
         HealthReadException,
         HealthRecord,

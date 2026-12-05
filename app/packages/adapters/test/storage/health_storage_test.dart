@@ -94,6 +94,12 @@ Future<void> _fillAll(DriftHealthStore h) async {
     HealthHeartRateSample(_at(601), 120),
     HealthHeartRateSample(_at(602), 150),
   ]);
+  await h.replacePlannedExercises(
+    _at(0),
+    _at(10000),
+    fromDay: DateTime.utc(2030, 1, 1),
+    planned: [_planned('p1', 700), _planned('p2', 900)],
+  );
 }
 
 Future<Map<HealthDataKind, int>> _counts(DriftHealthStore h) async => {
@@ -150,6 +156,13 @@ void main() {
             HealthHeartRateSample(_at(1), 120),
           ]);
         // Pulsverlauf hängt an der Einheit (Fremdschlüssel); deleteKind räumt beides.
+        case HealthDataKind.plannedExercise:
+          await session.health.replacePlannedExercises(
+            _at(0),
+            _at(10000),
+            fromDay: DateTime.utc(2030, 1, 1),
+            planned: [_planned('p1', 700)],
+          );
       }
       expect(await session.health.count(k), greaterThan(0), reason: k.key);
       expect(
@@ -337,6 +350,7 @@ void main() {
         HealthDataKind.exercise,
         {HealthDataKind.exercise, HealthDataKind.heartRate},
       ),
+      (HealthDataKind.plannedExercise, {HealthDataKind.plannedExercise}),
     ]) {
       test('${kind.key}: leert nur diese Art, Nachtrag bleibt', () async {
         await _fillAll(health);

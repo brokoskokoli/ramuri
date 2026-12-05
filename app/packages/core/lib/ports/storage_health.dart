@@ -54,12 +54,13 @@ abstract interface class HealthImportStore {
   /// Pulswerte der Einheit [exerciseHcId] nach Zeit (leer, wenn unbekannt).
   Future<List<HealthHeartRateSample>> exerciseHeartRate(String exerciseHcId);
 
-  /// Anzahl gespeicherter Sätze der Art.
+  /// Anzahl gespeicherter Sätze der Art ([HealthDataKind.plannedExercise]:
+  /// wie [countPlannedExercises]).
   Future<int> count(HealthDataKind kind);
 
-  /// Löscht die importierten Daten genau dieser Art. Die geplanten Einheiten
-  /// gehören zu keiner Art (siehe [deletePlannedExercises]); nachgetragene
-  /// Trainings bleiben immer stehen.
+  /// Löscht die importierten Daten genau dieser Art
+  /// ([HealthDataKind.plannedExercise]: alle geplanten Einheiten, wie
+  /// [deletePlannedExercises]); nachgetragene Trainings bleiben immer stehen.
   Future<void> deleteKind(HealthDataKind kind);
 
   /// Ersetzt die geplanten Einheiten im Fenster [from, to) durch [planned], in

@@ -177,6 +177,7 @@ class FakeHealthImportStore implements HealthImportStore {
 
   @override
   Future<int> count(HealthDataKind kind) async {
+    if (kind == HealthDataKind.plannedExercise) return _planned.length;
     if (kind == HealthDataKind.heartRate) {
       return _heartRates.values.fold<int>(0, (a, l) => a + l.length);
     }
@@ -194,6 +195,10 @@ class FakeHealthImportStore implements HealthImportStore {
 
   @override
   Future<void> deleteKind(HealthDataKind kind) async {
+    if (kind == HealthDataKind.plannedExercise) {
+      _planned.clear();
+      return;
+    }
     if (kind == HealthDataKind.heartRate) {
       _heartRates.clear();
       return;

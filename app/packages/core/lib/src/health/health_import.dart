@@ -2,9 +2,11 @@ import '../../ports/clock.dart';
 import '../../ports/health_import.dart';
 import '../../ports/storage_health.dart';
 import '../../ports/storage_settings.dart';
+import '../calendar/local_time.dart';
 import '../consent/consent_service.dart';
 import '../consent/consented_health_reader.dart';
 import '../consent/consent_sources.dart';
+import 'health_exercise_store.dart';
 import 'health_parameters.dart';
 
 /// Mindestabstand zwischen zwei Importen (WP32 Punkt 3, „höchstens einmal je
@@ -234,6 +236,8 @@ class HealthImportService {
       HealthDataKind.vo2Max,
       HealthDataKind.exercise,
       HealthDataKind.heartRate,
+      // Geplante Einheiten nach den Trainingseinheiten (PAR-251); sie gehen in keine Berechnung ein.
+      HealthDataKind.plannedExercise,
     ];
     var exercises = <HealthRecord>[];
     for (final kind in order) {
@@ -312,6 +316,9 @@ class HealthImportService {
     if (kind == HealthDataKind.heartRate) {
       return (await _readHeartRate(exercises, key), const <HealthRecord>[]);
     }
+    if (kind == HealthDataKind.plannedExercise) {
+      return (await _readPlanned(now, key), const <HealthRecord>[]);
+    }
 
     final read = await _readAll(kind, from, now);
     final valid = <HealthRecord>[];
@@ -340,6 +347,7 @@ class HealthImportService {
       case HealthDataKind.vo2Max:
         await store.upsertValues(valid);
       case HealthDataKind.heartRate:
+      case HealthDataKind.plannedExercise:
         break;
     }
     _lastRead[kind] = now;
@@ -373,6 +381,73 @@ class HealthImportService {
       if (token == null) break;
     }
     return out;
+  }
+
+  /// Geplante Einheiten (PAR-251): Fenster vom Beginn des heutigen Ortstags
+  /// bis [healthPlannedPreviewDays] Kalendertage danach (Ortszeit, auch über
+  /// eine Zeitumstellung). Gültig ist ein Satz mit ID, Herkunft und Ende nicht
+  /// vor Beginn; andere werden gezählt und verworfen. Gespeichert werden nur
+  /// die Typen aus [healthPlannedStrengthTypes] mit Beginn im Fenster, über
+  /// „Fenster ersetzen“: Was Health Connect im Fenster nicht mehr liefert, und
+  /// alles vor dem heutigen Ortstag ist danach gelöscht. Bereich und Stufe
+  /// bleiben leer; die Notiz wird nicht gespeichert.
+  Future<HealthKindResult> _readPlanned(DateTime now, String key) async {
+    final today = localCalendarDay(now, clock);
+    final from = localInstant(clock, today.year, today.month, today.day);
+    final to = localInstant(
+      clock,
+      today.year,
+      today.month,
+      today.day + healthPlannedPreviewDays,
+    );
+    final read = await _readAll(HealthDataKind.plannedExercise, from, to);
+    final planned = <String, HealthPlannedExercise>{};
+    var rejected = 0;
+    for (final r in read) {
+      if (!_isValid(r, HealthDataKind.plannedExercise)) {
+        rejected++;
+        continue;
+      }
+      final type = r.exerciseType;
+      if (type == null || !healthPlannedStrengthTypes.contains(type)) continue;
+      if (r.start.isBefore(from) || !r.start.isBefore(to)) continue;
+      planned[r.id] = HealthPlannedExercise(
+        id: r.id,
+        origin: r.origin,
+        day: _plannedDay(r),
+        start: r.start,
+        end: r.end,
+        offsetSeconds: r.offsetSeconds,
+        hasExplicitTime: r.hasExplicitTime,
+        exerciseType: type,
+        completedId: r.completedId,
+      );
+    }
+    // Widerruf nach der letzten Seite: nichts speichern (zusätzlich zum Wächter).
+    if (!await consents.isGranted(key)) {
+      return const HealthKindResult(HealthKindStatus.revokedWhileReading);
+    }
+    await store.replacePlannedExercises(
+      from,
+      to,
+      fromDay: today,
+      planned: [...planned.values],
+    );
+    _lastRead[HealthDataKind.plannedExercise] = now;
+    return HealthKindResult(
+      HealthKindStatus.imported,
+      stored: planned.length,
+      rejected: rejected,
+    );
+  }
+
+  /// Ortstag des Beginns: mit dem Versatz des Datensatzes, sonst mit dem des
+  /// Geräts zu diesem Zeitpunkt.
+  DateTime _plannedDay(HealthRecord r) {
+    final offset = r.offsetSeconds;
+    if (offset == null) return localCalendarDay(r.start, clock);
+    final w = r.start.toUtc().add(Duration(seconds: offset));
+    return DateTime.utc(w.year, w.month, w.day);
   }
 
   /// Pulsverlauf je Einheit dieses Laufs (Fenster höchstens 24 h).
@@ -435,6 +510,7 @@ class HealthImportService {
       case HealthDataKind.sleep:
       case HealthDataKind.exercise:
       case HealthDataKind.heartRate:
+      case HealthDataKind.plannedExercise:
         return true;
     }
   }

@@ -377,13 +377,14 @@ class DriftHealthStore implements HealthImportStore {
       });
 
   /// Anzahl der gespeicherten Sätze der Art (Pulsverlauf: Pulswerte,
-  /// sonst Sitzungen, Einzelwerte, Einheiten).
+  /// sonst Sitzungen, Einzelwerte, Einheiten, geplante Einheiten).
   @override
   Future<int> count(HealthDataKind kind) => guarded(() async {
     final table = switch (kind) {
       HealthDataKind.sleep => 'health_sleep_sessions',
       HealthDataKind.exercise => 'health_exercises',
       HealthDataKind.heartRate => 'health_exercise_heart_rates',
+      HealthDataKind.plannedExercise => 'health_planned_exercises',
       _ => 'health_values',
     };
     final where = _valueKinds.contains(kind)
@@ -398,7 +399,8 @@ class DriftHealthStore implements HealthImportStore {
   /// Löscht alle importierten Daten einer Art und nur dieser Art
   /// (SEC-0007). Schlaf: Sitzungen und Phasen. Trainingseinheiten: Einheiten
   /// und deren Pulswerte. Pulsverlauf: nur die Pulswerte (die Einheiten
-  /// bleiben). `manual_trainings` bleibt immer unberührt.
+  /// bleiben). Geplante Einheiten: alle geplanten Einheiten.
+  /// `manual_trainings` bleibt immer unberührt.
   @override
   Future<void> deleteKind(HealthDataKind kind) => guarded(
     () => _db.transaction(() async {
@@ -418,6 +420,8 @@ class DriftHealthStore implements HealthImportStore {
           await (_db.delete(
             _db.healthValues,
           )..where((r) => r.kind.equals(kind.key))).go();
+        case HealthDataKind.plannedExercise:
+          await _db.delete(_db.healthPlannedExercises).go();
       }
     }),
   );

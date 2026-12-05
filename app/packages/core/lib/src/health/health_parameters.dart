@@ -1,5 +1,14 @@
 import '../preprocessing/preprocessing_parameters.dart';
 
+/// PAR-251 (docs/phase-2-3-rules.md): Geplante Einheiten werden vom Beginn des
+/// heutigen Ortstags bis so viele Kalendertage voraus gelesen.
+const int healthPlannedPreviewDays = 14;
+
+/// PAR-251: Gespeichert werden nur geplante Einheiten dieser Typen von Health
+/// Connect (`exerciseType`): Calisthenics (13), Krafttraining (70) und
+/// Gewichtheben (81).
+const Set<int> healthPlannedStrengthTypes = {13, 70, 81};
+
 /// Zahlen der Aufbereitung von Health-Connect-Daten (docs/phase-2-3-rules.md
 /// Version 4: PAR-160, PAR-164, PAR-166; docs/model-parameters.md: PAR-017).
 ///
