@@ -69,6 +69,16 @@ void pageTests() {
     await _pumpAll(tester);
     expect(find.widgetWithText(AppBar, 'Entwicklereinstellungen'), findsOne);
     expect(find.text('Entwicklermodus'), findsOneWidget);
+    // Zweck des Modus nach DEC-0079 V5: Optimierung, nicht Freischaltung.
+    expect(
+      find.text(
+        'Optimierung der Kamera-Messung: Kamerawahl, Bildverarbeitung, '
+        'Rohsignal und Gurt-Paare. Beim Ausschalten bleiben alle Messungen '
+        'erhalten.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('vor der Freischaltung'), findsNothing);
     final y = [
       key('about_dev_switch'),
       key('about_ppg_camera_card'),
@@ -86,6 +96,13 @@ void pageTests() {
     await _pumpAll(tester, locale: 'en');
     expect(find.widgetWithText(AppBar, 'Developer settings'), findsOne);
     expect(find.text('Developer mode'), findsOneWidget);
+    expect(
+      find.text(
+        'Optimising the camera measurement: camera choice, image processing, '
+        'raw signal and strap pairs. Switching it off keeps all measurements.',
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Camera for pulse measurement'), findsOneWidget);
     expect(find.text('Camera image processing (diagnostics)'), findsOneWidget);
     expect(find.text('Camera and strap pairs'), findsOneWidget);
@@ -539,6 +556,17 @@ Future<void> _pumpCamera(
     ),
   );
   await tester.pumpAndSettle();
+}
+
+/// Tippt „Auf Standard zurücksetzen“. Die Liste baut ihre Kinder erst beim
+/// Scrollen; ein zweites [WidgetTester.ensureVisible] nach dem Aufbau holt den
+/// Knopf sicher in den Bildschirm, unabhängig von der Länge der Texte darüber.
+Future<void> _tapReset(WidgetTester tester) async {
+  final reset = find.byKey(PpgCameraDiagnosticsSection.resetKey);
+  await tester.ensureVisible(reset);
+  await tester.pumpAndSettle();
+  await tester.ensureVisible(reset);
+  await tester.tap(reset);
 }
 
 Finder _entry(PpgCameraRef? ref) => find.byKey(PpgCameraSection.entryKey(ref));
@@ -1064,10 +1092,7 @@ void diagnosticsTests() {
       expect(_differs(d), findsOneWidget, reason: d.wire);
       expect(_resetEnabled(tester), isTrue);
 
-      await tester.ensureVisible(
-        find.byKey(PpgCameraDiagnosticsSection.resetKey),
-      );
-      await tester.tap(find.byKey(PpgCameraDiagnosticsSection.resetKey));
+      await _tapReset(tester);
       await tester.pumpAndSettle();
       _expectStandardShown(tester);
       expect(await s.diagnostics.read(), standard);
@@ -1128,10 +1153,7 @@ void diagnosticsTests() {
       expect(_diagOn(tester, d), isFalse);
       expect(_differs(d), findsOneWidget);
 
-      await tester.ensureVisible(
-        find.byKey(PpgCameraDiagnosticsSection.resetKey),
-      );
-      await tester.tap(find.byKey(PpgCameraDiagnosticsSection.resetKey));
+      await _tapReset(tester);
       await tester.pumpAndSettle();
       expect(failing.resetCalls, 1);
       expect(
@@ -1163,10 +1185,7 @@ void diagnosticsTests() {
       expect(_diagOn(tester, awb), isTrue);
       expect(_differs(awb), findsOneWidget);
 
-      await tester.ensureVisible(
-        find.byKey(PpgCameraDiagnosticsSection.resetKey),
-      );
-      await tester.tap(find.byKey(PpgCameraDiagnosticsSection.resetKey));
+      await _tapReset(tester);
       await tester.pumpAndSettle();
       expect(failing.resetCalls, 1);
       expect(
@@ -1201,10 +1220,7 @@ void diagnosticsTests() {
       final s = _withStores(base, diagnostics: failing);
       await _pumpCamera(tester, s);
 
-      await tester.ensureVisible(
-        find.byKey(PpgCameraDiagnosticsSection.resetKey),
-      );
-      await tester.tap(find.byKey(PpgCameraDiagnosticsSection.resetKey));
+      await _tapReset(tester);
       await tester.pumpAndSettle();
       expect(failing.resetCalls, 1);
       expect(failing.readCalls, 2);
@@ -1239,10 +1255,7 @@ void diagnosticsTests() {
       final s = _withStores(base, diagnostics: failing);
       await _pumpCamera(tester, s);
 
-      await tester.ensureVisible(
-        find.byKey(PpgCameraDiagnosticsSection.resetKey),
-      );
-      await tester.tap(find.byKey(PpgCameraDiagnosticsSection.resetKey));
+      await _tapReset(tester);
       await tester.pump();
       expect(failing.resetCalls, 1);
       expect(failing.readCalls, 2);

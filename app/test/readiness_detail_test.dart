@@ -53,6 +53,7 @@ MorningMeasurement _morning(
   String model = 'Modell',
   double hr = 58,
   double rmssd = 42,
+  double noise = 5,
 }) {
   final t = DateTime(2026, 10, 17 + i, 7);
   return MorningMeasurement(
@@ -66,7 +67,7 @@ MorningMeasurement _morning(
     quality: PpgQuality.good,
     restingHrBpm: hr + (i % 4),
     rmssdMs: rmssd + (i % 6),
-    timingNoiseMs: 10,
+    timingNoiseMs: noise,
     cameraIntervalsMs: const [],
     beforeValidation: false,
     outsideWindow: false,
@@ -181,22 +182,25 @@ ReadinessSnapshot _insufficient() => _snap(
   ),
 );
 
-const _passed = {
-  ValidationQuantity.restingHr: ValidationState.passed,
+const _hrFailed = {
+  ValidationQuantity.restingHr: ValidationState.failed,
   ValidationQuantity.lnRmssdSupine: ValidationState.passed,
 };
 
-/// Kamera: Stand bestanden ohne Opt-in, HRV gesperrt (markiert), kein Uhr-HRV.
+/// Kamera mit übergebenem Stand: Ruhepuls „nicht bestanden“ (gesperrt,
+/// markiert), lnRMSSD bestanden. Mit dem Standardstand (DEC-0079) gibt es
+/// keine Markierung; die Zweige bleiben für einen anderen Stand. Zeitrauschen
+/// 12 ms (über PAR-160K): keine Kamera-RMSSD, also kein HRV-Faktor.
 ReadinessSnapshot _marked() {
   final cams = cameraDeviations([
-    for (var i = 0; i < 29; i++) _morning(i),
+    for (var i = 0; i < 29; i++) _morning(i, noise: 12),
   ], today: _today);
   return _snap(
     ReadinessInputs(
       today: _today,
       now: _now,
       cameraDeviations: cams,
-      release: const CameraRelease(developerMode: false, state: _passed),
+      release: const CameraRelease(developerMode: false, state: _hrFailed),
       sleepBand: SleepBand.from7to8,
       dayStart: localDayStart(_now, LocalFakeClock(DateTime.utc(2026))),
     ),
@@ -703,12 +707,17 @@ void main() {
           final p =
               tester
                       .widget<CustomPaint>(
-                        _key('readiness_series_chart_camera_hrv_0'),
+                        _key(
+                          'readiness_series_chart_camera_restingHeartRate_0',
+                        ),
                       )
                       .painter!
                   as ReadinessSeriesPainter;
           expect(p.dashed, isTrue);
-          expect(_key('readiness_series_mark_camera_hrv_0'), findsOneWidget);
+          expect(
+            _key('readiness_series_mark_camera_restingHeartRate_0'),
+            findsOneWidget,
+          );
           final d = ReadinessSnapshot(
             result: s.result,
             developerMode: true,
@@ -721,12 +730,17 @@ void main() {
           final pd =
               tester
                       .widget<CustomPaint>(
-                        _key('readiness_series_chart_camera_hrv_0'),
+                        _key(
+                          'readiness_series_chart_camera_restingHeartRate_0',
+                        ),
                       )
                       .painter!
                   as ReadinessSeriesPainter;
           expect(pd.dashed, isFalse);
-          expect(_key('readiness_series_mark_camera_hrv_0'), findsNothing);
+          expect(
+            _key('readiness_series_mark_camera_restingHeartRate_0'),
+            findsNothing,
+          );
         },
       );
 

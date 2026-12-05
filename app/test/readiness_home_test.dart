@@ -290,7 +290,7 @@ MorningMeasurement _cam(int i, {int days = 29, SleepBand? todayBand}) =>
       quality: PpgQuality.good,
       restingHrBpm: 55.0 + (i % 5) * 2,
       rmssdMs: 40.0 + (i % 6) * 3,
-      timingNoiseMs: 10,
+      timingNoiseMs: 5,
       cameraIntervalsMs: const [],
       beforeValidation: false,
       outsideWindow: false,
@@ -607,21 +607,45 @@ void main() {
       },
     );
 
-    testWidgets('Messung gespeichert, Entwicklermodus aus: Basisstufe (K62)', (
+    testWidgets('Messung gespeichert, Entwicklermodus aus, übergebener Stand '
+        '„nicht geprüft“: Basisstufe (K62)', (tester) async {
+      final d = Device();
+      final s = await _preopen(d);
+      await _seedCamera(s);
+      final snap = await ReadinessService(
+        session: s,
+        clock: d.clock,
+        validationState: const {
+          ValidationQuantity.restingHr: ValidationState.notChecked,
+          ValidationQuantity.lnRmssdSupine: ValidationState.notChecked,
+        },
+      ).load();
+      expect(snap.developerMode, isFalse);
+      expect(snap.extended, isFalse);
+      expect(snap.series, isEmpty);
+    });
+
+    testWidgets('Messung gespeichert, Entwicklermodus aus, Standardstand '
+        '(DEC-0079): erweiterte Stufe, Kamera-HRV und -Ruhepuls zählen', (
       tester,
     ) async {
       final d = Device();
       final s = await _preopen(d);
-      await _seedCamera(s);
+      await _seedCamera(s, todayBand: SleepBand.from7to8);
       final id = await seedRun(s, _now.subtract(const Duration(days: 1)));
       await s.subjective.save(id, RunSubjective(wellbeing: 1));
       final snap = await _service(d, s).load();
       expect(snap.developerMode, isFalse);
-      expect(snap.extended, isFalse);
+      expect(snap.extended, isTrue);
+      final cam = snap.result.factors
+          .where((f) => f.source == ReadinessFactorSource.camera)
+          .map((f) => f.id)
+          .toSet();
+      expect(cam, {ReadinessFactorId.hrv, ReadinessFactorId.restingHeartRate});
+      expect(snap.result.markedFacts, isEmpty);
       await _start(tester, d);
-      expect(_key('readiness_card'), findsNothing);
-      expect(_key('home_recovery_card'), findsOneWidget);
-      expect(find.text('ERHOLUNG · BASIS'), findsOneWidget);
+      expect(_key('readiness_card'), findsOneWidget);
+      expect(find.text('ERHOLUNG · BASIS'), findsNothing);
     });
 
     testWidgets(
@@ -657,9 +681,9 @@ void main() {
         final d = Device();
         final s = await _preopen(d);
         await _seedCamera(s);
-        // Morgenmessung freigeschaltet (RMSSD liegend bestanden), aber ohne
-        // Opt-in und mit „nicht bestandenem“ Ruhepuls: beide Kamerareihen sind
-        // gesperrt und nur markierte Tatsachen (nie in der Zahl).
+        // Übergebener Stand: RMSSD liegend bestanden, Ruhepuls „nicht
+        // bestanden“: die Ruhepulsreihe ist gesperrt und nur markierte
+        // Tatsache (nie in der Zahl); die HRV zählt (DEC-0079 V2).
         final service = ReadinessService(
           session: s,
           clock: d.clock,
@@ -669,8 +693,11 @@ void main() {
           },
         );
         final snap = await service.load();
-        expect(snap.result.state, ReadinessState.limited);
-        expect(snap.result.markedFacts, hasLength(2));
+        expect(snap.result.markedFacts, hasLength(1));
+        expect(
+          snap.result.markedFacts.single.kind,
+          ReadinessFactKind.restingHeartRateDeviation,
+        );
         for (final l in [AppLocalizationsDe(), AppLocalizationsEn()]) {
           final text = readinessCardText(l, snap.result);
           for (final f in snap.result.markedFacts) {
@@ -754,7 +781,7 @@ void main() {
           quality: PpgQuality.good,
           restingHrBpm: 58,
           rmssdMs: 42,
-          timingNoiseMs: 10,
+          timingNoiseMs: 5,
           cameraIntervalsMs: const [],
           beforeValidation: false,
           outsideWindow: false,
@@ -777,7 +804,8 @@ void main() {
         final s = await _preopen(d);
         await _seedHealth(s);
         await _grant(s, [HealthDataKind.hrvRmssd]);
-        // Gespeicherte Messung, aber kein Entwicklermodus und nicht freigegeben.
+        // Gespeicherte Messung, kein Entwicklermodus, übergebener Stand
+        // „nicht geprüft“: nicht freigegeben.
         await (s as MorningStorage).morning.add(
           MorningMeasurement(
             measuredAt: _now.subtract(const Duration(hours: 5)),
@@ -790,13 +818,20 @@ void main() {
             quality: PpgQuality.good,
             restingHrBpm: 58,
             rmssdMs: 42,
-            timingNoiseMs: 10,
+            timingNoiseMs: 5,
             cameraIntervalsMs: const [],
             beforeValidation: false,
             outsideWindow: false,
           ),
         );
-        final snap = await _service(d, s).load();
+        final snap = await ReadinessService(
+          session: s,
+          clock: d.clock,
+          validationState: const {
+            ValidationQuantity.restingHr: ValidationState.notChecked,
+            ValidationQuantity.lnRmssdSupine: ValidationState.notChecked,
+          },
+        ).load();
         // Nur die eingewilligte HRV aus Health Connect, kein Ruhepuls, keine
         // Kamera (SEC-0001, K62 Punkt 1).
         expect(snap.series.map((r) => (r.source, r.factor)), [
@@ -884,8 +919,9 @@ void main() {
       await _start(tester, d);
       // Kleines Fenster: Der Aufheben-Knopf liegt am Ende der Liste. Fällt die
       // Erinnerung weg, wird die Liste kürzer, die Position springt zurück
-      // und die Liste baut die Karten neu auf.
-      tester.view.physicalSize = const Size(411, 500);
+      // und die Liste baut die Karten neu auf. Höhe 500 dp plus die Karte der
+      // Tagesmessung (rund 270 dp, seit DEC-0079 auch ohne Entwicklermodus).
+      tester.view.physicalSize = const Size(411, 770);
       await tester.pumpAndSettle();
       expect(_key('readiness_card'), findsOneWidget);
       expect(port.reads, greaterThan(0), reason: 'Import wartet');
@@ -1177,12 +1213,12 @@ void main() {
       expect(_key('readiness_detail_enter_sleep'), findsNothing);
     });
 
-    testWidgets('Heute → Detailseite ohne Entwicklermodus (Sperre, K62): '
-        'kein „Schlaf angeben“, kein „Morgenmessung starten“', (tester) async {
+    testWidgets('Heute → Detailseite ohne Entwicklermodus, Standardstand '
+        '(DEC-0079): „Schlaf angeben“ steht da', (tester) async {
       final d = Device();
       final s = await _preopen(d);
-      // Zahl aus Health Connect ohne Schlaf; heutige Morgenmessung gespeichert,
-      // vor der Freigabe aber gesperrt.
+      // Zahl aus Health Connect ohne Schlaf; heutige Morgenmessung
+      // gespeichert und seit DEC-0079 auch ohne Entwicklermodus zulässig.
       await _seedHealth(s, sleepDays: 0);
       await _grant(s, _allKinds);
       await _seedCamera(s);
@@ -1190,15 +1226,7 @@ void main() {
       expect(_key('readiness_card'), findsOneWidget);
       await openDetail(tester);
       expect(_key('readiness_detail_missing_sleep'), findsOneWidget);
-      expect(_key('readiness_detail_enter_sleep'), findsNothing);
-      expect(_key('readiness_detail_change_sleep'), findsNothing);
-      expect(
-        find.descendant(
-          of: _key('readiness_detail_missing'),
-          matching: find.byType(TextButton),
-        ),
-        findsNothing,
-      );
+      expect(_key('readiness_detail_enter_sleep'), findsOneWidget);
     });
 
     testWidgets('Entwicklermodus ohne Gesundheitsdaten: keine Zahl', (
