@@ -65,6 +65,7 @@ const _m3Tables = [
   'health_values',
   'health_exercises',
   'health_exercise_heart_rates',
+  'health_planned_exercises',
   'morning_measurements',
   'morning_rr_packets',
   'morning_raw_signals',
@@ -401,6 +402,25 @@ Future<void> _health(HealthImportStore h) async {
         HealthHeartRateSample(exStart.add(Duration(minutes: 10 * i)), 120 + i),
     ]),
     isTrue,
+  );
+  // Geplante Krafteinheit (PAR-251), Bereich und Stufe leer.
+  final plannedStart = _day(4).add(const Duration(hours: 17));
+  await h.replacePlannedExercises(
+    _day(0),
+    _day(14),
+    fromDay: _day(0),
+    planned: [
+      HealthPlannedExercise(
+        id: 'hc-plan-1',
+        origin: 'com.example.plan.a',
+        day: _day(4),
+        start: plannedStart,
+        end: plannedStart.add(const Duration(hours: 1)),
+        offsetSeconds: _offset.inSeconds,
+        hasExplicitTime: true,
+        exerciseType: 70,
+      ),
+    ],
   );
 }
 
