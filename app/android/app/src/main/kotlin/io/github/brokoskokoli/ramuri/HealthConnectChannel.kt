@@ -120,7 +120,7 @@ internal fun toChannelMap(r: Record): Map<String, Any?> = when (r) {
         // Freier Text einer fremden App: nur gekürzt weitergeben, nie loggen (SEC-0001, SEC-0005). Der Titel wird nicht gebraucht.
         "notes" to r.notes?.take(MAX_NOTES_CHARS),
         // false: nur das Datum ist geplant, die Uhrzeit ist ein Platzhalter.
-        "hasExplicitTime" to r.hasExplicitTime(),
+        "hasExplicitTime" to r.hasExplicitTime,
         "completedId" to r.completedExerciseSessionId?.takeIf { it.isNotEmpty() },
         // [Typ, RPE-Vorgabe oder null] je Schritt aller Blöcke in der Reihenfolge von Health Connect (ohne Wiederholungen der Blöcke).
         "steps" to r.blocks.asSequence().flatMap { it.steps.asSequence() }.take(MAX_PLANNED_STEPS).map { step ->
