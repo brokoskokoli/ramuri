@@ -101,6 +101,10 @@ class _GrantedPort implements HealthConnectPort {
       granted ?? HealthDataKind.values.toSet();
 
   @override
+  Future<Set<HealthDataKind>> supportedKinds() async =>
+      HealthDataKind.values.toSet();
+
+  @override
   Future<Set<HealthDataKind>> requestPermissions(
     Set<HealthDataKind> kinds,
   ) async => kinds;

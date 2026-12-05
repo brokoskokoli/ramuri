@@ -193,7 +193,8 @@ void main() {
     test('kein Zeitstempel der Debug-Quelle nach $at', () async {
       final hc = DebugTestHealthConnect(now: () => at);
       await hc.requestPermissions(HealthDataKind.values.toSet());
-      for (final k in HealthDataKind.values) {
+      // Geplante Einheiten liegen ihrer Art nach in der Zukunft (eigener Test unten).
+      for (final k in alwaysSupportedHealthKinds) {
         // Lesefenster bewusst über "jetzt" hinaus: die Quelle selbst darf nichts Späteres liefern.
         final page = await hc.readPage(
           kind: k,
@@ -335,5 +336,85 @@ void main() {
         expect(r.start.isAfter(at), isFalse, reason: r.id);
       }
     }
+  });
+
+  group('geplante Einheiten der Debug-Quelle', () {
+    test('kennt die Art: unterstützt, Recht erteilt und entzogen', () async {
+      final hc = DebugTestHealthConnect(now: () => now);
+      expect(await hc.supportedKinds(), HealthDataKind.values.toSet());
+      await hc.requestPermissions({HealthDataKind.plannedExercise});
+      expect(await hc.grantedKinds(), {HealthDataKind.plannedExercise});
+      hc.revokePermission(HealthDataKind.plannedExercise);
+      await expectLater(
+        hc.readPage(
+          kind: HealthDataKind.plannedExercise,
+          from: now,
+          to: now.add(const Duration(days: 14)),
+        ),
+        throwsA(
+          isA<HealthReadException>().having(
+            (e) => e.error,
+            'error',
+            HealthReadError.permissionMissing,
+          ),
+        ),
+      );
+    });
+
+    test('ohne die Funktion: nicht unterstützt, kein Recht', () async {
+      final hc = DebugTestHealthConnect(
+        now: () => now,
+        supported: alwaysSupportedHealthKinds,
+      );
+      expect(await hc.supportedKinds(), alwaysSupportedHealthKinds);
+      await hc.requestPermissions(HealthDataKind.values.toSet());
+      expect(
+        await hc.grantedKinds(),
+        isNot(contains(HealthDataKind.plannedExercise)),
+      );
+    });
+
+    test(
+      'Import: Krafttraining in 2 Tagen gespeichert, Lauf in 3 Tagen nicht',
+      () async {
+        final hc = await _granted(now);
+        final page = await hc.readPage(
+          kind: HealthDataKind.plannedExercise,
+          from: DateTime(now.year, now.month, now.day),
+          to: DateTime(now.year, now.month, now.day + 14),
+        );
+        final strength = page.records.singleWhere((r) => r.exerciseType == 13);
+        expect(strength.origin, 'debug.app.c');
+        expect(strength.notes, '[strength:legs:moderate]');
+        expect(strength.plannedSteps, const [
+          HealthPlannedStep(51),
+          HealthPlannedStep(42),
+        ]);
+        expect(
+          page.records.singleWhere((r) => r.exerciseType == 56).start.toLocal(),
+          DateTime(now.year, now.month, now.day + 3, 18),
+        );
+
+        final clock = FakeClock(now);
+        final consents = ConsentService(_Consents(), clock);
+        await consents.grant(healthSourceKey(HealthDataKind.plannedExercise));
+        final store = FakeHealthImportStore();
+        final r = await HealthImportService(
+          permissions: hc,
+          reader: ConsentedHealthReader(hc, consents),
+          store: store,
+          clock: clock,
+        ).run(HealthImportTrigger.manual);
+        expect(r.status, HealthImportStatus.done);
+        expect(await store.count(HealthDataKind.plannedExercise), 1);
+        final saved = (await store.plannedExercises(
+          DateTime.utc(2000),
+          DateTime.utc(2100),
+        )).single;
+        expect(saved.id, 'debug-planned-0');
+        expect(saved.day, DateTime.utc(now.year, now.month, now.day + 2));
+        expect(saved.strength, isNull);
+      },
+    );
   });
 }

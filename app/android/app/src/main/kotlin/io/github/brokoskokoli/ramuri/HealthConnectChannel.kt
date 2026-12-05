@@ -7,10 +7,13 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.PermissionController
+import androidx.health.connect.client.records.ExercisePerformanceTarget
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
+import androidx.health.connect.client.records.PlannedExerciseSessionRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
@@ -43,6 +46,14 @@ class HealthConnectSource(private val context: Context) : HealthSource {
     override fun grantedPermissions(): Set<String> =
         runBlocking { client.permissionController.getGrantedPermissions() }
 
+    override fun plannedExerciseAvailable(): Boolean = try {
+        client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_PLANNED_EXERCISE) ==
+            HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+    } catch (e: Exception) {
+        // Ohne Health Connect (oder zu alt) gibt es die Funktion nicht.
+        false
+    }
+
     override fun readPage(kind: HealthKind, fromMs: Long, toMs: Long, pageToken: String?, pageSize: Int): HealthPage =
         when (kind) {
             HealthKind.EXERCISE -> page(ExerciseSessionRecord::class, fromMs, toMs, pageToken, pageSize)
@@ -51,6 +62,7 @@ class HealthConnectSource(private val context: Context) : HealthSource {
             HealthKind.HRV_RMSSD -> page(HeartRateVariabilityRmssdRecord::class, fromMs, toMs, pageToken, pageSize)
             HealthKind.SLEEP -> page(SleepSessionRecord::class, fromMs, toMs, pageToken, pageSize)
             HealthKind.VO2_MAX -> page(Vo2MaxRecord::class, fromMs, toMs, pageToken, pageSize)
+            HealthKind.PLANNED_EXERCISE -> page(PlannedExerciseSessionRecord::class, fromMs, toMs, pageToken, pageSize)
         }
 
     private fun <T : Record> page(
@@ -103,6 +115,22 @@ internal fun toChannelMap(r: Record): Map<String, Any?> = when (r) {
             )
         },
     )
+    is PlannedExerciseSessionRecord -> base(r, r.startTime, r.endTime, r.startZoneOffset) + mapOf(
+        "exerciseType" to r.exerciseType.toLong(),
+        // Freier Text einer fremden App: nur gekürzt weitergeben, nie loggen (SEC-0001, SEC-0005). Der Titel wird nicht gebraucht.
+        "notes" to r.notes?.take(MAX_NOTES_CHARS),
+        // false: nur das Datum ist geplant, die Uhrzeit ist ein Platzhalter.
+        "hasExplicitTime" to r.hasExplicitTime,
+        "completedId" to r.completedExerciseSessionId?.takeIf { it.isNotEmpty() },
+        // [Typ, RPE-Vorgabe oder null] je Schritt aller Blöcke in der Reihenfolge von Health Connect (ohne Wiederholungen der Blöcke).
+        "steps" to r.blocks.asSequence().flatMap { it.steps.asSequence() }.take(MAX_PLANNED_STEPS).map { step ->
+            listOf(
+                step.exerciseType.toLong(),
+                step.performanceTargets.filterIsInstance<ExercisePerformanceTarget.RateOfPerceivedExertionTarget>()
+                    .firstOrNull()?.rpe?.toLong(),
+            )
+        }.toList(),
+    )
     is HeartRateRecord -> base(r, r.startTime, r.endTime, r.startZoneOffset) + mapOf(
         "unit" to "bpm",
         // [Zeitpunkt in ms, Schläge pro Minute]
@@ -129,6 +157,9 @@ internal const val MAX_TITLE_CHARS = 200
 internal const val MAX_NOTES_CHARS = 2000
 internal const val MAX_SEGMENTS = 500
 
+/** Grenze am Kanal für die Schritte einer geplanten Einheit (Richtwert); weitere Schritte entfallen. */
+internal const val MAX_PLANNED_STEPS = 500
+
 private fun base(r: Record, start: Instant, end: Instant, offset: ZoneOffset?): Map<String, Any?> = mapOf(
     "id" to r.metadata.id,
     "origin" to r.metadata.dataOrigin.packageName,
@@ -138,7 +169,7 @@ private fun base(r: Record, start: Instant, end: Instant, offset: ZoneOffset?): 
 )
 
 /**
- * Kanal `ramuri/health` (ADR-0007, WP32 Teil A): `sdkStatus`, `grantedKinds`, `requestPermissions` (Dialog von Health
+ * Kanal `ramuri/health` (ADR-0007, WP32 Teil A): `sdkStatus`, `grantedKinds`, `supportedKinds`, `requestPermissions` (Dialog von Health
  * Connect über den PermissionController-Vertrag, daher an der Activity) und `readPage`. Alles läuft auf einem eigenen
  * Thread, nie auf dem Hauptthread; Antworten und Fehlercodes tragen keine Gesundheitswerte.
  */
@@ -157,6 +188,7 @@ class HealthConnectChannel(
             when (call.method) {
                 "sdkStatus" -> work(result) { reader.sdkStatus() }
                 "grantedKinds" -> work(result) { reader.grantedKeys() }
+                "supportedKinds" -> work(result) { reader.supportedKeys() }
                 "openInstall" -> result.success(openInstall())
                 "requestPermissions" -> request(result, call.argument<List<String>>("kinds"))
                 "readPage" -> work(result) {

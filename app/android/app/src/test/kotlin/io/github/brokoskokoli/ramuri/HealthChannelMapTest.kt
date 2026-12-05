@@ -1,9 +1,14 @@
 package io.github.brokoskokoli.ramuri
 
+import androidx.health.connect.client.records.ExerciseCompletionGoal
+import androidx.health.connect.client.records.ExercisePerformanceTarget
 import androidx.health.connect.client.records.ExerciseSegment
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
+import androidx.health.connect.client.records.PlannedExerciseBlock
+import androidx.health.connect.client.records.PlannedExerciseSessionRecord
+import androidx.health.connect.client.records.PlannedExerciseStep
 import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.Vo2MaxRecord
@@ -118,6 +123,78 @@ class HealthChannelMapTest {
         val m = toChannelMap(r)
         assertEquals("t".repeat(200), m["title"])
         assertEquals("n".repeat(2000), m["notes"])
+    }
+
+    // Der Konstruktor mit `hasExplicitTime` und `completedExerciseSessionId` ist für Kotlin nicht sichtbar (wie bei
+    // Metadata); im Bytecode ist er öffentlich. Der Test baut ihn per Reflexion.
+    private fun planned(
+        id: String, hasExplicitTime: Boolean, completedId: String?, blocks: List<PlannedExerciseBlock>, notes: String?,
+    ): PlannedExerciseSessionRecord =
+        PlannedExerciseSessionRecord::class.java.getConstructor(
+            Instant::class.java, ZoneOffset::class.java, Instant::class.java, ZoneOffset::class.java, Metadata::class.java,
+            Boolean::class.javaPrimitiveType, Int::class.javaPrimitiveType, String::class.java, List::class.java,
+            String::class.java, String::class.java,
+        ).newInstance(
+            start, offset, end, offset, meta(id), hasExplicitTime, ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING,
+            completedId, blocks, "Titel P", notes,
+        )
+
+    private fun step(type: Int, vararg targets: ExercisePerformanceTarget) = PlannedExerciseStep(
+        type, PlannedExerciseStep.EXERCISE_PHASE_ACTIVE, ExerciseCompletionGoal.RepetitionsGoal(10), targets.toList(),
+    )
+
+    @Test fun plannedExerciseWithDateOnlyTwoBlocksStepsNotesAndCompletedSession() {
+        val blocks = listOf(
+            PlannedExerciseBlock(
+                3,
+                listOf(
+                    step(
+                        ExerciseSegment.EXERCISE_SEGMENT_TYPE_SQUAT,
+                        ExercisePerformanceTarget.WeightTarget(Mass.kilograms(40.0)),
+                        ExercisePerformanceTarget.RateOfPerceivedExertionTarget(7),
+                    ),
+                    step(ExerciseSegment.EXERCISE_SEGMENT_TYPE_REST),
+                ),
+            ),
+            PlannedExerciseBlock(1, listOf(step(ExerciseSegment.EXERCISE_SEGMENT_TYPE_PULL_UP))),
+        )
+        val m = toChannelMap(planned("p1", false, "e9", blocks, "[strength:legs:moderate]"))
+        assertEquals(
+            mapOf(
+                "id" to "p1",
+                "origin" to "com.example.source",
+                "startMs" to 1_700_000_000_000L,
+                "endMs" to 1_700_000_600_000L,
+                "offsetSeconds" to 7200L,
+                "exerciseType" to 70L,
+                "notes" to "[strength:legs:moderate]",
+                "hasExplicitTime" to false,
+                "completedId" to "e9",
+                "steps" to listOf(listOf(51L, 7L), listOf(44L, null), listOf(42L, null)),
+            ),
+            m,
+        )
+    }
+
+    @Test fun plannedExerciseWithTimeWithoutLinkNotesOrSteps() {
+        val m = toChannelMap(planned("p2", true, null, emptyList(), null))
+        assertEquals(true, m["hasExplicitTime"])
+        assertEquals(null, m["completedId"])
+        assertEquals(null, m["notes"])
+        assertEquals(emptyList<Any?>(), m["steps"])
+        assertEquals(false, m.containsKey("title"))
+    }
+
+    @Test fun plannedExerciseLimitsNotesAndSteps() {
+        val many = (0 until 501).map { step(ExerciseSegment.EXERCISE_SEGMENT_TYPE_SQUAT, ExercisePerformanceTarget.RateOfPerceivedExertionTarget(it % 11)) }
+        val m = toChannelMap(
+            planned("p3", true, null, listOf(PlannedExerciseBlock(1, many.take(300)), PlannedExerciseBlock(1, many.drop(300))), "n".repeat(2001)),
+        )
+        assertEquals("n".repeat(2000), m["notes"])
+        val steps = m["steps"] as List<*>
+        assertEquals(500, steps.size)
+        // Die ersten 500 in Reihenfolge über beide Blöcke.
+        assertEquals((0L until 500L).map { it % 11 }, steps.map { (it as List<*>)[1] })
     }
 
     @Test fun heartRateSamples() {

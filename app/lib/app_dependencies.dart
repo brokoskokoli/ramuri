@@ -343,6 +343,10 @@ class _NoHealthConnect implements HealthConnectPort {
   Future<Set<HealthDataKind>> grantedKinds() async => const {};
 
   @override
+  Future<Set<HealthDataKind>> supportedKinds() async =>
+      alwaysSupportedHealthKinds;
+
+  @override
   Future<Set<HealthDataKind>> requestPermissions(
     Set<HealthDataKind> kinds,
   ) async => const {};

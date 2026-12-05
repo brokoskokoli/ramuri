@@ -13,7 +13,9 @@ const String testHealthConnectMarker = 'RUNAPP-DEBUG-TEST-HEALTH-9c3e71';
 /// - HRV: beide Apps mit Werten in der Schlafphase, `debug.app.b` zusätzlich ein Wert außerhalb der Schlafphase
 ///   (nur im 60-min-Rückfall) und Werte außerhalb 1 bis 200 ms (werden verworfen);
 /// - Ruhepuls mit Werten außerhalb 30 bis 120 bpm; VO₂max;
-/// - eine Trainingseinheit (Lauf, 40 min) mit Pulsverlauf.
+/// - eine Trainingseinheit (Lauf, 40 min) mit Pulsverlauf;
+/// - geplante Einheiten (die einzigen Sätze in der Zukunft): Krafttraining (Typ 13) in 2 Tagen mit Notiz
+///   `[strength:legs:moderate]` und den Schritten Typ 51 und 42, Lauf (Typ 56) in 3 Tagen (wird nicht gespeichert).
 ///
 /// Alle Tageszeiten gelten in Ortszeit (Zeitzone des Systems, wie [localDayRanges]): Die Nacht endet um 06:30
 /// Ortszeit, damit sie in jeder Zeitzone am heutigen Ortstag endet und als Hauptschlafphase zählt (PAR-164).
@@ -25,7 +27,9 @@ class DebugTestHealthConnect implements HealthConnectPort {
     required this.now,
     this.status = HealthSdkStatus.available,
     Set<HealthDataKind> granted = const {},
-  }) : _granted = {...granted} {
+    Set<HealthDataKind>? supported,
+  }) : _granted = {...granted},
+       supported = supported ?? HealthDataKind.values.toSet() {
     // Hält den Marker im Code, sobald die Debug-Quelle erzeugt wird (Positivkontrolle am Artefakt).
     debugPrint(
       '$testHealthConnectMarker aktiv: Health-Connect-Daten sind simuliert',
@@ -35,6 +39,9 @@ class DebugTestHealthConnect implements HealthConnectPort {
   final DateTime Function() now;
   HealthSdkStatus status;
   final Set<HealthDataKind> _granted;
+
+  /// Arten, die das simulierte Gerät unterstützt (Vorgabe: alle sieben).
+  Set<HealthDataKind> supported;
 
   /// Für E2E: Recht ohne Dialog entziehen (wie in den Systemeinstellungen).
   void revokePermission(HealthDataKind kind) => _granted.remove(kind);
@@ -46,10 +53,15 @@ class DebugTestHealthConnect implements HealthConnectPort {
   Future<Set<HealthDataKind>> grantedKinds() async => {..._granted};
 
   @override
+  Future<Set<HealthDataKind>> supportedKinds() async => {...supported};
+
+  @override
   Future<Set<HealthDataKind>> requestPermissions(
     Set<HealthDataKind> kinds,
   ) async {
-    if (status == HealthSdkStatus.available) _granted.addAll(kinds);
+    if (status == HealthSdkStatus.available) {
+      _granted.addAll(kinds.intersection(supported));
+    }
     return {..._granted};
   }
 
@@ -73,14 +85,18 @@ class DebugTestHealthConnect implements HealthConnectPort {
     if (!_granted.contains(kind)) {
       throw const HealthReadException(HealthReadError.permissionMissing);
     }
+    if (!supported.contains(kind)) {
+      throw const HealthReadException(HealthReadError.unavailable);
+    }
     final records = _records(kind)
         .where((r) => !r.end.isBefore(from) && !r.start.isAfter(to));
     return HealthPage(records.toList(), null);
   }
 
-  /// Alle Sätze der Art, die bis [now] (einschließlich) enden.
+  /// Alle Sätze der Art, die bis [now] (einschließlich) enden; geplante Einheiten liegen in der Zukunft.
   List<HealthRecord> _records(HealthDataKind kind) {
     final t = now().toUtc();
+    if (kind == HealthDataKind.plannedExercise) return _planned(t);
     return [
       for (final r in _allRecords(kind, t))
         if (!r.end.isAfter(t)) r,
@@ -206,9 +222,37 @@ class DebugTestHealthConnect implements HealthConnectPort {
               ),
             );
           }
+        case HealthDataKind.plannedExercise:
+          break;
       }
     }
     return out;
+  }
+
+  /// Geplante Einheiten um 18:00 Ortszeit in 2 (Krafttraining) und 3 Tagen (Lauf).
+  List<HealthRecord> _planned(DateTime t) {
+    final l = t.toLocal();
+    DateTime at(int n) => DateTime(l.year, l.month, l.day + n, 18).toUtc();
+    return [
+      HealthRecord(
+        kind: HealthDataKind.plannedExercise,
+        id: 'debug-planned-0',
+        origin: 'debug.app.c',
+        start: at(2),
+        end: at(2).add(const Duration(minutes: 60)),
+        exerciseType: 13,
+        notes: '[strength:legs:moderate]',
+        plannedSteps: const [HealthPlannedStep(51), HealthPlannedStep(42)],
+      ),
+      HealthRecord(
+        kind: HealthDataKind.plannedExercise,
+        id: 'debug-planned-1',
+        origin: 'debug.app.c',
+        start: at(3),
+        end: at(3).add(const Duration(minutes: 45)),
+        exerciseType: 56,
+      ),
+    ];
   }
 
   HealthRecord _value(

@@ -19,7 +19,7 @@ uses-permission: name='android.permission.RECEIVE_BOOT_COMPLETED'
 uses-permission: name='android.permission.INTERNET'
 """ + "".join(f"uses-permission: name='android.permission.health.{n}'\n" for n in (
     "READ_EXERCISE", "READ_HEART_RATE", "READ_RESTING_HEART_RATE", "READ_HEART_RATE_VARIABILITY", "READ_SLEEP",
-    "READ_VO2_MAX"))
+    "READ_VO2_MAX", "READ_PLANNED_EXERCISE"))
 
 
 def a(depth, name, value):
@@ -258,6 +258,15 @@ CASES = [
     ("Health Connect: Leserecht fehlt",
      PERMS.replace("uses-permission: name='android.permission.health.READ_VO2_MAX'\n", ""), tree(*BASE),
      "Leserecht android.permission.health.READ_VO2_MAX nicht"),
+    ("Health Connect: Leserecht geplante Einheiten fehlt",
+     PERMS.replace("uses-permission: name='android.permission.health.READ_PLANNED_EXERCISE'\n", ""), tree(*BASE),
+     "Leserecht android.permission.health.READ_PLANNED_EXERCISE nicht"),
+    ("Health Connect: Schreibrecht geplante Einheiten",
+     PERMS + "uses-permission: name='android.permission.health.WRITE_PLANNED_EXERCISE'\n", tree(*BASE),
+     "Schreibrecht android.permission.health.WRITE_PLANNED_EXERCISE"),
+    ("Health Connect: Schreibrecht Trainingseinheiten",
+     PERMS + "uses-permission: name='android.permission.health.WRITE_EXERCISE'\n", tree(*BASE),
+     "Schreibrecht android.permission.health.WRITE_EXERCISE"),
     ("Health Connect: gar keine Rechte", "".join(l + "\n" for l in PERMS.splitlines() if ".health.READ_" not in l),
      tree(*BASE), "READ_EXERCISE nicht"),
     ("leere Rechte-Ausgabe", "", tree(*BASE), "unerwartete Ausgabe"),

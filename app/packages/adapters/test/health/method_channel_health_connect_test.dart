@@ -33,6 +33,7 @@ void main() {
     for (final m in [
       'sdkStatus',
       'grantedKinds',
+      'supportedKinds',
       'requestPermissions',
       'readPage',
       'openInstall',
@@ -318,6 +319,123 @@ void main() {
     expect(r.notes, isNull);
     expect(r.rpe, isNull);
     expect(r.segments, isEmpty);
+  });
+
+  Future<HealthRecord> readPlanned(Map<String, Object?> m) async {
+    answer = (_) => {
+      'records': [m],
+      'nextToken': null,
+    };
+    final page = await MethodChannelHealthConnect().readPage(
+      kind: HealthDataKind.plannedExercise,
+      from: ms(t0),
+      to: ms(t0 + 1000),
+    );
+    expect(calls.single.arguments['kind'], 'planned_exercise');
+    return page.records.single;
+  }
+
+  test('geplante Einheit: Datum ohne Uhrzeit, verknüpfte Einheit und Schritte '
+      'werden zum HealthRecord', () async {
+    final r = await readPlanned({
+      'id': 'p1',
+      'origin': 'com.example.plan',
+      'startMs': t0,
+      'endMs': t0 + 3600000,
+      'offsetSeconds': 7200,
+      'exerciseType': 70,
+      'notes': '[strength:legs:moderate]',
+      'hasExplicitTime': false,
+      'completedId': 'e9',
+      'steps': [
+        [51, 7],
+        [44, null],
+        [42, null],
+      ],
+    });
+    expect(r.kind, HealthDataKind.plannedExercise);
+    expect(
+      (r.id, r.origin, r.start, r.end, r.offsetSeconds),
+      ('p1', 'com.example.plan', ms(t0), ms(t0 + 3600000), 7200),
+    );
+    expect(r.exerciseType, 70);
+    expect(r.notes, '[strength:legs:moderate]');
+    expect(r.hasExplicitTime, isFalse);
+    expect(r.completedId, 'e9');
+    expect(r.plannedSteps, const [
+      HealthPlannedStep(51, 7),
+      HealthPlannedStep(44),
+      HealthPlannedStep(42),
+    ]);
+  });
+
+  test(
+    'geplante Einheit ohne die neuen Schlüssel ergibt die Vorgaben',
+    () async {
+      final r = await readPlanned({
+        'id': 'p0',
+        'origin': 'com.example.plan',
+        'startMs': t0,
+        'endMs': t0 + 600000,
+        'exerciseType': 13,
+      });
+      expect(r.hasExplicitTime, isTrue);
+      expect(r.completedId, isNull);
+      expect(r.plannedSteps, isEmpty);
+      expect(r.notes, isNull);
+      expect(r.offsetSeconds, isNull);
+    },
+  );
+
+  test('geplante Einheit: ungültige Einzelwerte werden Vorgaben, ungültige '
+      'Schritte entfallen', () async {
+    final r = await readPlanned({
+      'id': 'p2',
+      'origin': 'com.example.plan',
+      'startMs': t0,
+      'endMs': t0 + 600000,
+      'exerciseType': 13,
+      'hasExplicitTime': 'nein',
+      'completedId': '',
+      'steps': [
+        [51, 11],
+        [51, -1],
+        [51, 10],
+        [51, 0],
+        [51, 7.5],
+        ['51', 7],
+        [51],
+        42,
+      ],
+    });
+    expect(r.hasExplicitTime, isTrue);
+    expect(r.completedId, isNull);
+    expect(r.plannedSteps, const [
+      HealthPlannedStep(51),
+      HealthPlannedStep(51),
+      HealthPlannedStep(51, 10),
+      HealthPlannedStep(51, 0),
+      HealthPlannedStep(51),
+    ]);
+  });
+
+  test('supportedKinds übersetzt die Schlüssel; ohne Methode die sechs '
+      'bisherigen Arten', () async {
+    answer = (c) => c.method == 'supportedKinds'
+        ? ['exercise', 'sleep', 'planned_exercise', 'steps']
+        : null;
+    final port = MethodChannelHealthConnect();
+    expect(await port.supportedKinds(), {
+      HealthDataKind.exercise,
+      HealthDataKind.sleep,
+      HealthDataKind.plannedExercise,
+    });
+    answer = (_) => throw PlatformException(code: 'error');
+    final six = {...HealthDataKind.values}
+      ..remove(HealthDataKind.plannedExercise);
+    expect(await port.supportedKinds(), six);
+    messenger.setMockMethodCallHandler(channel, null);
+    expect(await port.supportedKinds(), six);
   });
 
   test(

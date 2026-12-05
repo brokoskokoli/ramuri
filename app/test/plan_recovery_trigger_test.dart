@@ -474,6 +474,10 @@ class _ImportPort implements HealthConnectPort {
       HealthDataKind.values.toSet();
 
   @override
+  Future<Set<HealthDataKind>> supportedKinds() async =>
+      HealthDataKind.values.toSet();
+
+  @override
   Future<Set<HealthDataKind>> requestPermissions(
     Set<HealthDataKind> kinds,
   ) async => kinds;

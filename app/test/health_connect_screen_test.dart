@@ -16,6 +16,7 @@ class _Port implements HealthConnectPort {
     : granted = granted ?? HealthDataKind.values.toSet();
   HealthSdkStatus status;
   Set<HealthDataKind> granted;
+  Set<HealthDataKind> supported = HealthDataKind.values.toSet();
   Set<HealthDataKind>? requested;
 
   @override
@@ -23,6 +24,9 @@ class _Port implements HealthConnectPort {
 
   @override
   Future<Set<HealthDataKind>> grantedKinds() async => granted;
+
+  @override
+  Future<Set<HealthDataKind>> supportedKinds() async => supported;
 
   @override
   Future<Set<HealthDataKind>> requestPermissions(
@@ -89,6 +93,8 @@ Future<(HealthConnectController, FakeStorage, _Port)> _setup(
   Brightness brightness = Brightness.light,
   FakeStorage? storage,
   ConsentStore? consentStore,
+  Set<HealthDataKind>? supported,
+  Locale locale = const Locale('de'),
 }) async {
   tester.view.physicalSize = const Size(800, 2400);
   tester.view.devicePixelRatio = 1;
@@ -96,6 +102,7 @@ Future<(HealthConnectController, FakeStorage, _Port)> _setup(
   storage ??= FakeStorage();
   final clock = FakeClock(DateTime.utc(2026, 11, 14, 12));
   final port = _Port(status, granted);
+  if (supported != null) port.supported = supported;
   final c = healthConnectSession(
     port: port,
     store: storage.data.health,
@@ -114,6 +121,7 @@ Future<(HealthConnectController, FakeStorage, _Port)> _setup(
   await tester.pumpWidget(
     localizedApp(
       brightness: brightness,
+      locale: locale,
       home: HealthConnectScreen(controller: c),
     ),
   );
@@ -121,7 +129,167 @@ Future<(HealthConnectController, FakeStorage, _Port)> _setup(
   return (c, storage, port);
 }
 
+Future<void> _storePlanned(FakeStorage storage, int n) =>
+    storage.data.health.replacePlannedExercises(
+      DateTime.utc(2026, 11, 14),
+      DateTime.utc(2026, 11, 28),
+      fromDay: DateTime.utc(2026, 11, 14),
+      planned: [
+        for (var i = 0; i < n; i++)
+          HealthPlannedExercise(
+            id: 'p$i',
+            origin: 'x',
+            day: DateTime.utc(2026, 11, 16 + i),
+            start: DateTime.utc(2026, 11, 16 + i, 17),
+            end: DateTime.utc(2026, 11, 16 + i, 18),
+            hasExplicitTime: true,
+            exerciseType: 70,
+          ),
+      ],
+    );
+
 void main() {
+  group('geplante Trainings', () {
+    for (final (locale, label, hint, unavailable) in [
+      (
+        const Locale('de'),
+        'Geplante Trainings',
+        'Geplantes Krafttraining der nächsten 14 Tage, nur gespeichert',
+        'Auf diesem Gerät nicht verfügbar.',
+      ),
+      (
+        const Locale('en'),
+        'Planned workouts',
+        'Planned strength training of the next 14 days, only stored',
+        'Not available on this device.',
+      ),
+    ]) {
+      testWidgets(
+        'Schalter mit Text und Erläuterung (${locale.languageCode})',
+        (tester) async {
+          final (c, _, port) = await _setup(tester, locale: locale);
+          final tile = key('health_switch_planned_exercise');
+          expect(tile, findsOneWidget);
+          expect(
+            find.descendant(of: tile, matching: find.text(label)),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: tile, matching: find.text(hint)),
+            findsOneWidget,
+          );
+          expect(find.textContaining(unavailable), findsNothing);
+          expect(tester.widget<SwitchListTile>(tile).onChanged, isNotNull);
+          await tapKey(tester, 'health_switch_planned_exercise');
+          expect(c.enabled, {HealthDataKind.plannedExercise});
+          expect(
+            await c.consents.isGranted(
+              healthSourceKey(HealthDataKind.plannedExercise),
+            ),
+            isTrue,
+          );
+          expect(port.requested, isNull);
+        },
+      );
+
+      testWidgets('ohne die Funktion aus und nicht bedienbar '
+          '(${locale.languageCode})', (tester) async {
+        final (c, _, port) = await _setup(
+          tester,
+          locale: locale,
+          granted: const {},
+          supported: alwaysSupportedHealthKinds,
+          consented: {HealthDataKind.plannedExercise, HealthDataKind.sleep},
+        );
+        final tile = key('health_switch_planned_exercise');
+        final w = tester.widget<SwitchListTile>(tile);
+        expect(w.value, isFalse);
+        expect(w.onChanged, isNull);
+        expect(
+          find.descendant(of: tile, matching: find.text('$hint\n$unavailable')),
+          findsOneWidget,
+        );
+        // Nur diese Art trägt den Zusatz.
+        expect(find.textContaining(unavailable), findsOneWidget);
+        await tester.tap(tile);
+        await tester.pumpAndSettle();
+        expect(key('health_delete_dialog'), findsNothing);
+        expect(
+          await c.consents.isGranted(
+            healthSourceKey(HealthDataKind.plannedExercise),
+          ),
+          isTrue,
+        );
+        // Die Rechteabfrage fragt die nicht unterstützte Art nicht an.
+        await tapKey(tester, 'health_continue');
+        expect(port.requested, {HealthDataKind.sleep});
+      });
+    }
+
+    testWidgets('mit der Funktion fragt Weiter die Art an', (tester) async {
+      final (_, _, port) = await _setup(
+        tester,
+        granted: const {},
+        consented: {HealthDataKind.plannedExercise},
+      );
+      await tapKey(tester, 'health_continue');
+      expect(port.requested, {HealthDataKind.plannedExercise});
+    });
+
+    testWidgets('Ausschalten, Löschen leert die geplanten Einheiten', (
+      tester,
+    ) async {
+      final storage = FakeStorage();
+      await _storePlanned(storage, 2);
+      final (c, _, _) = await _setup(
+        tester,
+        storage: storage,
+        consented: {HealthDataKind.plannedExercise, HealthDataKind.sleep},
+        stored: {HealthDataKind.sleep: 1},
+      );
+      await tapKey(tester, 'health_switch_planned_exercise');
+      expect(key('health_delete_dialog'), findsOneWidget);
+      expect(
+        await storage.data.health.count(HealthDataKind.plannedExercise),
+        2,
+      );
+      await tapKey(tester, 'health_delete_confirm');
+      expect(
+        await storage.data.health.count(HealthDataKind.plannedExercise),
+        0,
+      );
+      expect(await storage.data.health.count(HealthDataKind.sleep), 1);
+      expect(c.enabled, {HealthDataKind.sleep});
+    });
+
+    testWidgets('Ausschalten, Behalten lässt sie stehen, Einwilligung endet', (
+      tester,
+    ) async {
+      final storage = FakeStorage();
+      await _storePlanned(storage, 2);
+      final (c, _, _) = await _setup(
+        tester,
+        storage: storage,
+        consented: {HealthDataKind.plannedExercise},
+      );
+      await tapKey(tester, 'health_switch_planned_exercise');
+      expect(key('health_delete_dialog'), findsOneWidget);
+      await tapKey(tester, 'health_delete_keep');
+      expect(key('health_delete_dialog'), findsNothing);
+      expect(
+        await storage.data.health.count(HealthDataKind.plannedExercise),
+        2,
+      );
+      expect(
+        await c.consents.isGranted(
+          healthSourceKey(HealthDataKind.plannedExercise),
+        ),
+        isFalse,
+      );
+      expect(c.enabled, isEmpty);
+    });
+  });
+
   testWidgets('Schalter ändert nur die eigene Art', (tester) async {
     final (c, _, _) = await _setup(tester);
     await tapKey(tester, 'health_switch_sleep');

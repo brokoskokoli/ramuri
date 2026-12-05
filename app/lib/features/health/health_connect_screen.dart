@@ -54,6 +54,12 @@ class HealthKindTexts {
           l.healthVo2MaxPlural,
           l.healthVo2MaxExtra,
         ),
+        HealthDataKind.plannedExercise => HealthKindTexts(
+          l.healthPlannedExerciseLabel,
+          l.healthPlannedExerciseHint,
+          l.healthPlannedExercisePlural,
+          l.healthPlannedExerciseExtra,
+        ),
       };
 }
 
@@ -355,6 +361,29 @@ class _HealthConnectScreenState extends State<HealthConnectScreen> {
     );
   }
 
+  /// Schalter einer Art. Unterstützt das Gerät die Art nicht, ist er aus und nicht bedienbar, mit Zusatz.
+  Widget _kindSwitch(BuildContext context, HealthDataKind kind) {
+    final l10n = AppLocalizations.of(context);
+    final colors = RamuriColors.of(context);
+    final theme = Theme.of(context);
+    final texts = HealthKindTexts.of(l10n, kind);
+    final available = c.supported.contains(kind);
+    return SwitchListTile(
+      key: Key('health_switch_${kind.key}'),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+      title: Text(
+        texts.label,
+        style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w800),
+      ),
+      subtitle: Text(
+        available ? texts.hint : '${texts.hint}\n${l10n.healthKindUnavailable}',
+        style: theme.textTheme.bodyMedium?.copyWith(color: colors.textMuted),
+      ),
+      value: available && c.enabled.contains(kind),
+      onChanged: available ? (v) => _toggle(kind, v) : null,
+    );
+  }
+
   Widget _work(BuildContext context, String text) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 4),
     child: Row(
@@ -373,8 +402,8 @@ class _HealthConnectScreenState extends State<HealthConnectScreen> {
   Widget _main(BuildContext context, AppLocalizations l10n) {
     final colors = RamuriColors.of(context);
     final theme = Theme.of(context);
-    final count = c.enabled.length;
-    final missing = c.enabled.any((k) => !c.permitted.contains(k));
+    final count = c.requestable.length;
+    final missing = c.requestable.any((k) => !c.permitted.contains(k));
     return ListView(
       key: const Key('health_main'),
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
@@ -413,24 +442,7 @@ class _HealthConnectScreenState extends State<HealthConnectScreen> {
           child: Column(
             children: [
               for (final kind in HealthDataKind.values)
-                SwitchListTile(
-                  key: Key('health_switch_${kind.key}'),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                  title: Text(
-                    HealthKindTexts.of(l10n, kind).label,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  subtitle: Text(
-                    HealthKindTexts.of(l10n, kind).hint,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: colors.textMuted,
-                    ),
-                  ),
-                  value: c.enabled.contains(kind),
-                  onChanged: (v) => _toggle(kind, v),
-                ),
+                _kindSwitch(context, kind),
             ],
           ),
         ),
@@ -445,8 +457,8 @@ class _HealthConnectScreenState extends State<HealthConnectScreen> {
           count == 0
               ? l10n.healthContinueNone
               : missing
-              ? '${l10n.healthRightsMissing} ${l10n.healthContinueHint(count)}'
-              : l10n.healthContinueHint(count),
+              ? '${l10n.healthRightsMissing} ${l10n.healthContinueHint(count, c.supported.length)}'
+              : l10n.healthContinueHint(count, c.supported.length),
           textAlign: TextAlign.center,
           style: theme.textTheme.bodyMedium?.copyWith(color: colors.textMuted),
         ),

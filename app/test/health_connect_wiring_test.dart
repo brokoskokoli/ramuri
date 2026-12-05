@@ -25,6 +25,10 @@ class _CountingPort implements HealthConnectPort {
   Future<Set<HealthDataKind>> grantedKinds() async => granted;
 
   @override
+  Future<Set<HealthDataKind>> supportedKinds() async =>
+      HealthDataKind.values.toSet();
+
+  @override
   Future<Set<HealthDataKind>> requestPermissions(
     Set<HealthDataKind> kinds,
   ) async => const {};

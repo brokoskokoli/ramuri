@@ -32,6 +32,17 @@ class MethodChannelHealthConnect implements HealthConnectPort {
   Future<Set<HealthDataKind>> grantedKinds() async =>
       _kinds(await _call<List<Object?>>('grantedKinds'));
 
+  /// Fehlt die Methode im nativen Teil (älterer Stand) oder scheitert sie, gelten die sechs bisherigen Arten: Geplante
+  /// Einheiten gibt es nur, wenn der native Teil sie ausdrücklich meldet.
+  @override
+  Future<Set<HealthDataKind>> supportedKinds() async {
+    try {
+      return _kinds(await _call<List<Object?>>('supportedKinds'));
+    } on HealthReadException {
+      return {...alwaysSupportedHealthKinds};
+    }
+  }
+
   @override
   Future<Set<HealthDataKind>> requestPermissions(
     Set<HealthDataKind> kinds,
@@ -140,6 +151,11 @@ class MethodChannelHealthConnect implements HealthConnectPort {
         notes: _text(m['notes']),
         rpe: _rpe(m['rpe']),
         segments: [for (final s in _list(m['segments'])) ?_segment(s)],
+        hasExplicitTime: m['hasExplicitTime'] is bool
+            ? m['hasExplicitTime']! as bool
+            : true,
+        completedId: _id(m['completedId']),
+        plannedSteps: [for (final s in _list(m['steps'])) ?_step(s)],
       );
 
   // Die Felder der Trainingseinheit (ADR-0007, Nachtrag 2026-12-04): Ein ungültiger Einzelwert macht den Datensatz
@@ -148,6 +164,21 @@ class MethodChannelHealthConnect implements HealthConnectPort {
   static String? _text(Object? v) => v is String ? v : null;
 
   static List<Object?> _list(Object? v) => v is List ? v : const [];
+
+  /// Nicht leere ID, sonst `null`.
+  static String? _id(Object? v) => v is String && v.isNotEmpty ? v : null;
+
+  /// `[type, rpeTarget]` eines Schritts einer geplanten Einheit. Ausgelassen (`null`) wird ein Schritt mit falscher Länge
+  /// oder ohne ganzzahligen Typ; eine RPE-Vorgabe außerhalb 0 bis 10 oder ohne ganze Zahl wird `null`.
+  static HealthPlannedStep? _step(Object? s) {
+    if (s is! List || s.length != 2) return null;
+    final [type, rpe] = s;
+    if (type is! int) return null;
+    return HealthPlannedStep(
+      type,
+      rpe is int && rpe >= 0 && rpe <= 10 ? rpe : null,
+    );
+  }
 
   /// RPE 0 bis 10; alles andere (außerhalb, nicht endlich, kein Zahlwert) ist `null`.
   static double? _rpe(Object? v) {

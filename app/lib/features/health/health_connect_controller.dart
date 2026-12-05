@@ -71,6 +71,10 @@ class HealthConnectController extends ChangeNotifier {
 
   /// Arten, für die Health Connect das Leserecht erteilt hat.
   Set<HealthDataKind> permitted = {};
+
+  /// Arten, die das Gerät unterstützt (Kanalmethode `supportedKinds`); bis zur Antwort und bei einem Fehler die sechs,
+  /// die es immer gibt. Für die übrigen ist der Schalter aus und nicht bedienbar.
+  Set<HealthDataKind> supported = alwaysSupportedHealthKinds;
   DateTime? lastImport;
   bool fetching = false;
 
@@ -206,12 +210,22 @@ class HealthConnectController extends ChangeNotifier {
     }
     enabled = on;
     permitted = {};
+    supported = alwaysSupportedHealthKinds;
     if (sdk == HealthSdkStatus.available) {
       try {
         permitted = await permissions.grantedKinds();
       } catch (e, s) {
         _count(e, s);
         permitted = {};
+      }
+      try {
+        supported = {
+          ...alwaysSupportedHealthKinds,
+          ...await permissions.supportedKinds(),
+        };
+      } catch (e, s) {
+        _count(e, s);
+        supported = alwaysSupportedHealthKinds;
       }
     }
     final open = <HealthDataKind>[];
@@ -312,11 +326,15 @@ class HealthConnectController extends ChangeNotifier {
     }
   }
 
-  /// Zeigt den Berechtigungsdialog von Health Connect, nur für die eingeschalteten Arten.
+  /// Eingeschaltete Arten, die das Gerät unterstützt: nur sie gehen in die Rechteabfrage.
+  Set<HealthDataKind> get requestable => enabled.intersection(supported);
+
+  /// Zeigt den Berechtigungsdialog von Health Connect, nur für die eingeschalteten Arten, die das Gerät unterstützt.
   Future<void> requestRights() async {
-    if (enabled.isEmpty) return;
+    final kinds = requestable;
+    if (kinds.isEmpty) return;
     try {
-      permitted = await permissions.requestPermissions({...enabled});
+      permitted = await permissions.requestPermissions(kinds);
     } catch (e, s) {
       _count(e, s);
       permitted = {};
