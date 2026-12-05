@@ -353,8 +353,10 @@ class _GatedCamera implements PpgCamera {
   @override
   Future<void> stop() => _inner.stop();
   @override
-  Stream<PpgPreviewEvent> preview(List<PpgCameraRef> cameras) =>
-      _inner.preview(cameras);
+  Stream<PpgPreviewEvent> preview(
+    List<PpgCameraRef> cameras, {
+    Set<PpgCameraDiagnostic> diagnostics = ppgCameraDiagnosticsDefault,
+  }) => _inner.preview(cameras, diagnostics: diagnostics);
 }
 
 /// Zwei erfundene nutzbare Rückkameras.
@@ -648,6 +650,23 @@ void cameraTests() {
     expect(s.camera.previewOn, isFalse);
     expect(await s.choice.readManual(), const PpgCameraRef('0', '2'));
     expect(_selected(tester, const PpgCameraRef('0', '2')), isTrue);
+  });
+
+  testWidgets('Kamera suchen: Vorschau mit den Diagnose-Schaltern der Seite, '
+      'alle aus → keine (FR-0220, FR-0217)', (tester) async {
+    final s = await _cameraSetup();
+    for (final d in PpgCameraDiagnostic.values) {
+      await s.diagnostics.set(d, on: false);
+    }
+    await _pumpCamera(tester, s);
+    await tester.ensureVisible(key('about_ppg_camera_find'));
+    await tester.tap(key('about_ppg_camera_find'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kamera finden'), findsOneWidget);
+    expect(s.camera.previewDiagnosticsWith, [<PpgCameraDiagnostic>{}]);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(s.camera.previewOn, isFalse);
   });
 
   testWidgets('Kamera: Bildrate je nutzbarer Kamera im Untertitel', (

@@ -19,10 +19,14 @@ class PpgCameraSection extends StatefulWidget {
     super.key,
     required this.camera,
     required this.choice,
+    this.diagnostics,
   });
 
   final PpgCamera camera;
   final PpgCameraChoiceStore choice;
+
+  /// Diagnose-Schalter (FR-0217) für die Vorschau der Kamerasuche; ohne Angabe der Standard.
+  final PpgCameraDiagnosticsStore? diagnostics;
 
   /// Schlüssel eines Eintrags (Tests, E2E); `null` = „Standard“.
   static Key entryKey(PpgCameraRef? ref) =>
@@ -116,6 +120,7 @@ class _PpgCameraSectionState extends State<PpgCameraSection>
           choice: widget.choice,
           developerMode: true,
           allowManual: true,
+          diagnostics: widget.diagnostics,
         ),
       ),
     );

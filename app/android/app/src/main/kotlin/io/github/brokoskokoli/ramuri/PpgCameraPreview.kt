@@ -34,6 +34,16 @@ import io.flutter.view.TextureRegistry
  * nativ verkleinert in eine Flutter-Texture (SurfaceProducer) gezeichnet und sofort verworfen – keine
  * Pixel nach Dart, nichts gespeichert, nichts ins Log. Automatische Belichtung bleibt an.
  *
+ * Bildverarbeitung wie bei der Messung (ADR-0011, Nachtrag 2026-12-04; `camera-finder` Version 2): Die
+ * angeforderten Diagnose-Schalter (ohne Weißabgleich fest) gehen in denselben Builder wie Torch, nur
+ * soweit die Kameras der Sitzung sie anbieten (PpgPreviewLogic.previewDiagnostics). Gesetzt wird auf der
+ * Anfrage an die logische Kamera, nicht mit setPhysicalCameraKey: Physische Schlüssel brauchen eine
+ * Anfrage mit physischen Kameras (createCaptureRequest mit Kamera-Set), gelten nur für die Schlüssel aus
+ * getAvailablePhysicalCameraRequestKeys (je Gerät verschieden, oft leer) und übernehmen für jeden
+ * physischen Schlüssel die Werte der Vorlage statt der logischen (wie bei Fokus und Stabilisierung der
+ * Messung). Deshalb wirkt ein Schalter in der gemeinsamen Sitzung nur, wenn jede ihrer Kameras ihn laut
+ * Characteristics anbietet.
+ *
  * Regeln (Plan, Betriebsart, Reihenfolge und Takt, Nachrichten) stehen in PpgPreviewLogic (Unit-Tests).
  * Fehler einer Kamera gehen als "failed" mit Grund an Dart, nie ein Absturz. Hintergrund
  * (MainActivity.onStop) oder Abbestellen: alles zu, Taschenlampe aus.
@@ -54,7 +64,13 @@ object PpgCameraPreview {
             object : EventChannel.StreamHandler {
                 override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
                     current?.finish(null)
-                    val s = Search(context, events, textures, PpgPreviewLogic.parseRefs(arguments))
+                    val s = Search(
+                        context,
+                        events,
+                        textures,
+                        PpgPreviewLogic.parseRefs(arguments),
+                        PpgPreviewLogic.parseDiagnostics(arguments),
+                    )
                     current = s
                     s.start()
                 }
@@ -81,6 +97,9 @@ object PpgCameraPreview {
         val exposureNs = HashMap<PpgPreviewRef, Long?>()
         val iso = HashMap<PpgPreviewRef, Int?>()
         var closed = false
+
+        // Schalter der Bildverarbeitung dieser Sitzung (PpgPreviewLogic.previewDiagnostics).
+        var diagnostics = PpgDiagnosticSettings.NONE
     }
 
     private class Search(
@@ -88,6 +107,8 @@ object PpgCameraPreview {
         private val events: EventChannel.EventSink,
         private val textures: TextureRegistry,
         private val refs: List<PpgPreviewRef>,
+        // Diagnose-Schalter wie bei der Messung (FR-0217), ohne Weißabgleich fest; nie ins Log.
+        private val requestedDiagnostics: Set<PpgDiagnostic>,
     ) {
         private val main = Handler(Looper.getMainLooper())
         private val thread = HandlerThread("ppg-preview").also { it.start() }
@@ -213,6 +234,17 @@ object PpgCameraPreview {
             unit = u
             try {
                 val m = manager ?: return fail(u, "error")
+                // Schalter nach den Characteristics der Kamera, an die die Anfrage geht (logische), und
+                // jeder physischen Kamera der Sitzung; gleichzeitig wie im Wechsel (ADR-0011, 2026-12-04).
+                u.diagnostics = if (requestedDiagnostics.isEmpty()) {
+                    PpgDiagnosticSettings.NONE
+                } else {
+                    val ids = (listOf(u.refs[0].cameraId) + u.refs.mapNotNull { it.physicalCameraId }).distinct()
+                    PpgPreviewLogic.previewDiagnostics(
+                        requestedDiagnostics,
+                        ids.map { PpgCamera.ispProps(m.getCameraCharacteristics(it)) },
+                    )
+                }
                 for (r in u.refs) {
                     val chars = m.getCameraCharacteristics(r.physicalCameraId ?: r.cameraId)
                     val sizes = chars.get(android.hardware.camera2.CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
@@ -265,6 +297,8 @@ object PpgCameraPreview {
                                 val b = d.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
                                 u.readers.values.forEach { b.addTarget(it.surface) }
                                 b.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_TORCH)
+                                // Bildverarbeitung wie bei der Messung im selben Builder wie Torch.
+                                PpgCamera.applyDiagnostics(b, u.diagnostics)
                                 s.setRepeatingRequest(b.build(), captureCallback(u), handler)
                                 if (first) send(PpgPreviewLogic.startedMap("simultaneous", ids))
                             } catch (e: Throwable) {

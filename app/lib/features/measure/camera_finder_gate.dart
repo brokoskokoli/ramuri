@@ -37,6 +37,7 @@ Future<bool> runCameraFinderBeforeMeasurement(
         choice: choice,
         developerMode: dev,
         purpose: CameraFinderPurpose.measurement,
+        diagnostics: SettingsPpgCameraDiagnosticsStore(settings, clock),
       ),
     ),
   );

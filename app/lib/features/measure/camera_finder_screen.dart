@@ -40,10 +40,15 @@ class CameraFinderScreen extends StatefulWidget {
     this.developerMode = false,
     this.allowManual = false,
     this.purpose = CameraFinderPurpose.developer,
+    this.diagnostics,
   });
 
   final PpgCamera camera;
   final PpgCameraChoiceStore choice;
+
+  /// Gespeicherte Diagnose-Schalter (FR-0217): Die Vorschau nutzt die Bildverarbeitung der
+  /// Messung, mit [developerMode] die Schalter, sonst den Standard; ohne Angabe der Standard.
+  final PpgCameraDiagnosticsStore? diagnostics;
 
   /// Zahlen je Kamera (R/G, Belichtungszeit, ISO, Lichtmenge) zeigen.
   final bool developerMode;
@@ -74,6 +79,8 @@ class _CameraFinderScreenState extends State<CameraFinderScreen>
   late final CameraFinderController _c = CameraFinderController(
     camera: widget.camera,
     choice: widget.choice,
+    developerMode: () async => widget.developerMode,
+    diagnostics: widget.diagnostics,
   );
 
   @override

@@ -758,6 +758,43 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('camera_finder_retry')), findsOneWidget);
   });
+  for (final dev in [false, true]) {
+    testWidgets('Vorschau mit der Bildverarbeitung der Messung, '
+        'Entwicklermodus ${dev ? 'an' : 'aus'} (FR-0220, FR-0217)', (
+      tester,
+    ) async {
+      final session = await FakeStorage().open(Uint8List(32));
+      final clock = FakeClock(DateTime.utc(2026, 12, 5));
+      final cam = FakePpgCamera()
+        ..cameraList = const [
+          PpgCameraInfo(ref: _std, isDefault: true, frameRate: 60),
+          PpgCameraInfo(ref: _second, frameRate: 30),
+        ];
+      final store = SettingsPpgCameraDiagnosticsStore(session.settings, clock);
+      for (final d in PpgCameraDiagnostic.values) {
+        await store.set(d, on: false);
+      }
+      await tester.pumpWidget(
+        localizedApp(
+          home: CameraFinderScreen(
+            camera: cam,
+            choice: SettingsPpgCameraChoiceStore(session.settings, clock),
+            developerMode: dev,
+            diagnostics: store,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      expect(_tile(_second), findsOneWidget);
+      // Im Entwicklermodus die Schalter (alle aus), sonst der Standard.
+      expect(
+        cam.previewDiagnosticsWith.single,
+        dev ? isEmpty : ppgCameraDiagnosticsDefault,
+      );
+    });
+  }
 }
 
 /// Fake-Kamera, deren Kameraliste erst auf Zuruf kommt (Phase „loading“).

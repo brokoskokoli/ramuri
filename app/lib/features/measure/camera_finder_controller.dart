@@ -31,11 +31,32 @@ enum CameraFinderPhase {
 /// Rückkameras, führt je Kamera das Fenster für Fingerprüfung und Lichtmenge, leitet die
 /// Empfehlung ab und speichert nur die Wahl ([apply]). Vorschaubilder und Zahlen bleiben im
 /// Speicher, nichts davon geht in ein Log. Wiederverwendbar für die Suche aller Nutzer.
+///
+/// Die Vorschau nutzt dieselbe Bildverarbeitung wie die Messung (FR-0220, FR-0217,
+/// `camera-finder` Version 2): die Schalter nach [ppgCameraDiagnosticsFor] (ohne Werte je
+/// Bild) aus [developerMode] und [diagnostics] – ohne Entwicklermodus der Standard, im
+/// Entwicklermodus die Schalter; ohne [diagnostics] oder bei einem Fehler der Standard.
 class CameraFinderController extends ChangeNotifier {
-  CameraFinderController({required this.camera, required this.choice});
+  CameraFinderController({
+    required this.camera,
+    required this.choice,
+    this.developerMode,
+    this.diagnostics,
+  });
 
   final PpgCamera camera;
   final PpgCameraChoiceStore choice;
+
+  /// Liest, ob der Entwicklermodus an ist; ohne Angabe gilt er als aus.
+  final Future<bool> Function()? developerMode;
+
+  /// Gespeicherte Diagnose-Schalter (FR-0217); ohne Angabe gilt der Standard.
+  final PpgCameraDiagnosticsStore? diagnostics;
+
+  Set<PpgCameraDiagnostic> _diagnostics = ppgCameraDiagnosticsDefault;
+
+  /// Schalter, mit denen die Vorschau startet (zuletzt gelesen beim Laden).
+  Set<PpgCameraDiagnostic> get previewDiagnostics => _diagnostics;
 
   CameraFinderPhase _phase = CameraFinderPhase.loading;
   CameraFinderPhase get phase => _phase;
@@ -177,8 +198,26 @@ class CameraFinderController extends ChangeNotifier {
       _set(CameraFinderPhase.noPermission);
       return;
     }
+    final read = await _readDiagnostics();
+    if (_disposed) return;
+    _diagnostics = read;
     _phase = CameraFinderPhase.running;
     _start();
+  }
+
+  /// Schalter der Bildverarbeitung wie bei der Messung (FR-0217): über
+  /// [ppgCameraDiagnosticsFor] ohne Werte je Bild; ohne Speicher der Standard. Scheitert das
+  /// Lesen, liefert [ppgCameraDiagnosticsFor] selbst den Standard. Nichts davon geht in ein
+  /// Log (SEC-0009).
+  Future<Set<PpgCameraDiagnostic>> _readDiagnostics() async {
+    final store = diagnostics;
+    if (store == null) return ppgCameraDiagnosticsDefault;
+    final r = await ppgCameraDiagnosticsFor(
+      developerMode: developerMode ?? () async => false,
+      store: store,
+      ispFrames: false,
+    );
+    return r.diagnostics;
   }
 
   void _start() {
@@ -191,7 +230,7 @@ class CameraFinderController extends ChangeNotifier {
     _live = null;
     late final StreamSubscription<PpgPreviewEvent> sub;
     sub = camera
-        .preview([for (final c in _cameras) c.ref])
+        .preview([for (final c in _cameras) c.ref], diagnostics: _diagnostics)
         .listen(
           _on,
           onDone: () {

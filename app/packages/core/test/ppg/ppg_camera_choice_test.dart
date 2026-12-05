@@ -117,6 +117,12 @@ void main() {
     });
   });
 
+  test('Verfahren camera-finder Version 2: Vorschau mit der Bildverarbeitung '
+      'der Messung', () {
+    expect(ppgCameraFinderMethod, 'camera-finder');
+    expect(ppgCameraFinderMethodVersion, 2);
+  });
+
   group('recommendPpgCamera (PAR-228)', () {
     test('Finger und größte Lichtmenge gewinnt', () {
       expect(

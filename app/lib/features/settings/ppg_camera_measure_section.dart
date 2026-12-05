@@ -89,6 +89,10 @@ class _PpgCameraMeasureSectionState extends State<PpgCameraMeasureSection> {
           choice: _choice,
           developerMode: _dev,
           purpose: CameraFinderPurpose.settings,
+          diagnostics: SettingsPpgCameraDiagnosticsStore(
+            widget.settings,
+            widget.clock,
+          ),
         ),
       ),
     );

@@ -86,7 +86,7 @@ object PpgCamera {
     )
 
     /** Characteristics der Bildverarbeitung für PpgDiagnostics.diagnosticSettings; was fehlt, ist null. */
-    private fun ispProps(c: CameraCharacteristics) = PpgIspProps(
+    internal fun ispProps(c: CameraCharacteristics) = PpgIspProps(
         noiseReductionModes = c.get(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES)?.toList(),
         edgeModes = c.get(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES)?.toList(),
         awbModes = c.get(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES)?.toList(),
@@ -96,6 +96,20 @@ object PpgCamera {
         tonemapModes = c.get(CameraCharacteristics.TONEMAP_AVAILABLE_TONE_MAP_MODES)?.toList(),
         shadingModes = c.get(CameraCharacteristics.SHADING_AVAILABLE_MODES)?.toList(),
     )
+
+    /**
+     * Setzt die Diagnose-Schalter [d] (PpgDiagnostics.diagnosticSettings bzw.
+     * PpgPreviewLogic.previewDiagnostics) auf die Anfrage [b]; was `null` ist, bleibt wie in der
+     * Vorlage. Gemeinsam für Messung und Kamerasuche (ADR-0011, Nachtrag 2026-12-04).
+     */
+    internal fun applyDiagnostics(b: CaptureRequest.Builder, d: PpgDiagnosticSettings) {
+        d.noiseReductionMode?.let { b.set(CaptureRequest.NOISE_REDUCTION_MODE, it) }
+        d.edgeMode?.let { b.set(CaptureRequest.EDGE_MODE, it) }
+        d.tonemapMode?.let { b.set(CaptureRequest.TONEMAP_MODE, it) }
+        d.tonemapCurve?.let { b.set(CaptureRequest.TONEMAP_CURVE, TonemapCurve(it, it.copyOf(), it.copyOf())) }
+        d.shadingMode?.let { b.set(CaptureRequest.SHADING_MODE, it) }
+        if (d.awb == PpgAwbVariant.LOCK) b.set(CaptureRequest.CONTROL_AWB_LOCK, true)
+    }
 
     /** Rückkameras samt physischen Kameras (FR-0220, PpgCameraLogic.listCameras). Braucht kein Kamera-Recht. */
     internal fun cameraEntries(manager: CameraManager): List<PpgCameraEntry> {
@@ -482,15 +496,7 @@ object PpgCamera {
          * Diagnose-Schalter (nur die angebotenen, PpgDiagnostics.diagnosticSettings); alle aus setzt
          * nichts. Weißabgleich (b) sperrt ab der ersten Anfrage, (a) folgt in fixWhiteBalance.
          */
-        private fun applyDiagnostics(b: CaptureRequest.Builder) {
-            val d = diagnostics
-            d.noiseReductionMode?.let { b.set(CaptureRequest.NOISE_REDUCTION_MODE, it) }
-            d.edgeMode?.let { b.set(CaptureRequest.EDGE_MODE, it) }
-            d.tonemapMode?.let { b.set(CaptureRequest.TONEMAP_MODE, it) }
-            d.tonemapCurve?.let { b.set(CaptureRequest.TONEMAP_CURVE, TonemapCurve(it, it.copyOf(), it.copyOf())) }
-            d.shadingMode?.let { b.set(CaptureRequest.SHADING_MODE, it) }
-            if (d.awb == PpgAwbVariant.LOCK) b.set(CaptureRequest.CONTROL_AWB_LOCK, true)
-        }
+        private fun applyDiagnostics(b: CaptureRequest.Builder) = applyDiagnostics(b, diagnostics)
 
         private fun onImage(r: ImageReader) {
             val img = try {

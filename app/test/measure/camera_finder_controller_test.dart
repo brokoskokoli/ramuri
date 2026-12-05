@@ -695,4 +695,186 @@ void main() {
       },
     );
   });
+
+  group(
+    'Bildverarbeitung der Vorschau wie bei der Messung (FR-0220, FR-0217)',
+    () {
+      /// Kamera, Speicher und Controller mit gelesenem Entwicklermodus und
+      /// gespeicherten Schaltern.
+      Future<
+        ({
+          _CountingCamera cam,
+          SettingsDeveloperModeStore dev,
+          SettingsPpgCameraDiagnosticsStore store,
+          CameraFinderController Function({
+            PpgCameraDiagnosticsStore? store,
+            Future<bool> Function()? developerMode,
+          })
+          make,
+        })
+      >
+      diagSetup() async {
+        final session = await FakeStorage().open(Uint8List(32));
+        final clock = FakeClock(DateTime.utc(2026, 12, 5));
+        final cam = _CountingCamera()..cameraList = _cameras;
+        final choice = SettingsPpgCameraChoiceStore(session.settings, clock);
+        final dev = SettingsDeveloperModeStore(session.settings, clock);
+        final store = SettingsPpgCameraDiagnosticsStore(
+          session.settings,
+          clock,
+        );
+        return (
+          cam: cam,
+          dev: dev,
+          store: store,
+          make:
+              ({
+                PpgCameraDiagnosticsStore? store,
+                Future<bool> Function()? developerMode,
+              }) => CameraFinderController(
+                camera: cam,
+                choice: choice,
+                developerMode: developerMode ?? dev.read,
+                diagnostics: store,
+              ),
+        );
+      }
+
+      Future<void> allOff(PpgCameraDiagnosticsStore store) async {
+        for (final d in PpgCameraDiagnostic.values) {
+          await store.set(d, on: false);
+        }
+      }
+
+      test('ohne Entwicklermodus: Standard, auch wenn Schalter umgestellt '
+          'sind', () async {
+        final s = await diagSetup();
+        await allOff(s.store);
+        await s.dev.set(false);
+        final c = s.make(store: s.store);
+        await c.load();
+        await pumpEventQueue();
+        expect(c.phase, CameraFinderPhase.running);
+        expect(
+          s.cam.previewDiagnosticsWith.single,
+          ppgCameraDiagnosticsDefault,
+        );
+        c.dispose();
+      });
+
+      test('Entwicklermodus ohne umgestellte Schalter: Standard', () async {
+        final s = await diagSetup();
+        await s.dev.set(true);
+        final c = s.make(store: s.store);
+        await c.load();
+        await pumpEventQueue();
+        expect(
+          s.cam.previewDiagnosticsWith.single,
+          ppgCameraDiagnosticsDefault,
+        );
+        c.dispose();
+      });
+
+      test('Entwicklermodus mit allen Schaltern aus: {}', () async {
+        final s = await diagSetup();
+        await allOff(s.store);
+        await s.dev.set(true);
+        final c = s.make(store: s.store);
+        await c.load();
+        await pumpEventQueue();
+        expect(s.cam.previewDiagnosticsWith.single, isEmpty);
+        c.dispose();
+      });
+
+      test('Entwicklermodus: die gesetzten Schalter gehen unverändert an die '
+          'Kamera (Weißabgleich fest ignoriert erst der Kanal)', () async {
+        final s = await diagSetup();
+        await allOff(s.store);
+        await s.store.set(PpgCameraDiagnostic.edgeOff, on: true);
+        await s.store.set(PpgCameraDiagnostic.awbFixed, on: true);
+        await s.dev.set(true);
+        final c = s.make(store: s.store);
+        await c.load();
+        await pumpEventQueue();
+        expect(s.cam.previewDiagnosticsWith.single, {
+          PpgCameraDiagnostic.edgeOff,
+          PpgCameraDiagnostic.awbFixed,
+        });
+        c.dispose();
+      });
+
+      test('Fehler beim Lesen der Schalter oder des Entwicklermodus: '
+          'Standard', () async {
+        final s = await diagSetup();
+        await s.dev.set(true);
+        final broken = s.make(store: _ThrowingDiagnostics());
+        await broken.load();
+        await pumpEventQueue();
+        expect(broken.phase, CameraFinderPhase.running);
+        expect(
+          s.cam.previewDiagnosticsWith.single,
+          ppgCameraDiagnosticsDefault,
+        );
+        broken.dispose();
+        await allOff(s.store);
+        final devFails = s.make(
+          store: s.store,
+          developerMode: () async => throw StateError('synthetischer Fehler'),
+        );
+        await devFails.load();
+        await pumpEventQueue();
+        expect(s.cam.previewDiagnosticsWith.last, ppgCameraDiagnosticsDefault);
+        devFails.dispose();
+      });
+
+      test('ohne Speicher der Schalter: Standard', () async {
+        final s = await diagSetup();
+        await s.dev.set(true);
+        final c = s.make();
+        await c.load();
+        await pumpEventQueue();
+        expect(
+          s.cam.previewDiagnosticsWith.single,
+          ppgCameraDiagnosticsDefault,
+        );
+        c.dispose();
+      });
+
+      test('Vordergrund startet mit denselben Schaltern; „Erneut versuchen“ '
+          'liest sie neu', () async {
+        final s = await diagSetup();
+        await allOff(s.store);
+        await s.dev.set(true);
+        final c = s.make(store: s.store);
+        await c.load();
+        await pumpEventQueue();
+        await c.pause();
+        c.resume();
+        await pumpEventQueue();
+        expect(s.cam.previewDiagnosticsWith, [
+          <PpgCameraDiagnostic>{},
+          <PpgCameraDiagnostic>{},
+        ]);
+        await s.store.reset();
+        await s.cam.abortPreview(PpgCameraStopReason.error);
+        await pumpEventQueue();
+        expect(c.canRetry, isTrue);
+        await c.retry();
+        await pumpEventQueue();
+        expect(s.cam.previewDiagnosticsWith.last, ppgCameraDiagnosticsDefault);
+        c.dispose();
+      });
+    },
+  );
+}
+
+/// Schalter lassen sich nicht lesen (synthetischer Fehler).
+class _ThrowingDiagnostics implements PpgCameraDiagnosticsStore {
+  @override
+  Future<Set<PpgCameraDiagnostic>> read() async =>
+      throw StateError('synthetischer Fehler');
+  @override
+  Future<void> set(PpgCameraDiagnostic diagnostic, {required bool on}) async {}
+  @override
+  Future<void> reset() async {}
 }

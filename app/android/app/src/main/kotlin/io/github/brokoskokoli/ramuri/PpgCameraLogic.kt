@@ -888,6 +888,35 @@ object PpgPreviewLogic {
         return out.toList()
     }
 
+    /**
+     * Diagnose-Schalter aus dem Argument von Dart (`diagnostics`, Namen wie beim Start der Messung,
+     * FR-0217); fehlt es, keine. Weißabgleich fest gilt in der Kamerasuche nicht (keine Sperre in
+     * der Suche) und entfällt.
+     */
+    fun parseDiagnostics(arguments: Any?): Set<PpgDiagnostic> =
+        PpgDiagnostic.fromWire((arguments as? Map<*, *>)?.get("diagnostics")) - PpgDiagnostic.AWB_FIXED
+
+    /**
+     * Schalter der Bildverarbeitung für eine Vorschau-Sitzung (FR-0220, ADR-0011 Nachtrag 2026-12-04,
+     * `camera-finder` Version 2): je Kamera dieselbe Regel wie die Messung
+     * ([PpgDiagnostics.diagnosticSettings]) nach deren Characteristics [props] – der Kamera, an die die
+     * Anfrage geht, und jeder physischen Kamera der Sitzung. Die Sitzung hat eine Anfrage an die
+     * logische Kamera; gesetzt wird ein Schalter daher nur, wenn jede dieser Kameras ihn anbietet.
+     * Weißabgleich fest nie (keine Sperre in der Suche), auch wenn angefordert.
+     */
+    fun previewDiagnostics(requested: Set<PpgDiagnostic>, props: List<PpgIspProps>): PpgDiagnosticSettings {
+        if (props.isEmpty()) return PpgDiagnosticSettings.NONE
+        val each = props.map { PpgDiagnostics.diagnosticSettings(requested - PpgDiagnostic.AWB_FIXED, it) }
+        fun <T> common(f: (PpgDiagnosticSettings) -> T?): T? = f(each[0]).takeIf { each.all { s -> f(s) != null } }
+        return PpgDiagnosticSettings(
+            noiseReductionMode = common { it.noiseReductionMode },
+            edgeMode = common { it.edgeMode },
+            tonemapMode = common { it.tonemapMode },
+            tonemapCurve = common { it.tonemapCurve },
+            shadingMode = common { it.shadingMode },
+        )
+    }
+
     /** Ordnet die angefragten Kameras der Kameraliste zu ([PpgCameraLogic.pick]): nutzbar oder mit Grund. */
     fun plan(refs: List<PpgPreviewRef>, entries: List<PpgCameraEntry>): PpgPreviewPlan {
         val live = ArrayList<PpgPreviewRef>()

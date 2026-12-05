@@ -577,6 +577,84 @@ void main() {
       expect(kt, contains('"$ppgCameraPreviewChannelName"'));
     });
 
+    test('Diagnose-Schalter gehen wie beim Start der Messung mit (FR-0220, '
+        'FR-0217)', () {
+      const cams = [PpgCameraRef('0'), PpgCameraRef('0', '2')];
+      const camList = [
+        {'cameraId': '0', 'physicalCameraId': null},
+        {'cameraId': '0', 'physicalCameraId': '2'},
+      ];
+      // Standard: genau die vier Schalter, Reihenfolge fest.
+      expect(
+        MethodChannelPpgCamera.previewArguments(
+          cams,
+          diagnostics: ppgCameraDiagnosticsDefault,
+        ),
+        {
+          'cameras': camList,
+          'diagnostics': [
+            'noise_reduction_off',
+            'edge_off',
+            'tonemap_linear',
+            'shading_off',
+          ],
+        },
+      );
+      expect(MethodChannelPpgCamera.previewArguments(cams), {
+        'cameras': camList,
+        'diagnostics': [
+          'noise_reduction_off',
+          'edge_off',
+          'tonemap_linear',
+          'shading_off',
+        ],
+      });
+      // Alle aus: kein Eintrag.
+      expect(
+        MethodChannelPpgCamera.previewArguments(cams, diagnostics: const {}),
+        {'cameras': camList},
+      );
+      // Reihenfolge der Namen unabhängig von der Reihenfolge der Menge.
+      expect(
+        MethodChannelPpgCamera.previewArguments(
+          cams,
+          diagnostics: {
+            PpgCameraDiagnostic.shadingOff,
+            PpgCameraDiagnostic.awbFixed,
+            PpgCameraDiagnostic.noiseReductionOff,
+          },
+        )['diagnostics'],
+        ['noise_reduction_off', 'awb_fixed', 'shading_off'],
+      );
+    });
+
+    test('preview gibt die angeforderten Schalter an den Kanal', () async {
+      final sub = MethodChannelPpgCamera()
+          .preview(
+            const [PpgCameraRef('0')],
+            diagnostics: {PpgCameraDiagnostic.edgeOff},
+          )
+          .listen((_) {});
+      await pumpEventQueue();
+      expect(pargs, {
+        'cameras': [
+          {'cameraId': '0', 'physicalCameraId': null},
+        ],
+        'diagnostics': ['edge_off'],
+      });
+      await sub.cancel();
+      final none = MethodChannelPpgCamera()
+          .preview(const [PpgCameraRef('0')], diagnostics: const {})
+          .listen((_) {});
+      await pumpEventQueue();
+      expect(pargs, {
+        'cameras': [
+          {'cameraId': '0', 'physicalCameraId': null},
+        ],
+      });
+      await none.cancel();
+    });
+
     test('Kameras gehen als Argument, Ereignisse kommen an', () async {
       final out = <PpgPreviewEvent>[];
       final sub = MethodChannelPpgCamera()
@@ -587,6 +665,13 @@ void main() {
         'cameras': [
           {'cameraId': '0', 'physicalCameraId': null},
           {'cameraId': '0', 'physicalCameraId': '2'},
+        ],
+        // Ohne Angabe der Standard der Bildverarbeitung (FR-0217).
+        'diagnostics': [
+          'noise_reduction_off',
+          'edge_off',
+          'tonemap_linear',
+          'shading_off',
         ],
       });
       psink!
