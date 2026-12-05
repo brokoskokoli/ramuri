@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:core/core.dart';
 import 'package:core/fakes.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:running_app/features/sensors/run_heart_rate.dart';
 import 'package:running_app/features/sensors/sensor_manager.dart';
 
 /// Bluetooth vor Suche und Versuch, Frist PAR-250, Neuverbinden mit und ohne
@@ -1054,6 +1055,62 @@ void main() {
       r.manager.disconnect('g1');
       await t.pump();
       expect(bt.watched, isFalse);
+    });
+  });
+
+  group('Laufstatus folgt dem Verbindungsstand (FR-0226)', () {
+    testWidgets('Neuverbinden im Lauf, Bluetooth aus ohne Ereignis eines '
+        'Geräts: der Lauf meldet „Bluetooth aus“, danach „verbindet neu“', (
+      t,
+    ) async {
+      final bt = FakeBluetoothSwitch();
+      final r = _Rig(bluetooth: bt);
+      await r.open();
+      await r.connected(t, 'g1');
+      final run = r.manager.beginRun();
+      final shown = <RunSensorStatus>[];
+      run.addListener(() => shown.add(run.status));
+      r.sensor.unreachable.add('g1');
+      unawaited(r.sensor.drop('g1'));
+      await t.pump(const Duration(seconds: 10));
+      expect(run.status, RunSensorStatus.reconnecting);
+      shown.clear();
+      bt.on = false;
+      await t.pump();
+      expect(run.status, RunSensorStatus.bluetoothOff);
+      expect(shown, [RunSensorStatus.bluetoothOff]);
+      bt.on = true;
+      await t.pump();
+      expect(run.status, RunSensorStatus.reconnecting);
+      expect(shown, [
+        RunSensorStatus.bluetoothOff,
+        RunSensorStatus.reconnecting,
+      ]);
+      run.close();
+      r.manager.dispose();
+    });
+
+    testWidgets('Wechsel des Dienstes ohne Wechsel des Laufstatus: der Lauf '
+        'meldet nichts', (t) async {
+      final bt = FakeBluetoothSwitch();
+      final r = _Rig(bluetooth: bt);
+      await r.open();
+      await r.connected(t, 'g1');
+      final run = r.manager.beginRun();
+      var calls = 0;
+      run.addListener(() => calls++);
+      final seen = r.seen.length;
+      // Der Dienst meldet (zweiter Gurt wird gesucht und nicht gefunden),
+      // der Laufstatus bleibt „verbunden“.
+      r.sensor.unreachable.add('g2');
+      unawaited(r.manager.connect('g2'));
+      await t.pump();
+      await t.pump(_deadline);
+      expect(run.status, RunSensorStatus.connected);
+      expect(r.seen.length, greaterThan(seen));
+      expect(calls, 0);
+      run.close();
+      r.manager.dispose();
     });
   });
 }

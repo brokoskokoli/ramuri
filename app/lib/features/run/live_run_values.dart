@@ -413,6 +413,7 @@ class _Header extends StatelessWidget {
         RunSensorStatus.connected => (l10n.livePulseConnected, true),
         RunSensorStatus.reconnecting => (l10n.livePulseReconnecting, false),
         RunSensorStatus.lost => (l10n.livePulseLost, false),
+        RunSensorStatus.bluetoothOff => (l10n.livePulseBluetoothOff, false),
         RunSensorStatus.none || null => (
           controller.snapshot.heartRateBpm != null
               ? l10n.livePulseConnected
@@ -741,11 +742,13 @@ class _SensorPanel extends StatelessWidget {
       listenable: run,
       builder: (context, _) {
         final active = run.activeEntry;
-        final status = switch (run.status) {
+        final state = run.status;
+        final status = switch (state) {
           RunSensorStatus.none => l10n.runSensorNone,
           RunSensorStatus.connected => l10n.runSensorConnected,
           RunSensorStatus.reconnecting => l10n.runSensorReconnecting,
           RunSensorStatus.lost => l10n.runSensorLost,
+          RunSensorStatus.bluetoothOff => l10n.runSensorBluetoothOff,
         };
         return _LiveCard(
           child: Column(
@@ -753,6 +756,18 @@ class _SensorPanel extends StatelessWidget {
             children: [
               Text(l10n.runSensors, style: theme.titleSmall),
               Text(status, key: const Key('run_sensor_status')),
+              if (state == RunSensorStatus.bluetoothOff)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: OutlinedButton(
+                      key: const Key('run_bluetooth_enable'),
+                      onPressed: run.enableBluetooth,
+                      child: Text(l10n.sensorsBluetoothEnable),
+                    ),
+                  ),
+                ),
               if (active != null)
                 Text(
                   l10n.runSensorSource(active.name ?? l10n.sensorsUnnamed),

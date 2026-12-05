@@ -299,13 +299,14 @@ Die App zeigt die gelaufene Route auf einer Karte: während des Laufs auf einer 
 ### FR-0210 — Lauf vorbereiten
 - **Status:** Approved | **Phase:** 1 (freier Lauf), 2 (geplante Einheit)
 - **Quelle:** SRC-003 (Maintainer 2026-11-08, OQ-0075)
-- **Verwandt:** FR-0011, FR-0025, FR-0029, FR-0195, FR-0202, OQ-0075
+- **Verwandt:** FR-0011, FR-0025, FR-0029, FR-0195, FR-0202, FR-0226, OQ-0075
 
 Vor dem Start zeigt die Seite „Lauf vorbereiten“ (Design `Start`): den Zustand des GPS-Signals, den Pulssensor mit „Koppeln“, die Quelle der Schrittfrequenz, den Schalter für die Autopause und den Knopf „Los“ mit dem Hinweis, dass der Bildschirm aus sein darf.
 
 **Festlegungen (OQ-0075):**
 - Der GPS-Zustand ist eine Anzeige, keine Sperre; gesperrt wird nur nach FR-0195.
 - „Koppeln“ führt zur Sensorsuche (FR-0011); nach dem Koppeln kehrt die App auf diese Seite zurück.
+- Die Zeile „Pulssensor“ zeigt den Stand des Verbindens (FR-0226): „Verbunden“, „Verbinde …“, „Bluetooth aus“ mit „Bluetooth einschalten“ oder „Nicht gefunden“ mit „Erneut versuchen“; in diesen beiden Ständen steht der Knopf anstelle von „Koppeln“. Ohne gespeichertes Gerät oder ohne Bluetooth-Berechtigung bleibt die Zeile wie bisher.
 - Die Autopause ist vorgewählt wie zuletzt eingestellt, beim ersten Mal aus (FR-0029).
 - Umschalter „Geplante Einheit“ und Abschnittsliste kommen mit Phase 2; Ansagen mit FR-0031.
 - Die geplante Einheit ist auch auf dem Laufband wählbar. Unter einem Warnsignal (FR-0203) ist nur „Freier Lauf“ wählbar, mit einem Satz dazu (K63).
@@ -313,6 +314,7 @@ Vor dem Start zeigt die Seite „Lauf vorbereiten“ (Design `Start`): den Zusta
 **Akzeptanzkriterien:**
 - [ ] Ohne Standortrecht zeigt die Seite den Grund und startet nicht (FR-0195).
 - [ ] Die gewählte Autopause gilt für den gestarteten Lauf.
+- [ ] Mit gespeichertem Gerät und ausgeschaltetem Bluetooth zeigt die Zeile „Pulssensor“ „Bluetooth aus“ mit „Bluetooth einschalten“; „Los“ bleibt möglich.
 
 ### FR-0196 — Laufbandmodus
 - **Status:** Approved | **Phase:** 2

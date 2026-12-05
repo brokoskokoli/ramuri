@@ -294,6 +294,13 @@ void main() {
         .length;
     log('HC3 vorher Einheiten=$units0 Nachtraege=$manual0');
     await tapKey(t, 'home_history');
+    await waitFor(t, () => has('history_title'), 'Verlauf (history_title)');
+    // Wie HC2: Läufe früherer Gruppen stehen davor (Liste baut lazy).
+    await t.scrollUntilVisible(
+      find.byKey(const Key('health_exercise_debug-exercise-0')),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     await waitFor(
       t,
       () => has('health_exercise_debug-exercise-0'),

@@ -521,7 +521,7 @@ List<String> visibleStartKeys() => [
 ];
 
 /// Oeffnet die Start-Seite von Heute aus und waehlt die Laufart GPS.
-Future<void> _openStartPage(WidgetTester t) async {
+Future<void> openStartPage(WidgetTester t) async {
   await tapKey(t, 'home_start_run');
   await waitFor(
     t,
@@ -574,7 +574,7 @@ Future<void> _waitGpsGood(
   if (await _gpsGoodWithin(t, erste)) return;
   logPub('gps_neu_oeffnen sichtbar=${visibleStartKeys().join(',')}');
   await back(t);
-  await _openStartPage(t);
+  await openStartPage(t);
   if (await _gpsGoodWithin(t, zweite)) return;
   final sichtbar = visibleStartKeys();
   final pruefung = sichtbar.contains('run_checking') ? 'laeuft' : 'fertig';
@@ -592,7 +592,7 @@ Future<void> startRun(
   Duration gpsErste = gpsErsteFrist,
   Duration gpsZweite = gpsZweiteFrist,
 }) async {
-  await _openStartPage(t);
+  await openStartPage(t);
   // Das Recht setzt tool/ci_e2e.sh von aussen (pm grant) kurz nach dem
   // Installieren; die Start-Seite prueft es beim Oeffnen. Kam der Grant
   // spaeter, laesst "Erneut pruefen" (run_block_recheck) die App ihn sehen.

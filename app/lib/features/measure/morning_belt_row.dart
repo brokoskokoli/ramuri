@@ -6,10 +6,12 @@ import '../sensors/sensor_manager.dart';
 import '../sensors/sensors_screen.dart';
 import 'resting_widgets.dart';
 
-/// Gurtzeile oben im Einstieg der Morgenmessung (Design `morgen/Main`):
-/// „verbunden: Name“, „verbinde …“ oder „kein Gurt“. Ohne Gurt führt
+/// Gurtzeile oben im Einstieg der Morgenmessung (Design `morgen/Main`) nach
+/// dem Verbindungsstand des Sensordienstes (FR-0226): „verbunden: Name“,
+/// „Bluetooth aus“ mit „Bluetooth einschalten“, „verbinde …“, „nicht
+/// gefunden“ mit „Erneut versuchen“ oder „kein Gurt“. Ohne Gurt führt
 /// „Gurt verbinden“ in die Geräteauswahl der Sensorverwaltung und danach
-/// zurück in den Einstieg. Die Messung geht auch ohne Gurt.
+/// zurück in den Einstieg. Die Messung geht in jedem Stand, auch ohne Gurt.
 class MorningBeltRow extends StatelessWidget {
   const MorningBeltRow({super.key, required this.manager});
 
@@ -23,32 +25,63 @@ class MorningBeltRow extends StatelessWidget {
     return ListenableBuilder(
       listenable: manager,
       builder: (context, _) {
-        final live = [
-          for (final e in manager.knownEntries)
-            if (e.state == SensorLinkState.connected) e,
-        ];
-        final connected = manager.connectedIds.isNotEmpty;
-        final connecting =
-            !connected &&
-            (manager.autoConnecting ||
-                manager.knownEntries.any(
-                  (e) =>
-                      e.state == SensorLinkState.connecting ||
-                      e.state == SensorLinkState.reconnecting,
-                ));
-        final name = live.isEmpty ? null : live.first.name;
-        final text = connected
-            ? (name == null || name.isEmpty
-                  ? l10n.morningGurtConnectedNoName
-                  : l10n.morningGurtConnected(name))
-            : connecting
-            ? l10n.morningGurtConnecting
-            : l10n.morningGurtNone;
-        final note = connected
-            ? null
-            : connecting
-            ? l10n.morningGurtNoteConnecting
-            : l10n.morningGurtNoteNone;
+        final status = manager.connectionStatus;
+        final connected = status == SensorConnectionStatus.connected;
+        String? name;
+        for (final e in manager.knownEntries) {
+          if (e.state == SensorLinkState.connected) {
+            name = e.name;
+            break;
+          }
+        }
+        final (text, note) = switch (status) {
+          SensorConnectionStatus.connected => (
+            name == null || name.isEmpty
+                ? l10n.morningGurtConnectedNoName
+                : l10n.morningGurtConnected(name),
+            null,
+          ),
+          SensorConnectionStatus.bluetoothOff => (
+            l10n.morningGurtBluetoothOff,
+            l10n.morningGurtNoteBluetoothOff,
+          ),
+          SensorConnectionStatus.connecting => (
+            l10n.morningGurtConnecting,
+            l10n.morningGurtNoteConnecting,
+          ),
+          SensorConnectionStatus.notFound => (
+            l10n.morningGurtNotFound,
+            l10n.morningGurtNoteNotFound,
+          ),
+          SensorConnectionStatus.none => (
+            l10n.morningGurtNone,
+            l10n.morningGurtNoteNone,
+          ),
+        };
+        final action = switch (status) {
+          SensorConnectionStatus.bluetoothOff => _button(
+            'morning_gurt_bluetooth',
+            l10n.sensorsBluetoothEnable,
+            manager.enableBluetooth,
+          ),
+          SensorConnectionStatus.notFound => _button(
+            'morning_gurt_retry',
+            l10n.sensorsRetry,
+            // Derselbe Auslöser wie das Öffnen des Einstiegs.
+            manager.connectBestKnown,
+          ),
+          SensorConnectionStatus.none => _button(
+            'morning_gurt_pick',
+            l10n.morningGurtPick,
+            () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => SensorsScreen(manager: manager),
+              ),
+            ),
+          ),
+          SensorConnectionStatus.connected ||
+          SensorConnectionStatus.connecting => null,
+        };
         return RestingCard(
           radius: 24,
           child: Column(
@@ -92,19 +125,11 @@ class MorningBeltRow extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if (!connected && !connecting)
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 48),
-                      child: OutlinedButton(
-                        key: const Key('morning_gurt_pick'),
-                        onPressed: () => Navigator.of(context).push<void>(
-                          MaterialPageRoute(
-                            builder: (_) => SensorsScreen(manager: manager),
-                          ),
-                        ),
-                        child: Text(l10n.morningGurtPick),
-                      ),
-                    ),
+                  if (action != null) ...[
+                    const SizedBox(width: 8),
+                    // Längere Beschriftungen brechen um statt überzulaufen.
+                    Flexible(child: action),
+                  ],
                 ],
               ),
               if (note != null) ...[
@@ -121,4 +146,15 @@ class MorningBeltRow extends StatelessWidget {
       },
     );
   }
+
+  /// Knopf rechts in der Zeile, Mindesthöhe 48.
+  Widget _button(String key, String label, VoidCallback onPressed) =>
+      ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: OutlinedButton(
+          key: Key(key),
+          onPressed: onPressed,
+          child: Text(label, textAlign: TextAlign.center),
+        ),
+      );
 }

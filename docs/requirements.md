@@ -218,7 +218,7 @@ Durchsuchbare Übersicht. Maßgeblich ist immer die verlinkte Detailstelle. Die 
 | FR-0207 | Willkommensbildschirm | functional | Approved | 1 | [app-design](specs/app-design.md#fr-0207--willkommensbildschirm) | FR-0001, OQ-0075 |
 | FR-0208 | Navigation | functional | Approved | 1 | [app-design](specs/app-design.md#fr-0208--navigation) | FR-0209, OQ-0075 |
 | FR-0209 | Startseite „Heute“ | functional | Approved | 1 (Erholung, geplante Einheit und Wochenziel mit ihrer Phase) | [app-design](specs/app-design.md#fr-0209--startseite-heute) | FR-0025, FR-0043, FR-0106, FR-0148, OQ-0075 |
-| FR-0210 | Lauf vorbereiten | functional | Approved | 1 (freier Lauf), 2 (geplante Einheit) | [run-recording](specs/run-recording.md#fr-0210--lauf-vorbereiten) | FR-0011, FR-0025, FR-0029, FR-0195, FR-0202, OQ-0075 |
+| FR-0210 | Lauf vorbereiten | functional | Approved | 1 (freier Lauf), 2 (geplante Einheit) | [run-recording](specs/run-recording.md#fr-0210--lauf-vorbereiten) | FR-0011, FR-0025, FR-0029, FR-0195, FR-0202, FR-0226, OQ-0075 |
 | FR-0211 | Kilometerwerte in der Detailansicht | functional | Approved | 1 | [history-statistics](specs/history-statistics.md#fr-0211--kilometerwerte-in-der-detailansicht) | FR-0041, FR-0056, FR-0204, OQ-0075, OQ-0076 |
 | FR-0212 | Zeitraum in der Historie | functional | Approved | 1 | [history-statistics](specs/history-statistics.md#fr-0212--zeitraum-in-der-historie) | FR-0040, FR-0044, OQ-0075 |
 | FR-0213 | RR-Intervalle als Rohdaten speichern | functional | Approved | 2 | [sensors](specs/sensors.md#fr-0213--rr-intervalle-als-rohdaten-speichern) | FR-0021, FR-0019, SEC-0001, DEC-0072 |
@@ -234,7 +234,7 @@ Durchsuchbare Übersicht. Maßgeblich ist immer die verlinkte Detailstelle. Die 
 | FR-0223 | Diagnose-Export ohne Werte | functional | Approved | 1 | [export-sync](specs/export-sync.md#fr-0223--diagnose-export-ohne-werte) | FR-0217, FR-0201, SEC-0004, SEC-0008 |
 | FR-0224 | Harte Läufe nach Beintraining | functional | Approved | 2, 3 (Lockerung bei „adaptiv“) | [training-plan](specs/training-plan.md#fr-0224--harte-läufe-nach-beintraining) | FR-0152, FR-0199, FR-0216, PAR-238, PAR-239, PAR-240, PAR-241, PAR-242, OQ-0058 |
 | FR-0225 | Morgenfrage „Beine“ | functional | Approved | 3 | [plan-adaptation](specs/plan-adaptation.md#fr-0225--morgenfrage-beine) | FR-0216, FR-0203, FR-0163, PAR-243, PAR-244, DEC-0074, OQ-0006 |
-| FR-0226 | Bluetooth-Zustand prüfen und Verbindungsversuch begrenzen | functional | Approved | 1 | [sensors](specs/sensors.md#fr-0226--bluetooth-zustand-prüfen-und-verbindungsversuch-begrenzen) | FR-0011, FR-0012, FR-0017, FR-0210, PAR-250, OQ-0064 |
+| FR-0226 | Bluetooth-Zustand prüfen und Verbindungsversuch begrenzen | functional | Approved | 1 | [sensors](specs/sensors.md#fr-0226--bluetooth-zustand-prüfen-und-verbindungsversuch-begrenzen) | FR-0011, FR-0012, FR-0017, FR-0210, FR-0221, PAR-250, OQ-0064 |
 | NFR-0001 | Algorithmen versionierbar und nachvollziehbar | non-functional | Approved | 1* | [non-functional](quality/non-functional.md#nfr-0001--algorithmen-versionierbar-und-nachvollziehbar) | FR-0053, FR-0058 |
 | NFR-0002 | Einordnung in drei Verfahrenskategorien | non-functional | Approved | 1* | [non-functional](quality/non-functional.md#nfr-0002--einordnung-in-drei-verfahrenskategorien) | — |
 | NFR-0003 | Heuristiken nicht als validiert darstellen | non-functional | Approved | 1* | [non-functional](quality/non-functional.md#nfr-0003--heuristiken-nicht-als-validiert-darstellen) | FR-0054 |
