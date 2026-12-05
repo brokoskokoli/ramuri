@@ -468,6 +468,22 @@ void main() {
       expect(_text(tester, 'morning_rmssd_card_last'), '–');
     });
 
+    testWidgets('Liste: Zeile mit Zeitrauschen über 8 ms zeigt keine RMSSD, '
+        'Zeile an der Grenze schon (PAR-160K)', (tester) async {
+      final s = await FakeStorage().open(testKey);
+      final over = _day(0);
+      final at = _day(1);
+      await (s as MorningStorage).morning.add(
+        _m(over, bpm: 52, rmssd: 48, noise: 8.01),
+      );
+      await (s as MorningStorage).morning.add(
+        _m(at, bpm: 53, rmssd: 47, noise: 8),
+      );
+      await _pump(tester, s);
+      expect(_rowText(over, '52 · –'), findsOneWidget);
+      expect(_rowText(at, '53 · 47'), findsOneWidget);
+    });
+
     testWidgets('Entwicklermodus: keine Markierung, kein Schalter', (
       tester,
     ) async {
