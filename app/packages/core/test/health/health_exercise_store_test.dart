@@ -179,6 +179,53 @@ void main() {
     expect(await h.countPlannedExercises(), 0);
   });
 
+  test('geplante Einheiten ersetzen: Fenster beginnt mitten am Tag; Beginn '
+      'vor from am Ortstag von from bleibt, genau auf from weg, genau auf to '
+      'bleibt', () async {
+    // from = 2030-01-02 08:00 UTC (Ortstag 2030-01-02 bei +1 h).
+    await h.replacePlannedExercises(
+      _at(0),
+      _at(3 * 1440),
+      fromDay: DateTime.utc(2030, 1, 1),
+      planned: [
+        _planned('vor', 300),
+        _planned('genau', 600),
+        _planned('innen', 900),
+        _planned('ende', 1200),
+      ],
+    );
+    expect([
+      for (final p in await h.plannedExercises(_at(0), _at(3 * 1440))) p.day,
+    ], everyElement(DateTime.utc(2030, 1, 2)));
+    await h.replacePlannedExercises(
+      _at(600),
+      _at(1200),
+      fromDay: DateTime.utc(2030, 1, 2),
+      planned: const [],
+    );
+    expect(
+      (await h.plannedExercises(
+        _at(-10 * 1440),
+        _at(10 * 1440),
+      )).map((p) => p.id),
+      ['vor', 'ende'],
+    );
+  });
+
+  test('Alles löschen (FakeStorageData.deleteAll) leert auch die geplanten '
+      'Einheiten', () async {
+    final data = FakeStorageData();
+    await data.health.replacePlannedExercises(
+      _at(0),
+      _at(10000),
+      fromDay: DateTime.utc(2030, 1, 1),
+      planned: [_planned('p1', 700)],
+    );
+    expect(await data.health.countPlannedExercises(), 1);
+    data.deleteAll();
+    expect(await data.health.countPlannedExercises(), 0);
+  });
+
   test('geplante Einheit: leere IDs und Ende vor Beginn abgelehnt, '
       'Stufe nur bei Beinen', () {
     HealthPlannedExercise p({

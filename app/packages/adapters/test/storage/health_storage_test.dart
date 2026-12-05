@@ -781,6 +781,42 @@ void main() {
       expect(await health.countPlannedExercises(), 0);
     });
 
+    test('geplante Einheiten ersetzen: Fenster beginnt mitten am Tag; Beginn '
+        'vor from am Ortstag von from bleibt, genau auf from weg, genau auf '
+        'to bleibt', () async {
+      // from = 2030-01-02 08:00 UTC (Ortstag 2030-01-02 bei +1 h).
+      final from = _at(600);
+      final to = _at(1200);
+      await health.replacePlannedExercises(
+        _at(0),
+        _at(3 * 1440),
+        fromDay: DateTime.utc(2030, 1, 1),
+        planned: [
+          _planned('vor', 300),
+          _planned('genau', 600),
+          _planned('innen', 900),
+          _planned('ende', 1200),
+        ],
+      );
+      expect([
+        for (final p in await health.plannedExercises(_at(0), _at(3 * 1440)))
+          p.day,
+      ], everyElement(DateTime.utc(2030, 1, 2)));
+      await health.replacePlannedExercises(
+        from,
+        to,
+        fromDay: DateTime.utc(2030, 1, 2),
+        planned: const [],
+      );
+      expect(
+        (await health.plannedExercises(
+          _at(-10 * 1440),
+          _at(10 * 1440),
+        )).map((p) => p.id),
+        ['vor', 'ende'],
+      );
+    });
+
     test('geplante Einheiten über Mitternacht und Zeitumstellung: der Ortstag '
         'aus Beginn und Versatz entscheidet', () async {
       // Europa, Umstellung am 2026-10-25 um 03:00 Sommerzeit (UTC+2 -> UTC+1).
