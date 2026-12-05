@@ -31,7 +31,7 @@ Durchsuchbare Übersicht. Maßgeblich ist immer die verlinkte Detailstelle. Die 
 | FR-0020 | Herkunft der Messwerte dokumentieren | functional | Approved | 1 | [sensors](specs/sensors.md#fr-0020--herkunft-der-messwerte-dokumentieren) | SEC-0005 |
 | FR-0021 | Erweiterte Sensordaten aufzeichnen | functional | Draft | 4 | [sensors](specs/sensors.md#fr-0021--erweiterte-sensordaten-aufzeichnen) | OQ-0013 |
 | FR-0022 | Import nur mit Zustimmung | functional | Approved | 3 | [health-import](specs/health-import.md#fr-0022--import-nur-mit-zustimmung) | SEC-0001, SEC-0002, OQ-0033 |
-| FR-0023 | Importierbare Datenarten | functional | Approved | 3 | [health-import](specs/health-import.md#fr-0023--importierbare-datenarten) | FR-0199, OQ-0033 |
+| FR-0023 | Importierbare Datenarten | functional | Approved | 3 | [health-import](specs/health-import.md#fr-0023--importierbare-datenarten) | FR-0199, OQ-0033, PAR-251 |
 | FR-0024 | Fremde VO2max-Werte nicht ungeprüft zusammenführen | functional | Approved | 3 | [health-import](specs/health-import.md#fr-0024--fremde-vo2max-werte-nicht-ungeprüft-zusammenführen) | FR-0081, OQ-0033 |
 | FR-0025 | Freie oder geplante Einheit starten | functional | Approved | 1 (frei), 2 (aus Plan) | [run-recording](specs/run-recording.md#fr-0025--freie-oder-geplante-einheit-starten) | FR-0210, OQ-0075 |
 | FR-0026 | Pflichtanzeigen während des Trainings | functional | Approved | 1 | [run-recording](specs/run-recording.md#fr-0026--pflichtanzeigen-während-des-trainings) | FR-0051, FR-0056, OQ-0012 |

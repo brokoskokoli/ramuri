@@ -29,7 +29,7 @@ Mit Zustimmung des Nutzers können kompatible Gesundheitsplattformen als zusätz
 ### FR-0023 — Importierbare Datenarten
 - **Status:** Approved | **Phase:** 3
 - **Quelle:** SRC-001 §3.4, Z. 115–122
-- **Verwandt:** FR-0199, OQ-0033
+- **Verwandt:** FR-0199, OQ-0033, PAR-251
 
 Mögliche Daten sind historische Trainingseinheiten, Herzfrequenzverlauf, Ruheherzfrequenz, HRV, Schlafdauer und Schlafphasen sowie vorhandene VO₂max-Schätzwerte.
 
@@ -37,9 +37,12 @@ Phase 3 nennt nur Schlaf- und HRV-Daten (SRC-001 §24, Z. 1373–1374). Die übr
 
 **Entschieden (Maintainer 2026-11-13, K62 Punkt 2):** Trainings und Puls anderer Apps aus Health Connect werden nur angezeigt (im Verlauf mit Quelle und Pulskurve). In Belastung und Pausenregel zählen sie erst, wenn der Nutzer sie „als Training übernehmen“ wählt; das legt einen Nachtrag nach FR-0199 an. So zählt kein Training doppelt.
 
+**Entschieden (Maintainer 2026-12-04):** Zusätzlich liest die App geplante Trainingseinheiten (Trainingspläne) aus Health Connect, mit eigener Einwilligung und eigenem Leserecht. Gespeichert werden nur geplante Krafteinheiten (Calisthenics, Krafttraining, Gewichtheben) der nächsten 14 Tage (PAR-251). Sie gehen in keine Berechnung ein.
+
 **Akzeptanzkriterien:**
 - [ ] Importierte Daten sind als solche und mit ihrer Quelle erkennbar (SEC-0005).
 - [ ] Importierte Trainings und Pulsdaten gehen erst nach „als Training übernehmen“ in Belastung und Pausenregel ein (FR-0199, K62 Punkt 2).
+- [ ] Geplante Trainingseinheiten werden nur mit eigener Einwilligung und eigenem Recht gelesen; gespeichert werden nur geplante Krafteinheiten im Fenster der Vorschau.
 
 **Umsetzung (WP32, K64):** Die Quelle erscheint als Paketname der Quell-App (`metadata.dataOrigin`). Der Pulsverlauf wird nur zu importierten Trainingseinheiten gelesen und geht in keine Berechnung ein, auch nach der Übernahme nicht. Das Detail einer importierten Einheit zeigt Art, Beginn, Dauer, Quelle und Pulskurve, keine Strecke, Pace und kein Ø-Puls. Eine übernommene Einheit bleibt im Verlauf neben dem Nachtrag sichtbar, als übernommen markiert. Werte außerhalb der Bereiche (PAR-160, PAR-017) verwirft der Import und zählt sie. Von einer Trainingseinheit liest die App seit dem Nachtrag vom 2026-12-04 zu ADR-0007 auch Titel, Notiz, RPE und Übungsabschnitte.
 
