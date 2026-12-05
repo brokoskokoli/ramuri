@@ -16,6 +16,7 @@ class _Port implements HealthConnectPort {
     : granted = granted ?? HealthDataKind.values.toSet();
   HealthSdkStatus status;
   Set<HealthDataKind> granted;
+  Set<HealthDataKind> supported = HealthDataKind.values.toSet();
   Set<HealthDataKind>? requested;
 
   @override
@@ -23,6 +24,9 @@ class _Port implements HealthConnectPort {
 
   @override
   Future<Set<HealthDataKind>> grantedKinds() async => granted;
+
+  @override
+  Future<Set<HealthDataKind>> supportedKinds() async => supported;
 
   @override
   Future<Set<HealthDataKind>> requestPermissions(

@@ -21,6 +21,16 @@ enum HealthDataKind {
   final String key;
 }
 
+/// Die Arten, die jedes Gerät mit Health Connect unterstützt (alle außer [HealthDataKind.plannedExercise]).
+const Set<HealthDataKind> alwaysSupportedHealthKinds = {
+  HealthDataKind.exercise,
+  HealthDataKind.heartRate,
+  HealthDataKind.restingHeartRate,
+  HealthDataKind.hrvRmssd,
+  HealthDataKind.sleep,
+  HealthDataKind.vo2Max,
+};
+
 /// Zustand von Health Connect auf dem Gerät (`getSdkStatus`).
 enum HealthSdkStatus { available, updateRequired, unavailable }
 

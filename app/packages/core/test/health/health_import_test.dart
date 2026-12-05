@@ -31,6 +31,10 @@ class _Port implements HealthConnectPort {
   }
 
   @override
+  Future<Set<HealthDataKind>> supportedKinds() async =>
+      HealthDataKind.values.toSet();
+
+  @override
   Future<Set<HealthDataKind>> requestPermissions(
     Set<HealthDataKind> kinds,
   ) async => granted;
@@ -572,6 +576,8 @@ class _RevokingPort implements HealthConnectPort {
   Future<HealthSdkStatus> sdkStatus() => _inner.sdkStatus();
   @override
   Future<Set<HealthDataKind>> grantedKinds() => _inner.grantedKinds();
+  @override
+  Future<Set<HealthDataKind>> supportedKinds() => _inner.supportedKinds();
   @override
   Future<Set<HealthDataKind>> requestPermissions(Set<HealthDataKind> k) =>
       _inner.requestPermissions(k);

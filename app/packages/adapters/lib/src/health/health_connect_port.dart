@@ -4,6 +4,7 @@ library;
 
 export 'package:core/core.dart'
     show
+        alwaysSupportedHealthKinds,
         HealthConnectPort,
         HealthDataKind,
         HealthExerciseSegment,

@@ -39,7 +39,7 @@ class MethodChannelHealthConnect implements HealthConnectPort {
     try {
       return _kinds(await _call<List<Object?>>('supportedKinds'));
     } on HealthReadException {
-      return {...HealthDataKind.values}..remove(HealthDataKind.plannedExercise);
+      return {...alwaysSupportedHealthKinds};
     }
   }
 
