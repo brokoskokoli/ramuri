@@ -270,29 +270,74 @@ List<RecoveryEased> recoveryEasedFromSummary(Map<String, Object?> summary) {
   return [for (final e in raw) ?RecoveryEased.fromJson(e)];
 }
 
+/// Begründung einer nicht gehaltenen Lockerung, die beim Vergleich zweier
+/// Fassungen zählt: bei [RecoveryEaseCause.legTraining] Tag und Stufe des
+/// Beintrainings ([LegRestCause]), bei [RecoveryEaseCause.legFeeling] die
+/// Stufe der Angabe. Bei [RecoveryEaseCause.readiness] `null`: Diese
+/// Lockerung wird gehalten, Band und Faktoren bleiben die der Fassung, die
+/// sie angelegt hat.
+Object? _easeDetail(RecoveryEased e) => switch (e.cause) {
+  RecoveryEaseCause.readiness => null,
+  RecoveryEaseCause.legTraining => e.leg,
+  RecoveryEaseCause.legFeeling => e.feeling?.level,
+};
+
+/// Schlüssel einer Lockerung für den Vergleich: Tag, Ursache und
+/// Begründung ([_easeDetail]).
+(DateTime, RecoveryEaseCause, Object?) _easeKey(RecoveryEased e) =>
+    (planDay(e.day), e.cause, _easeDetail(e));
+
 /// Die Lockerungen, die [version] neu angelegt hat (FR-0224, PAR-241 Text 3,
 /// PAR-173 „mit Begründung“): Tag ab `validFrom` der Fassung, und [previous]
 /// (die Fassung davor, nach Anlage geordnet) trägt an diesem Tag keine
-/// Lockerung mit derselben Ursache. Ohne [previous] sind alle Lockerungen ab
-/// `validFrom` neu. Vergleicht Tag und Ursache allgemein, nicht einzelne
-/// Ursachen. Reihenfolge wie im `summary` von [version].
+/// Lockerung mit derselben Ursache und derselben Begründung ([_easeDetail]:
+/// ein geänderter Tag oder eine geänderte Stufe des Beintrainings ist eine
+/// neue Begründung). Ohne [previous] sind alle Lockerungen ab `validFrom` neu.
+/// Vergleicht allgemein, nicht einzelne Ursachen. Reihenfolge wie im
+/// `summary` von [version].
 List<RecoveryEased> newRecoveryEased(
   PlanVersionRecord version,
   PlanVersionRecord? previous,
 ) {
   final from = planDay(version.validFrom);
   final before = previous == null
-      ? const <(DateTime, RecoveryEaseCause)>{}
+      ? const <(DateTime, RecoveryEaseCause, Object?)>{}
       : {
           for (final e in recoveryEasedFromSummary(previous.summary))
-            (planDay(e.day), e.cause),
+            _easeKey(e),
         };
   return [
     for (final e in recoveryEasedFromSummary(version.summary))
-      if (!planDay(e.day).isBefore(from) &&
-          !before.contains((planDay(e.day), e.cause)))
-        e,
+      if (!planDay(e.day).isBefore(from) && !before.contains(_easeKey(e))) e,
   ];
+}
+
+/// Ändert sich ab [today] nur die Begründung einer nicht gehaltenen
+/// Lockerung (PAR-241: Tag oder Stufe des Beintrainings)? Wahr, wenn ein Tag
+/// ab [today] in [before] (neueste Fassung) und in [after] (neue Rechnung)
+/// mit derselben Ursache gelockert ist, die Begründung ([_easeDetail]) aber
+/// abweicht. Dann schreibt `recalculatePlan` eine Fassung, auch wenn die
+/// Einheiten gleich bleiben. Gleiche Tage, Ursachen und Begründungen ergeben
+/// `false`; ebenso Tage, die nur in einer der beiden Listen liegen (dann
+/// ändern sich die Einheiten selbst). Gehaltene Lockerungen (PAR-173) zählen
+/// nicht.
+bool easeReasonChanged({
+  required List<RecoveryEased> before,
+  required List<RecoveryEased> after,
+  required DateTime today,
+}) {
+  final todayDay = planDay(today);
+  Map<(DateTime, RecoveryEaseCause), Object?> byDay(List<RecoveryEased> l) => {
+    for (final e in l)
+      if (e.cause != RecoveryEaseCause.readiness &&
+          !planDay(e.day).isBefore(todayDay))
+        (planDay(e.day), e.cause): _easeDetail(e),
+  };
+  final old = byDay(before);
+  for (final MapEntry(:key, :value) in byDay(after).entries) {
+    if (old.containsKey(key) && old[key] != value) return true;
+  }
+  return false;
 }
 
 /// Kann die Lockerung [u] treffen? Geplant intensiv nach PAR-058 (Intervalle,
@@ -446,10 +491,12 @@ List<PlanUnit> restoreRecoveryEased(
 /// offene harte Einheit ([recoveryEasable]) nach dem Wiederherstellen
 /// ([restoreRecoveryEased]), ohne Lockerung nach PAR-173 am selben Tag; am
 /// selben Tag geht das Beintraining der Morgenfrage vor. [units] ist der
-/// gespeicherte Plan.
+/// gespeicherte Plan. Neben dem Tag zählt die Begründung ([_easeDetail]):
+/// Bleibt ein Tag gelockert, ändert sich aber Tag oder Stufe des
+/// Beintrainings, ist das eine Änderung (PAR-241).
 ///
-/// Ergebnis: die Ursache, deren Tage sich ändern, bei beiden
-/// [RecoveryEaseCause.legTraining]; `null`, wenn alles passt.
+/// Ergebnis: die Ursache, deren Tage oder Begründungen sich ändern, bei
+/// beiden [RecoveryEaseCause.legTraining]; `null`, wenn alles passt.
 RecoveryEaseCause? selfReportEaseChange({
   required List<PlanUnit> units,
   required List<RecoveryEased> eased,
@@ -467,7 +514,7 @@ RecoveryEaseCause? selfReportEaseChange({
   ];
   final current = {
     for (final e in fromToday)
-      if (selfReport(e)) (e.day, e.cause),
+      if (selfReport(e)) _easeKey(e),
   };
   final readinessDays = {
     for (final e in fromToday)
@@ -483,14 +530,14 @@ RecoveryEaseCause? selfReportEaseChange({
         if (selfReport(e)) e,
     ],
   );
-  final wanted = <(DateTime, RecoveryEaseCause)>{};
+  final wanted = <(DateTime, RecoveryEaseCause, Object?)>{};
   for (final u in restored) {
     final day = planDay(u.day);
     if (readinessDays.contains(day) || !recoveryEasable(u)) continue;
-    if (legRest.containsKey(day)) {
-      wanted.add((day, RecoveryEaseCause.legTraining));
+    if (legRest[day] case final rest?) {
+      wanted.add((day, RecoveryEaseCause.legTraining, rest.cause));
     } else if (day == todayDay && legFeelingEases(legFeeling)) {
-      wanted.add((day, RecoveryEaseCause.legFeeling));
+      wanted.add((day, RecoveryEaseCause.legFeeling, legFeeling!.level));
     }
   }
   final changed = {

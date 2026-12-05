@@ -766,6 +766,58 @@ void main() {
       },
     );
 
+    test(
+      'Nachtrag „hart“ → „mittel“, gleiche Tage gelockert: genau eine Fassung '
+      'legTraining (größere Änderung) mit Stufe und Tag des Nachtrags; '
+      'erneute Prüfung schreibt keine',
+      () async {
+        final (e, day) = await hardDay();
+        // Morgen keine harte Einheit: „hart“ und „mittel“ lockern dieselben
+        // Tage, nur die Begründung ändert sich.
+        expect(
+          (await e.plans.unitOn(day.add(const Duration(days: 1))))?.isHard,
+          isNot(isTrue),
+        );
+        final id = await legs(e, before(day), LegTrainingLevel.hard);
+        expect((await e.service.recheckLegTrainingToday())?.wasWritten, isTrue);
+        final n = (await e.plans.history()).length;
+        Future<List<(DateTime, PlanUnitKind, int)>> plan() async => [
+          for (final u in await e.plans.unitsBetween(day, planFarFuture))
+            (u.day, u.kind, u.minutes),
+        ];
+        final unitsBefore = await plan();
+        await e.session.manualTrainings.update(
+          id,
+          ManualTraining(
+            day: before(day),
+            kind: ManualTrainingKind.strengthLegs,
+            duration: const Duration(minutes: 45),
+            rpe: 8,
+            legLevel: LegTrainingLevel.moderate,
+          ),
+        );
+        final r = await e.service.recheckLegTrainingToday();
+        expect(r?.wasWritten, isTrue);
+        final h = await e.plans.history();
+        expect(h, hasLength(n + 1));
+        expect(h.last.trigger, PlanTrigger.feedback);
+        expect(h.last.reason, planReasonLegTraining);
+        expect(h.last.summary['larger'], isTrue);
+        expect(isLargerPlanChange(h.last), isTrue);
+        expect(await plan(), unitsBefore);
+        final eased = recoveryEasedFromSummary(h.last.summary)
+            .where((x) => planDay(x.day) == day)
+            .single;
+        expect(eased.cause, RecoveryEaseCause.legTraining);
+        expect(eased.leg?.level, LegTrainingLevel.moderate);
+        expect(eased.leg?.trainingDay, before(day));
+        // Unveränderter Stand: keine weitere Fassung.
+        expect(await e.service.recheckLegTrainingToday(), isNull);
+        expect(await e.service.recheckRecoveryToday(), isNull);
+        expect(await e.plans.history(), hasLength(n + 1));
+      },
+    );
+
     test('„hart“ vor 3 Tagen: keine Fassung', () async {
       final (e, day) = await hardDay();
       final n = (await e.plans.history()).length;
