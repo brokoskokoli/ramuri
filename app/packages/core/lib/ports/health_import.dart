@@ -42,7 +42,8 @@ class HealthReadException implements Exception {
 /// Ein Datensatz in der Form des Kanals. [id] ist die Health-Connect-ID, [origin] das Paket der Quell-App
 /// (`metadata.dataOrigin.packageName`), Zeiten sind UTC. Je Art liegen die Werte so:
 /// Ruhepuls, HRV und VO₂max in [value] und [unit]; Pulsverlauf in [samples]; Schlaf in [stages]; Trainingseinheit in
-/// [exerciseType] (Zahl von Health Connect).
+/// [exerciseType] (Zahl von Health Connect), [title], [notes], [rpe] (0 bis 10) und [segments] (ADR-0007, Nachtrag
+/// 2026-12-04). [title] und [notes] sind freier Text der Quell-App: nie in Logs oder Fehlermeldungen (SEC-0001).
 class HealthRecord {
   const HealthRecord({
     required this.kind,
@@ -56,6 +57,10 @@ class HealthRecord {
     this.exerciseType,
     this.samples = const [],
     this.stages = const [],
+    this.title,
+    this.notes,
+    this.rpe,
+    this.segments = const [],
   });
 
   final HealthDataKind kind;
@@ -69,6 +74,36 @@ class HealthRecord {
   final int? exerciseType;
   final List<HealthHeartRateSample> samples;
   final List<HealthSleepStage> stages;
+  final String? title;
+  final String? notes;
+
+  /// RPE der Einheit (0 bis 10); `null`, wenn nicht geliefert oder ungültig.
+  final double? rpe;
+
+  /// Übungsabschnitte in der Reihenfolge von Health Connect.
+  final List<HealthExerciseSegment> segments;
+}
+
+/// Übungsabschnitt einer Trainingseinheit. [type] ist `ExerciseSegment.segmentType` von Health Connect. [setIndex],
+/// [weightKg] und [rpe] sind `null`, wenn die Quell-App sie nicht liefert oder das Gerät sie nicht kennt.
+class HealthExerciseSegment {
+  const HealthExerciseSegment({
+    required this.start,
+    required this.end,
+    required this.type,
+    required this.repetitions,
+    this.setIndex,
+    this.weightKg,
+    this.rpe,
+  });
+
+  final DateTime start;
+  final DateTime end;
+  final int type;
+  final int repetitions;
+  final int? setIndex;
+  final double? weightKg;
+  final double? rpe;
 }
 
 class HealthHeartRateSample {

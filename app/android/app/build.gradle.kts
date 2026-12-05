@@ -6,7 +6,9 @@ plugins {
 
 android {
     namespace = "io.github.brokoskokoli.ramuri"
+    // ADR-0007, Nachtrag 2026-12-04: connect-client 1.2.0-alpha03 verlangt Plattform 36 mit Erweiterungsstufe 19.
     compileSdk = 36
+    compileSdkExtension = 19
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -60,8 +62,10 @@ kotlin {
 }
 
 dependencies {
-    // WP32 / ADR-0007: Health Connect, nur Lesen. 1.1.0 ist die stabile Fassung (Apache-2.0, compileSdk 36).
-    implementation("androidx.health.connect:connect-client:1.1.0")
+    // WP32 / ADR-0007: Health Connect, nur Lesen (Apache-2.0). Vorabversion 1.2.0-alpha03 nach Entscheidung des
+    // Maintainers vom 2026-12-04 (ADR-0007, Nachtrag 2026-12-04): RPE der Einheit sowie Satznummer, Gewicht und RPE je
+    // Übungsabschnitt gibt es erst ab dieser Fassung. Sobald 1.2.0 stabil ist, auf die stabile Fassung wechseln.
+    implementation("androidx.health.connect:connect-client:1.2.0-alpha03")
     testImplementation("junit:junit:4.13.2")
 }
 
