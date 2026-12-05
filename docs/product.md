@@ -216,17 +216,18 @@ Die Tabelle fasst Entscheidungen aus der Quelle und vom Maintainer (SRC-003) zus
 | DEC-0077 | Krafttraining im Nachtrag getrennt nach Beinen/Hüfte und Oberkörper/Rumpf; zählt nur für die Belastung; Stufe beim Beintraining hält harte Läufe von den Folgetagen fern, automatisch nur bei „adaptiv“; lockere Läufe dort zählen nicht als zu schwer; freiwillige Morgenfrage „Beine“ als eigene Regel, erweitert E4 (Maintainer, SRC-003) | FR-0199, FR-0216, FR-0224, FR-0225 | Entschieden (OQ-0058, OQ-0006) |
 | DEC-0078 | Kamera-Messung ohne Zeitfenster: Das Morgenfenster (4–11 Uhr, einstellbar) entfällt, jede brauchbare Messung des Ortstags kann zählen, auch früher gespeicherte außerhalb des Fensters; die Messung heißt „Tagesmessung“ (Maintainer, SRC-003) | FR-0215, FR-0111 | Entschieden (2026-12-01) |
 | DEC-0079 | Krafttraining aus Health Connect: Bibliothek `connect-client` 1.2.0-alpha03 statt der stabilen Fassung; Einheiten einer vom Nutzer gewählten Quell-App werden automatisch Nachträge; der Bereich kommt aus einer Angabe in der Notiz oder aus den Übungen, die Stufe aus der RPE; geplante Einheiten werden gelesen; ein geplantes Beintraining führt nur zu einem Hinweis mit „Verlegen“ (Maintainer, SRC-003) | FR-0023, FR-0199, FR-0200, FR-0224 | Entschieden (2026-12-04) |
+| DEC-0080 | Kamera-Tagesmessung gilt als validiert; Optimierung statt erneuter Validierung (Maintainer, SRC-003, 2026-12-04) | FR-0109, FR-0115, FR-0214, FR-0215, FR-0217, PAR-160K | Entschieden; ersetzt DEC-0074 E2 und E7c |
 
 **DEC-0074 im Einzelnen** (Maintainer, 2026-11-09, `research/R009-kamera-ppg-morgenmessung/RESULTS.md` Abschnitt 5a):
 - E1: Ohne Uhr gibt es nur die eingeschränkte Einschätzung, solange Kamera-RMSSD gesperrt ist; keine Zahl.
-- E2: Nach bestandener Validierung zählt Kamera-RMSSD nur per Opt-in als „experimentell, mit einem Brustgurt verglichen (ein Handy)“, nie „validiert“; eine Prüfung je Nutzer mit eigenem Gurt kann später dazukommen.
+- E2: Nach bestandener Validierung zählt Kamera-RMSSD nur per Opt-in als „experimentell, mit einem Brustgurt verglichen (ein Handy)“, nie „validiert“; eine Prüfung je Nutzer mit eigenem Gurt kann später dazukommen. Ersetzt durch DEC-0080 (2026-12-04).
 - E3: Neue Fassung von OQ-0006: HRV aus Uhr oder Kamera, Schlafdauer aus Uhr oder freiwilliger Angabe in Stufen; keine Zahl ohne Schlafangabe.
 - E4: PAR-169 bleibt; am Morgen nur Messung und Schlafdauer in Stufen, kein Schlafgefühl. Erweitert durch DEC-0077 (2026-11-21): dazu die freiwillige Morgenfrage „Beine“ (FR-0225, PAR-243); sie geht nicht in die Readiness ein.
 - E5: Haltung bei der Morgenmessung liegend als Vorgabe, sitzend wählbar; nie stehend. Ersetzt durch K67: gemeinsame Reihe je Gerät, Haltung nur gespeichert und markiert.
-- E6 (vorerst): Das Opt-in gilt nach einer liegend bestandenen Validierung auch sitzend, dort mit „liegend verglichen“. Geändert durch K67: ein Freigabestand für das Verfahren und ein Schalter für beide Haltungen; der Zusatz „liegend verglichen“ entfällt.
+- E6 (vorerst): Das Opt-in gilt nach einer liegend bestandenen Validierung auch sitzend, dort mit „liegend verglichen“. Geändert durch K67: ein Freigabestand für das Verfahren und ein Schalter für beide Haltungen; der Zusatz „liegend verglichen“ entfällt. Ersetzt durch DEC-0080 (2026-12-04): kein Opt-in mehr.
 - E7a: lnRMSSD „eingeschränkt“ gilt wie „nicht bestanden“: gesperrt, nur markierte Tatsache „ungenauer als erwartet“.
 - E7b: Kamera-Ruhepuls bleibt bei „bestanden“ und „eingeschränkt“ in Gebrauch; bei „nicht bestanden“ nur für das Profil (FR-0214) und in der eingeschränkten Einschätzung als markierte Tatsache „ungenauer als erwartet“, in keiner Zahl und keinem Faktor.
-- E7c: Freigegeben oder gesperrt wird das Verfahren (Algorithmus und Protokoll), nicht ein Gerät; eine erneute Validierung nur nach dokumentierter Änderung des Verfahrens, nicht nach Gerätewechsel allein.
+- E7c: Freigegeben oder gesperrt wird das Verfahren (Algorithmus und Protokoll), nicht ein Gerät; eine erneute Validierung nur nach dokumentierter Änderung des Verfahrens, nicht nach Gerätewechsel allein. Ersetzt durch DEC-0080 (2026-12-04).
 - Festlegung des Research Supervisors, aus E7b abgeleitet, keine Entscheidung des Maintainers: Nach „nicht bestanden“ trägt auch der Profilvorschlag des Kamera-Ruhepulses den Hinweis „ungenauer als erwartet“; der Nutzer übernimmt ihn weiter ausdrücklich.
 
 **DEC-0077 im Einzelnen** (Maintainer, 2026-11-21, D3 geändert 2026-11-22):
@@ -236,6 +237,18 @@ Die Tabelle fasst Entscheidungen aus der Quelle und vom Maintainer (SRC-003) zus
 - D4: Automatisch gelockert wird nur bei „adaptiv“; bei „fix“ nur ein Hinweis (FR-0216, PAR-173: nur senken).
 - D5: Ein lockerer Lauf an diesen Tagen zählt mit seiner RPE nicht als zu schwer (PAR-182, PAR-201).
 - D6: Freiwillige Morgenfrage „Beine“ in 5 Stufen (Mitte „wie sonst“): Stufe 4 Hinweis, Stufe 5 bei „adaptiv“ harte Einheit locker, bei „fix“ Hinweis; nicht in der Readiness, kein Warnsignal, keine Wochenkürzung; ohne Tagesmessung (DEC-0078); erweitert E4.
+
+**DEC-0080 im Einzelnen** (Maintainer, 2026-12-04):
+- V1: Die Validierung von `camera-ppg` gilt für Ruhepuls und lnRMSSD als bestanden. Grundlage ist die
+  Entscheidung des Maintainers, nicht die Messreihe des Validierungsplans (28 Morgen); Vergleiche mit einem
+  Brustgurt an einem Handy lagen innerhalb der Kriterien, mit großer Unsicherheit.
+- V2: Ruhepuls und RMSSD der Tagesmessung zählen für alle ohne Opt-in und ohne Kennzeichnung „experimentell“
+  (ersetzt E2).
+- V3: Der Stand gilt für das Verfahren und bleibt bei späteren Änderungen bestehen. Änderungen an Aufnahme oder
+  Auswertung sind Optimierungen, werden im Entwicklermodus mit Brustgurt geprüft und als neue Verfahrensversion
+  dokumentiert, aber nicht erneut validiert (ersetzt E7c).
+- V4: RMSSD-Qualitätsgrenze Zeitrauschen ≤ 8 ms (PAR-160K).
+- V5: Der Entwicklermodus dient der Optimierung der Kamera-Messung; die Tagesmessung ist für alle erreichbar.
 
 ## Phasen
 

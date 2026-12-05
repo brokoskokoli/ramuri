@@ -68,7 +68,7 @@ class ReadinessFactorValue {
   /// Teilskala `S` (0 bis 90).
   final double score;
 
-  /// Markierung eines freigegebenen Kamerawerts (etwa „experimentell“); ändert
+  /// Markierung eines freigegebenen Kamerawerts; ändert
   /// die Teilskala nie.
   final MorningRmssdMark mark;
 
