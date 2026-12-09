@@ -360,7 +360,8 @@ class _ReadyRootState extends State<ReadyRoot> {
   }
 
   /// Tippen auf die Morgen-Erinnerung: Morgenmessung öffnen, wenn erreichbar
-  /// (sonst nichts).
+  /// (sonst nichts). Danach (nach der Prüfung des Plans) eine Datenänderung
+  /// melden: „Heute“ lädt neu und die Erinnerungen planen neu.
   Future<void> _openMorningFromReminder() async {
     if (!mounted) return;
     if (await loadMorningEntry(session: widget.session, clock: widget.clock) ==
@@ -379,6 +380,7 @@ class _ReadyRootState extends State<ReadyRoot> {
         widget.clock,
       ),
     );
+    _changes.changed();
   }
 
   @override
