@@ -1,8 +1,8 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:core/core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:running_app/features/home/home_recovery.dart';
 import 'package:running_app/features/home/home_screen.dart';
@@ -1238,6 +1238,242 @@ void main() {
       await _start(tester, d);
       expect(_key('readiness_value'), findsNothing);
       expect(find.text('Entwicklermodus aktiv'), findsOneWidget);
+    });
+  });
+
+  // FR-0215 „Umsetzung“, FR-0105, FR-0209: Nach dem Messablauf bzw. der Umwahl
+  // über die Karte der Tagesmessung zeigt „Heute“ ohne Bereichswechsel und
+  // ohne Neustart denselben Stand wie ein frischer Aufbau mit denselben Daten
+  // – alle Karten, nicht nur die Messkarte.
+  group('Heute nach der Tagesmessung', () {
+    /// Fall und Zahl der Karte „Erholung“, Basisstufe, Messkarte und Datum.
+    String home() {
+      final cases = find.byWidgetPredicate((w) {
+        final k = w.key;
+        return k is ValueKey<String> &&
+            k.value.startsWith('readiness_card_case_');
+      });
+      final kase = cases.evaluate().isEmpty
+          ? '-'
+          : (cases.evaluate().single.widget.key! as ValueKey<String>).value;
+      final value = _key('readiness_value').evaluate().isEmpty
+          ? '-'
+          : _text('readiness_value');
+      final morning = _key('morning_card_again').evaluate().isNotEmpty
+          ? 'again'
+          : _key('morning_card_start').evaluate().isNotEmpty
+          ? 'start'
+          : '-';
+      return 'card=${_key('readiness_card').evaluate().length} '
+          'case=$kase value=$value '
+          'basis=${_key('readiness_basis_note').evaluate().length} '
+          'morning=$morning '
+          'when=${_key('morning_card_when').evaluate().isEmpty ? '-' : (_key('morning_card_when').evaluate().single.widget as Text).data} '
+          'date=${_text('home_date')}';
+    }
+
+    Future<void> settle(WidgetTester tester) async {
+      await settleStorage(tester, what: 'Heute neu geladen');
+      await tester.pumpAndSettle();
+    }
+
+    void noError(WidgetTester tester) {
+      expect(tester.takeException(), isNull);
+      expect(find.byType(ErrorWidget), findsNothing);
+      expect(_key('home_failed'), findsNothing);
+    }
+
+    /// Stand von „Heute“ nach einem Neustart auf demselben Speicher.
+    Future<String> fresh(WidgetTester tester, Device d) async {
+      await d.stop(tester);
+      await _start(tester, d);
+      await settle(tester);
+      return home();
+    }
+
+    Future<void> tap(WidgetTester tester, String k) async {
+      await tester.ensureVisible(_key(k));
+      await tester.pumpAndSettle();
+      await tester.tap(_key(k));
+      await settle(tester);
+    }
+
+    /// Zurück aus Messseite bzw. Morgenwerten.
+    Future<void> back(WidgetTester tester) => tap(tester, 'measure_back');
+
+    /// Meldet das Gerät der Kamera-Messungen („H“, „M1“), damit „Morgenwerte“
+    /// deren Reihe zeigt.
+    void deviceInfo(WidgetTester tester) {
+      const channel = MethodChannel('ramuri/permissions');
+      final m = tester.binding.defaultBinaryMessenger;
+      m.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'deviceInfo') {
+          return {'manufacturer': 'H', 'model': 'M1'};
+        }
+        throw MissingPluginException();
+      });
+      addTearDown(() => m.setMockMethodCallHandler(channel, null));
+    }
+
+    /// Kamera-Messung zur Ortszeit [local] mit hohem Ruhepuls und niedriger
+    /// RMSSD (senkt den Wert gegenüber [_cam]).
+    MorningMeasurement low(DateTime local) => MorningMeasurement(
+      measuredAt: local.toUtc(),
+      utcOffset: local.timeZoneOffset,
+      posture: RestingPosture.lying,
+      deviceManufacturer: 'H',
+      deviceModel: 'M1',
+      method: 'ppg',
+      methodVersion: 1,
+      quality: PpgQuality.good,
+      restingHrBpm: 70,
+      rmssdMs: 25,
+      timingNoiseMs: 5,
+      cameraIntervalsMs: const [],
+      beforeValidation: false,
+      outsideWindow: false,
+    );
+
+    /// 28 Tage Kamera-Messungen vor heute, Schlaf aus Health Connect mit
+    /// Einwilligung: ohne heutige Messung eingeschränkt, mit ihr eine Zahl.
+    Future<StorageSession> seed(Device d, {bool today = false}) async {
+      final s = await _preopen(d);
+      await _seedHealth(s, hrvDays: 0, rhrDays: 0);
+      await _grant(s, const [HealthDataKind.sleep]);
+      for (var i = 0; i < (today ? 29 : 28); i++) {
+        await (s as MorningStorage).morning.add(_cam(i));
+      }
+      return s;
+    }
+
+    MorningStore morning(Device d) => (d.session as MorningStorage).morning;
+
+    testWidgets('Jetzt messen ohne Plan: Karte „Erholung“ zeigt danach die '
+        'heutige Messung wie ein frischer Aufbau', (tester) async {
+      final d = Device();
+      await seed(d);
+      await _start(tester, d);
+      await settle(tester);
+      final before = home();
+      expect(_key('readiness_card'), findsOneWidget);
+      expect(_key('morning_card_start'), findsOneWidget);
+
+      await tap(tester, 'morning_card_start');
+      expect(_key('morning_start'), findsOneWidget);
+      // Gültige Messung von heute, gespeichert bei offener Messseite.
+      await morning(d).add(_cam(28));
+      await back(tester);
+      noError(tester);
+      final after = home();
+      expect(_key('morning_card_again'), findsOneWidget);
+      expect(_key('readiness_card_case_number'), findsOneWidget);
+      expect(_key('readiness_value'), findsOneWidget);
+      expect(after, isNot(before));
+      expect(after, await fresh(tester, d));
+    });
+
+    testWidgets('erste Messung überhaupt: Basisstufe wird ohne '
+        'Bereichswechsel zur erweiterten Stufe', (tester) async {
+      final d = Device();
+      final s = await _preopen(d);
+      // Keine Messung, keine Einwilligung; ein Lauf mit schlechtem Befinden
+      // gestern gibt der Basisstufe einen Hinweis (sonst fehlt ihre Karte).
+      final id = await seedRun(s, _now.subtract(const Duration(days: 1)));
+      await s.subjective.save(id, RunSubjective(wellbeing: 1));
+      await _start(tester, d);
+      await settle(tester);
+      expect(_key('readiness_basis_note'), findsOneWidget);
+      expect(_key('readiness_card'), findsNothing);
+
+      await tap(tester, 'morning_card_start');
+      await morning(d).add(_cam(28));
+      await back(tester);
+      noError(tester);
+      expect(_key('readiness_card'), findsOneWidget);
+      expect(_key('readiness_basis_note'), findsNothing);
+      expect(home(), await fresh(tester, d));
+    });
+
+    testWidgets('Noch einmal messen mit Umwahl: Stand mit der gewählten '
+        'Messung wie ein frischer Aufbau (PAR-160K)', (tester) async {
+      final d = Device();
+      await seed(d, today: true);
+      await _start(tester, d);
+      await settle(tester);
+      final before = home();
+      expect(_key('readiness_card_case_number'), findsOneWidget);
+
+      await tap(tester, 'morning_card_again');
+      expect(_key('morning_start'), findsOneWidget);
+      final b = await morning(d).add(low(DateTime(2026, 11, 14, 7, 30)));
+      await morning(d).choose(b);
+      await back(tester);
+      noError(tester);
+      final after = home();
+      expect(after, contains('07:30'));
+      expect(after, isNot(before));
+      expect(after, await fresh(tester, d));
+    });
+
+    testWidgets('Morgenwerte: Umwahl über morning_choose_confirm, zurück: '
+        'Erholung und Messkarte wie ein frischer Aufbau', (tester) async {
+      deviceInfo(tester);
+      final d = Device();
+      final s = await seed(d, today: true);
+      final at = DateTime(2026, 11, 14, 7, 30);
+      await (s as MorningStorage).morning.add(low(at));
+      await _start(tester, d);
+      await settle(tester);
+      final before = home();
+      expect(before, contains('07:00'));
+
+      await tap(tester, 'morning_card_history');
+      expect(find.byType(MorningTrendScreen), findsOneWidget);
+      await tap(tester, 'morning_choose_${at.toUtc().millisecondsSinceEpoch}');
+      await tap(tester, 'morning_choose_confirm');
+      await back(tester);
+      expect(find.byType(MorningTrendScreen), findsNothing);
+      noError(tester);
+      final after = home();
+      expect(after, contains('07:30'));
+      expect(after, isNot(before));
+      expect(after, await fresh(tester, d));
+    });
+
+    testWidgets('Abbruch ohne neue Messung: Stand gleich, kein Fehler', (
+      tester,
+    ) async {
+      final d = Device();
+      await seed(d);
+      await _start(tester, d);
+      await settle(tester);
+      final before = home();
+      await tap(tester, 'morning_card_start');
+      expect(_key('morning_start'), findsOneWidget);
+      await back(tester);
+      noError(tester);
+      expect(home(), before);
+    });
+
+    testWidgets('Mitternacht: um 23:58 gemessen, um 0:02 zurück: neuer Tag, '
+        'Messkarte offen (PAR-160K)', (tester) async {
+      final d = Device();
+      await seed(d);
+      final start = DateTime(2026, 11, 14, 23, 58);
+      d.clock.set(start.toUtc());
+      await _start(tester, d);
+      await settle(tester);
+      final before = home();
+      await tap(tester, 'morning_card_start');
+      await morning(d).add(low(start));
+      d.clock.set(DateTime(2026, 11, 15, 0, 2).toUtc());
+      await back(tester);
+      noError(tester);
+      final after = home();
+      expect(_key('morning_card_start'), findsOneWidget);
+      expect(_key('morning_card_again'), findsNothing);
+      expect(_text('home_date'), isNot(before.split('date=').last));
+      expect(after, await fresh(tester, d));
     });
   });
 }
