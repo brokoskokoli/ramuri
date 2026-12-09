@@ -11,6 +11,7 @@ import 'package:running_app/features/plan/plan_data_reader.dart';
 import 'package:running_app/features/reminders/reminder_controller.dart';
 
 import 'app_harness.dart';
+import 'support/settle_storage.dart';
 
 String _iso(DateTime d) =>
     '${d.year}-${d.month.toString().padLeft(2, '0')}-'
@@ -148,5 +149,74 @@ void main() {
     await tester.pumpAndSettle();
     expect(reminders.replaceCount, before + 1);
     expect(reminders.scheduled, isNotEmpty);
+  });
+
+  // FR-0215, FR-0105, FR-0209: Tagesmessung aus der Erinnerung. Nach der
+  // Rückkehr zeigt „Heute“ ohne Bereichswechsel die Messung und den neuen
+  // Stand der Erholung; die Erinnerungen planen neu.
+  testWidgets('Tagesmessung aus der Erinnerung: Heute zeigt danach Messung '
+      'und Erholung wie ein frischer Aufbau', (tester) async {
+    final (d, reminders) = await _started(tester);
+    Future<void> settle() async {
+      await settleStorage(tester, what: 'Heute neu geladen');
+      await tester.pumpAndSettle();
+    }
+
+    await settle();
+    expect(key('morning_card_start'), findsOneWidget);
+    expect(key('readiness_card'), findsNothing);
+    final before = reminders.replaceCount;
+
+    // Antippen der Erinnerung.
+    ReminderScope.read(tester.element(find.byType(AppShell)))!.onOpenMorning!();
+    await settle();
+    expect(key('morning_start'), findsOneWidget);
+    // Gültige Messung von heute (07:00 Ortszeit), bei offener Messseite.
+    final at = DateTime(2026, 6, 1, 7);
+    await tester.runAsync(
+      () => (d.session as MorningStorage).morning.add(
+        MorningMeasurement(
+          measuredAt: at.toUtc(),
+          utcOffset: at.timeZoneOffset,
+          posture: RestingPosture.lying,
+          deviceManufacturer: 'H',
+          deviceModel: 'M1',
+          method: 'ppg',
+          methodVersion: 1,
+          quality: PpgQuality.good,
+          restingHrBpm: 56,
+          rmssdMs: 44,
+          timingNoiseMs: 5,
+          cameraIntervalsMs: const [],
+          beforeValidation: false,
+          outsideWindow: false,
+        ),
+      ),
+    );
+    await tester.tap(key('measure_back'));
+    await settle();
+    expect(key('morning_start'), findsNothing);
+    expect(tester.takeException(), isNull);
+    expect(key('morning_card_again'), findsOneWidget);
+    expect(key('morning_card_start'), findsNothing);
+    expect(key('readiness_card'), findsOneWidget);
+    expect(reminders.replaceCount, greaterThan(before));
+    final cases = find.byWidgetPredicate((w) {
+      final k = w.key;
+      return k is ValueKey<String> &&
+          k.value.startsWith('readiness_card_case_');
+    });
+    final shown =
+        (cases.evaluate().single.widget.key! as ValueKey<String>).value;
+
+    // Frischer Aufbau mit denselben Daten: derselbe Fall.
+    await d.stop(tester);
+    await d.start(tester, const Locale('de'));
+    await settle();
+    expect(key('morning_card_again'), findsOneWidget);
+    expect(
+      (cases.evaluate().single.widget.key! as ValueKey<String>).value,
+      shown,
+    );
   });
 }
