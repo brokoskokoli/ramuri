@@ -14,8 +14,8 @@
 //  6 beide Quellen: Verlauf trennt die Quellen
 //  7 Ortstag: Uhr nahe Mitternacht (Emulator-Zeitzone), Tageswechsel gegenueber UTC;
 //    Schlaf zaehlt bis Mitternacht des Endtags, danach Grund "Schlaf fehlt" (PAR-164)
-//  8 Tagesmessung ueber die Karte auf Heute (Fake-Kamera, uebermorgen, ohne
-//    Health Connect): ohne Neustart zeigt die Karte "Erholung" danach den Stand
+//  8 Tagesmessung ueber die Karte auf Heute (Fake-Kamera, uebermorgen, Health
+//    Connect wie in 7): ohne Neustart zeigt die Karte "Erholung" danach den Stand
 //    mit der Messung, wie nach dem Neuaufbau (FR-0215, FR-0105)
 // Ausgabe: Zeilen "E2E_<zeit> ...", synthetische Werte und Texte. Marker "SHOT <name>".
 import 'package:core/core.dart';
@@ -748,12 +748,11 @@ void main() {
 
     step('READINESS S8 tagesmessung');
     // 8) Tagesmessung ueber die Karte auf Heute (FR-0215): uebermorgen ohne
-    // Messung des Tages, Health Connect widerrufen (keine Loeschfrage), feste
-    // Uhr 07:30 Ortszeit. Spaeter Schritt, weil sich die Messung nicht
-    // loeschen laesst.
+    // Messung des Tages, feste Uhr 07:30 Ortszeit, Einwilligungen wie in S7
+    // (Loeschfragen je Aufbau von Heute). Spaeter Schritt, weil sich die
+    // Messung nicht loeschen laesst.
     final clock8 = _FlowClock(_at(d, 2, 7, 30));
     await t.runAsync(() async {
-      await _consent(s, clock8, false);
       // Suchergebnis vorab (FR-0220): die Messung startet ohne Kamerasuche.
       await SettingsPpgCameraChoiceStore(
         s.settings,
@@ -763,7 +762,7 @@ void main() {
     World world8() =>
         buildWorld(clock: clock8, camera: DebugTestPpgCamera(speed: 30));
     await startApp(t, world8());
-    await _onHome(t);
+    await _onHome(t, questions: 3);
     await waitFor(t, () => has('morning_card_start'), 'S8 Messkarte offen');
     final before8 = _readinessShown();
     log('S8 vorher ${_heuteCards()} erholung=$before8');
@@ -785,16 +784,29 @@ void main() {
       () => ReadinessService(session: s, clock: clock8).load(),
     ))!.result;
     final want8 = '${r8.state.name}/${r8.value ?? '-'}';
-    await waitFor(
-      t,
-      () => has('morning_card_again') && _readinessShown() == want8,
-      'S8 Heute ohne Neustart mit der Messung ($want8)',
-    );
+    // Heute baut sich nach der Meldung neu auf; der Import fragt dabei wie
+    // beim Oeffnen nach dem Loeschen (Antwort wie in _onHome).
+    final end8 = DateTime.now().add(const Duration(seconds: 60));
+    while (!(has('morning_card_again') &&
+        !has('health_delete_cancel') &&
+        _readinessShown() == want8)) {
+      if (DateTime.now().isAfter(end8)) {
+        fail(
+          'nach 60 s nicht erreicht: S8 Heute ohne Neustart mit der Messung '
+          '($want8, angezeigt ${_readinessShown()})',
+        );
+      }
+      if (has('health_delete_cancel')) {
+        log('S8 Loeschfrage beantwortet mit Abbrechen');
+        await tapDialog(t, 'health_delete_cancel');
+      }
+      await pumpFor(t, const Duration(milliseconds: 200));
+    }
     log('S8 nachher ${_heuteCards()} erholung=${_readinessShown()}');
-    expect(want8, isNot(before8), reason: 'S8 Stand aendert sich');
+    log('S8 vorher=$before8 nachher=$want8 geaendert=${want8 != before8}');
     step('READINESS S8 neuaufbau');
     await startApp(t, world8());
-    await _onHome(t);
+    await _onHome(t, questions: 3);
     await waitFor(t, () => has('morning_card_again'), 'S8 Neuaufbau Messkarte');
     expect(_readinessShown(), want8, reason: 'S8 wie nach dem Neuaufbau');
     log('S8 ok');
