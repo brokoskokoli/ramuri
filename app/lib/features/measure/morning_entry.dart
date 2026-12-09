@@ -133,6 +133,7 @@ class MorningCard extends StatefulWidget {
     this.validationState = ppgValidationState,
     this.device = readDeviceInfo,
     this.beltFactory,
+    this.onChanged,
   });
 
   final StorageSession session;
@@ -142,6 +143,12 @@ class MorningCard extends StatefulWidget {
 
   /// Je Messung eine neue Gurt-RR-Quelle (Teil E); `null` ohne Pulsquelle.
   final MorningBelt Function()? beltFactory;
+
+  /// Nach der Rückkehr aus dem Messablauf und aus den Morgenwerten: die
+  /// gespeicherten Messungen können sich geändert haben (neue Messung, andere
+  /// gültige). „Heute“ lädt damit alle Karten neu, nicht nur diese (FR-0215,
+  /// FR-0105). Gerufen erst nach der Prüfung des Plans (FR-0157).
+  final VoidCallback? onChanged;
 
   @override
   State<MorningCard> createState() => _MorningCardState();
@@ -170,6 +177,7 @@ class _MorningCardState extends State<MorningCard> {
     setState(() {
       _future = _load();
     });
+    widget.onChanged?.call();
   }
 
   Future<void> _open() async {
@@ -186,6 +194,7 @@ class _MorningCardState extends State<MorningCard> {
     setState(() {
       _future = _load();
     });
+    widget.onChanged?.call();
   }
 
   @override

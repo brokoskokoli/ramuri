@@ -737,6 +737,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 widget.session.settings,
                 widget.clock,
               ),
+              // Nach Messung oder Umwahl alle Karten neu laden (Erholung,
+              // Hinweise, Plan), wie nach [_push].
+              onChanged: widget.changes.changed,
             ),
             // Der Zugang ist ohne Profil und ohne Freigaben offen (FR-0001,
             // CON-0007); nur der Standort wird geprüft (FR-0195).

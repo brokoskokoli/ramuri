@@ -966,4 +966,132 @@ void main() {
       await d.stop(tester);
     });
   });
+
+  // FR-0157, FR-0216, PAR-173: Tagesmessung über die Karte auf „Heute“
+  // („Jetzt messen“). Nach der Rückkehr zeigt „Heute“ ohne Bereichswechsel
+  // den neuen Stand; die Prüfung des Plans läuft genau einmal.
+  group('Tagesmessung über die Karte auf „Heute“', () {
+    /// Plan mit harter Einheit heute, Modus [mode], 28 Tage Kamera-Messungen
+    /// vor heute, keine von heute.
+    Future<(StorageSession, DateTime)> seed(
+      WidgetTester tester,
+      Device d,
+      PlanAdaptationMode mode,
+    ) async => (await tester.runAsync(() async {
+      final r = await _preopen(d);
+      await SettingsPlanAdaptationStore(r.$1.settings)
+          .set(mode, at: d.clock.now());
+      final m = (r.$1 as MorningStorage).morning;
+      for (var n = -28; n < 0; n++) {
+        await m.add(
+          _cam(
+            d.clock,
+            r.$2.add(Duration(days: n)),
+            bpm: 54.0 + ((n + 28) % 4),
+            rmssd: 46.0 + ((n + 28) % 5) * 2,
+          ),
+        );
+      }
+      return r;
+    }))!;
+
+    Future<void> start(WidgetTester tester, Device d) async {
+      d.ppgCamera = FakePpgCamera();
+      d.healthConnect = _Port(const []);
+      await d.start(tester, const Locale('de'));
+      await _settle(tester);
+    }
+
+    /// „Jetzt messen“; bei offener Messseite speichert der Test die Messung
+    /// von heute mit „unter 5 h“ (Wert „erhöhte Belastung“), dann zurück.
+    Future<void> measureLow(
+      WidgetTester tester,
+      Device d,
+      StorageSession s,
+      DateTime today,
+    ) async {
+      await _tapKey(tester, 'morning_card_start');
+      expect(find.byKey(const Key('morning_start')), findsOneWidget);
+      await tester.runAsync(
+        () => (s as MorningStorage).morning.add(
+          _cam(d.clock, today, bpm: 55, rmssd: 46, band: SleepBand.under5),
+        ),
+      );
+      await _tapKey(tester, 'measure_back');
+      expect(find.byKey(const Key('morning_start')), findsNothing);
+    }
+
+    String? value() {
+      final f = find.byKey(const Key('readiness_value'));
+      return f.evaluate().isEmpty
+          ? null
+          : (f.evaluate().single.widget as Text).data;
+    }
+
+    testWidgets('„fix“, harte Einheit: nach der Rückkehr steht die '
+        'Empfehlung ohne Bereichswechsel, keine neue Fassung', (tester) async {
+      final d = Device();
+      final (s, today) = await seed(tester, d, PlanAdaptationMode.fixed);
+      final versions = (await _history(tester, s)).length;
+      await start(tester, d);
+      expect(find.byKey(const Key('plan_adapt_recommendation')), findsNothing);
+      expect(find.byKey(const Key('readiness_value')), findsNothing);
+
+      await measureLow(tester, d, s, today);
+      expect(
+        find.byKey(const Key('plan_adapt_recommendation')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('readiness_card_case_number')),
+        findsOneWidget,
+      );
+      expect((await _history(tester, s)).length, versions);
+      expect((await _unit(tester, s, today)).isHard, isTrue);
+      final shown = value();
+
+      // Frischer Aufbau mit denselben Daten: derselbe Stand.
+      await d.stop(tester);
+      await start(tester, d);
+      expect(
+        find.byKey(const Key('plan_adapt_recommendation')),
+        findsOneWidget,
+      );
+      expect(value(), shown);
+      expect((await _history(tester, s)).length, versions);
+      await d.stop(tester);
+    });
+
+    testWidgets('„adaptiv“: genau eine neue Fassung, danach „Plan angepasst“ '
+        'und die Erholung mit der heutigen Messung', (tester) async {
+      final d = Device();
+      final (s, today) = await seed(tester, d, PlanAdaptationMode.adaptive);
+      final versions = (await _history(tester, s)).length;
+      await start(tester, d);
+      expect(find.byKey(const Key('plan_change_card')), findsNothing);
+      expect(find.byKey(const Key('readiness_value')), findsNothing);
+
+      await measureLow(tester, d, s, today);
+      final history = await _history(tester, s);
+      expect(history.length, versions + 1);
+      expect(history.last.trigger, PlanTrigger.feedback);
+      expect(history.last.reason, planReasonReadiness);
+      expect((await _unit(tester, s, today)).kind, PlanUnitKind.easy);
+      expect(find.byKey(const Key('plan_change_card')), findsOneWidget);
+      expect(
+        find.byKey(const Key('readiness_card_case_number')),
+        findsOneWidget,
+      );
+      final shown = value();
+      expect(shown, isNotNull);
+
+      // Frischer Aufbau: derselbe Wert, keine weitere Fassung.
+      await d.stop(tester);
+      await start(tester, d);
+      expect(find.byKey(const Key('plan_change_card')), findsOneWidget);
+      expect(value(), shown);
+      expect((await _history(tester, s)).length, versions + 1);
+      await d.stop(tester);
+    });
+  });
 }
