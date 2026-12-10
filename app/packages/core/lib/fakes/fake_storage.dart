@@ -53,6 +53,10 @@ class FakeStorage implements Storage {
   /// etwas zu löschen.
   StorageFailure? deleteRunFailure;
 
+  /// Wenn gesetzt, wirft das Löschen eines Laufs diesen Fehler (keine
+  /// [StorageException]), ohne etwas zu löschen.
+  Object? deleteRunError;
+
   int openSessions = 0;
 
   @override
@@ -160,6 +164,8 @@ class _FakeSession
     _open();
     final failure = _owner.deleteRunFailure;
     if (failure != null) throw StorageException(failure);
+    final error = _owner.deleteRunError;
+    if (error != null) throw error;
     _data.requireRun(runId);
     _data.deleteRun(runId);
     _afterDelete();

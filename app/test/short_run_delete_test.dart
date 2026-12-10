@@ -428,6 +428,45 @@ void main() {
         findsOneWidget,
       );
       expect(key('sum_header'), findsOneWidget);
+      ScaffoldMessenger.of(tester.element(key('sum_header')))
+          .removeCurrentSnackBar();
+      await tester.pumpAndSettle();
+      // Die Seite lässt sich wie bei „Nein“ verlassen.
+      await tester.tap(key('run_done_close'));
+      await tester.pumpAndSettle();
+      expect(find.byType(LiveRunView), findsNothing);
+      expect(key('home_screen'), findsOneWidget);
+      expect((await d.session.runs.list()).single.state, RunState.finished);
+    });
+
+    testWidgets('Löschen wirft einen anderen Fehler: Seite nicht gesperrt, '
+        'Zusammenfassung, Verlassen möglich', (tester) async {
+      final d = Device();
+      await _preopen(d);
+      d.storage.deleteRunError = StateError('kaputt');
+      await _startRun(d, tester);
+      await walk(d, tester, 30);
+      await tester.tap(key('run_pause'));
+      await tester.pump();
+      // Der Fehler geht wie in der App an die Fehlerbehandlung der Zone, in der
+      // „Beenden“ angetippt wurde.
+      final errors = <Object>[];
+      await runZonedGuarded(
+        () => tester.tap(key('run_finish')),
+        (e, _) => errors.add(e),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(key('run_finish_confirm'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('short_run_delete'));
+      await tester.pumpAndSettle();
+      expect(errors.single, isA<StateError>());
+      expect(_controller(tester).deletingShortRun, isFalse);
+      expect(key('sum_header'), findsOneWidget);
+      await tester.tap(key('run_done_close'));
+      await tester.pumpAndSettle();
+      expect(find.byType(LiveRunView), findsNothing);
+      expect(key('home_screen'), findsOneWidget);
       expect((await d.session.runs.list()).single.state, RunState.finished);
     });
   });

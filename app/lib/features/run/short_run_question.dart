@@ -72,34 +72,39 @@ Future<bool> askDeleteShortRun(
   // [serialize] reiht das Löschen hinter sie ein. Bis es durch ist, bleibt
   // die Seite stehen.
   controller.deletingShortRun = true;
-  final result = await runDeletion(
-    () => deleteRunAndRefresh(
-      controller.storage,
-      controller.clock,
-      id,
-      serialize: serialize,
-      algorithms: controller.algorithms,
-      onDeleted: onDeleted,
-      exports: exports,
-      offload: controller.offload,
-    ),
-  );
-  messenger.showSnackBar(
-    SnackBar(
-      content: Text(switch (result) {
-        DeletionResult.deleted => texts.deleteDone,
-        DeletionResult.deletedNotErased => texts.deleteNotErased,
-        _ => texts.deleteFailed,
-      }),
-    ),
-  );
-  final deleted =
-      result == DeletionResult.deleted ||
-      result == DeletionResult.deletedNotErased;
-  if (!deleted) {
-    controller
-      ..deletingShortRun = false
-      ..summaryHeld = false;
+  var deleted = false;
+  try {
+    final result = await runDeletion(
+      () => deleteRunAndRefresh(
+        controller.storage,
+        controller.clock,
+        id,
+        serialize: serialize,
+        algorithms: controller.algorithms,
+        onDeleted: onDeleted,
+        exports: exports,
+        offload: controller.offload,
+      ),
+    );
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(switch (result) {
+          DeletionResult.deleted => texts.deleteDone,
+          DeletionResult.deletedNotErased => texts.deleteNotErased,
+          _ => texts.deleteFailed,
+        }),
+      ),
+    );
+    deleted =
+        result == DeletionResult.deleted ||
+        result == DeletionResult.deletedNotErased;
+  } finally {
+    // Nicht gelöscht, auch bei einem unerwarteten Fehler: Seite wieder frei.
+    if (!deleted) {
+      controller
+        ..deletingShortRun = false
+        ..summaryHeld = false;
+    }
   }
   return deleted;
 }
