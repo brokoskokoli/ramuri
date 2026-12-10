@@ -196,7 +196,22 @@ class SegmentVo2maxEstimator extends Vo2maxEstimator {
       );
     }
 
-    var segments = run == null || !runEnd.isAfter(runStart)
+    // Ohne auswertbaren Lauf (andere Sportart, FR-0221) der Grund wie vor
+    // den Stücken.
+    if (run == null) {
+      return Vo2maxRunEstimate(
+        result: make(
+          QualityTier.notDeterminable,
+          reason: UnavailableReason.noValidSection,
+        ),
+        segments: const [],
+        reference: null,
+        referenceIsLongTerm: false,
+        standardError: null,
+        maxIsEstimated: basis.maxIsEstimated,
+      );
+    }
+    var segments = !runEnd.isAfter(runStart)
         ? <Vo2maxSegment>[]
         : [
             for (final span in segmentSpans(

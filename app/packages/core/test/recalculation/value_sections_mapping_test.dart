@@ -48,20 +48,25 @@ void main() {
   final estimate = _estimate(scenario);
   final rows = segmentRowsOf(estimate);
 
-  test('je Stück eine Zeile, danach der Bezugswert', () {
+  test('je Stück eine Zeile, danach die Art des Bezugswerts', () {
     expect(rows, hasLength(estimate.segments.length + 1));
     for (final (i, s) in estimate.segments.indexed) {
       expect(rows[i].start, s.from);
       expect(rows[i].end, s.to);
       expect(rows[i].lateFactor, 1);
-      expect(rows[i].weight, s.isKept ? 1 : 0);
+      expect(rows[i].weight, 1);
+      expect(isSegmentReferenceRow(rows[i]), isFalse);
       expect(rows[i].estimate, s.vo2max);
       expect(rows[i].oxygenDemand, s.oxygenDemand);
       expect(rows[i].gpsMedianAccuracyMeters, s.gpsMedianAccuracyMeters);
     }
     final ref = rows.last;
+    expect(isSegmentReferenceRow(ref), isTrue);
     expect(ref.reasons, [segmentReferenceMedianReason]);
-    expect(ref.estimate, estimate.reference);
+    // Nur die Art, keine Zahl (SEC-0004).
+    expect(estimate.reference, isNotNull);
+    expect(ref.estimate, isNull);
+    expect(ref.oxygenDemand, isNull);
     expect(ref.weight, 0);
     expect(ref.start, selT0);
     expect(ref.end, selT0);
@@ -96,7 +101,7 @@ void main() {
     expect(outlier.status, SectionStatus.rejected);
     expect(outlier.reasons, [segmentOutlierReason]);
     expect(outlier.estimate, closeTo(66, 1));
-    expect(outlier.weight, 0);
+    expect(outlier.weight, 1);
     expect(byKind['implausible']!.discard, EstimateDiscard.implausible);
     expect(byKind['implausible']!.reasons, isNot(contains('implausible')));
     expect(byKind['noHr']!.reasons, contains('heartRateUnavailable'));
@@ -112,17 +117,18 @@ void main() {
     expect(s.unusable, s.total - s.kept - s.outliers);
     expect(s.unusableByRule[SegmentRule.heartRateUnavailable], 1);
     expect(s.unusableByRule.values.fold<int>(0, (a, b) => a + b), s.unusable);
-    expect(s.reference, estimate.reference);
     expect(s.referenceIsLongTerm, isFalse);
     expect(s.mean, closeTo(estimate.result.value!, 1e-9));
     expect(s.standardError, closeTo(estimate.standardError!, 1e-9));
   });
 
-  test('Bezugswert Langzeitwert wird als solcher gespeichert', () {
+  test('Bezugswert Langzeitwert: nur die Art wird gespeichert', () {
     final e = _estimate(scenario, longTerm: 54);
-    final s = Vo2maxSegmentSummary.of(_valueOf(e))!;
-    expect(s.reference, 54);
+    final v = _valueOf(e);
+    final s = Vo2maxSegmentSummary.of(v)!;
     expect(s.referenceIsLongTerm, isTrue);
+    expect(v.sections.last.reasons, [segmentReferenceLongTermReason]);
+    expect(v.sections.last.estimate, isNull);
   });
 
   test('ohne Basis: keine Zeilen, kein Bezugswert', () {
@@ -137,7 +143,7 @@ void main() {
     expect(segmentRowsOf(e), isEmpty);
     final s = Vo2maxSegmentSummary.of(_valueOf(e))!;
     expect(s.total, 0);
-    expect(s.reference, isNull);
+    expect(s.referenceIsLongTerm, isNull);
     expect(s.mean, isNull);
   });
 

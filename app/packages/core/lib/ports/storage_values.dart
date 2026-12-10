@@ -43,7 +43,9 @@ enum EstimateDiscard {
 /// (PAR-252) oder, bei Werten bis Parameterversion 5, ein bewerteter Abschnitt
 /// (FR-0073). Zeitraum, GPS-Median, Gewicht, Spätfaktor, Status, Gründe und
 /// Schätzwert; die Dauer folgt aus Anfang und Ende. Die Zuordnung der
-/// Stücke schreibt und liest `vo2max_segment_rows.dart`.
+/// Stücke schreibt und liest `vo2max_segment_rows.dart`; dort steht auch die
+/// Zeile mit der Art des Bezugswerts (Dauer 0, `isSegmentReferenceRow`), die
+/// kein Stück ist.
 class ValueSection {
   ValueSection({
     required this.start,
@@ -140,7 +142,7 @@ class ComputedValue {
   /// fehlender Wert nennt immer den Grund).
   final double? value;
 
-  /// Grund, warum der Wert nicht bestimmbar ist (FR-0053, FR-0068, PAR-037);
+  /// Grund, warum der Wert nicht bestimmbar ist (FR-0053, FR-0068, PAR-254);
   /// gespeichert als stabiler Code (Name des Enum).
   final UnavailableReason? unavailableReason;
   final String unit;

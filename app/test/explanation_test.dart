@@ -885,7 +885,7 @@ void main() {
       );
       expect(
         text('expl_segments_reference'),
-        'Bezugswert für Ausreißer: 51,5 (Langzeitwert vor dem Lauf)',
+        'Bezugswert für Ausreißer: Langzeitwert vor dem Lauf',
       );
       expect(
         text('expl_segments_mean'),
@@ -915,7 +915,7 @@ void main() {
       );
       expect(
         text('expl_segments_reference'),
-        'Reference for outliers: 51.5 (median of the pieces of this run)',
+        'Reference for outliers: median of the pieces of this run',
       );
       expect(
         text('expl_segments_mean'),
@@ -997,7 +997,7 @@ ValueSection _section(
 /// Gespeicherte Zeilen eines VO₂max-Laufwerts aus 100-m-Stücken (PAR-252 bis
 /// PAR-254): 3 behalten (eins mit eingeschränktem Tempo), 1 Ausreißer, 4 nicht
 /// verwertbar (2 ohne Puls, 1 zu langsam, 1 unplausibel), Bezugswert 51,5 aus
-/// dem Langzeitwert. Synthetisch.
+/// dem Langzeitwert (gespeichert wird nur die Art). Synthetisch.
 List<ValueSection> _segmentRows({bool longTerm = true}) {
   Vo2maxSegment seg(
     int i,

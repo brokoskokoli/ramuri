@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Archiv: VO₂max-Laufwert aus Streckenstücken (PAR-252 bis PAR-254) hin und
 // zurück. Die Stückzeilen (behalten, eingeschränkt, Ausreißer, nicht
-// verwertbar, Bezugswert) kommen über die Zuordnung `segmentRowsOf`, werden
+// verwertbar, Art des Bezugswerts) kommen über die Zuordnung `segmentRowsOf`, werden
 // mit echter Kryptografie exportiert und in eine leere App importiert. Danach
 // sind Zeilen und Zusammenfassung gleich (docs/contracts/archive.md). Alle
 // Daten sind synthetisch.
@@ -156,16 +156,18 @@ void main() {
       [for (final s in got.sections) row(s)],
       [for (final s in value.sections) row(s)],
     );
-    // Ausreißer mit Schätzung und eigenem Grund, Bezugswert als letzte Zeile.
+    // Ausreißer mit Schätzung und eigenem Grund, Art des Bezugswerts (ohne
+    // Zahl) als letzte Zeile.
     expect(got.sections[2].reasons, [segmentOutlierReason]);
     expect(got.sections[2].estimate, 66);
     expect(got.sections.last.reasons, [segmentReferenceLongTermReason]);
+    expect(got.sections.last.estimate, isNull);
 
     final a = Vo2maxSegmentSummary.of(value)!;
     final b = Vo2maxSegmentSummary.of(got)!;
     expect(
-      (b.total, b.kept, b.outliers, b.unusable, b.reference),
-      (a.total, a.kept, a.outliers, a.unusable, a.reference),
+      (b.total, b.kept, b.outliers, b.unusable, b.referenceIsLongTerm),
+      (a.total, a.kept, a.outliers, a.unusable, a.referenceIsLongTerm),
     );
     expect((b.total, b.kept, b.outliers, b.unusable), (6, 2, 1, 3));
     expect(b.unusableByRule, {
@@ -173,7 +175,6 @@ void main() {
       SegmentRule.heartRateUnavailable: 1,
       SegmentRule.implausible: 1,
     });
-    expect(b.reference, 51.5);
     expect(b.referenceIsLongTerm, isTrue);
   });
 }

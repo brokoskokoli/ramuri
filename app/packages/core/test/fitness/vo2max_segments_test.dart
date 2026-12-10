@@ -479,7 +479,8 @@ void main() {
       );
       expect(e.segments, isEmpty);
       expect(e.result.value, isNull);
-      expect(e.result.reason, UnavailableReason.tooFewSegments);
+      // Grund wie vor den Stücken (FR-0221).
+      expect(e.result.reason, UnavailableReason.noValidSection);
     });
   });
 }

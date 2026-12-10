@@ -416,13 +416,13 @@ class _ValueExplanationScreenState extends State<ValueExplanationScreen> {
 
   /// Zusammenfassung der Stücke eines VO₂max-Laufwerts (FR-0059, PAR-252 bis
   /// PAR-254): Anzahl, verwendet, Ausreißer, nicht verwertbar nach Grund,
-  /// Bezugswert, Mittel und Standardfehler.
+  /// Art des Bezugswerts, Mittel und Standardfehler.
   List<Widget> _segments(
     AppLocalizations l10n,
     Vo2maxSegmentSummary s,
     String Function(double) num,
   ) {
-    final reference = s.reference;
+    final longTerm = s.referenceIsLongTerm;
     final mean = s.mean;
     final error = s.standardError;
     return [
@@ -447,11 +447,11 @@ class _ValueExplanationScreenState extends State<ValueExplanationScreen> {
           l10n.explSegmentsUnusableRule(segmentRuleText(l10n, rule), n),
           key: Key('expl_segments_rule_${rule.name}'),
         ),
-      if (reference != null)
+      if (longTerm != null)
         Text(
-          s.referenceIsLongTerm ?? false
-              ? l10n.explSegmentsReferenceLongTerm(num(reference))
-              : l10n.explSegmentsReferenceMedian(num(reference)),
+          longTerm
+              ? l10n.explSegmentsReferenceLongTerm
+              : l10n.explSegmentsReferenceMedian,
           key: const Key('expl_segments_reference'),
         ),
       if (mean != null)

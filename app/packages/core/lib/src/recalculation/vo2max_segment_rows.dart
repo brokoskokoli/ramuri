@@ -9,30 +9,33 @@ import '../fitness/vo2max_section_types.dart';
 const String segmentOutlierReason = 'outlier';
 const String segmentLimitedSpeedReason = 'limitedSpeed';
 
-/// Gründe der Zeile mit dem Bezugswert (PAR-253): Langzeitwert vor dem Lauf
-/// bzw. Median der verwertbaren Stücke.
+/// Gründe der Zeile mit der Art des Bezugswerts (PAR-253): Langzeitwert vor
+/// dem Lauf bzw. Median der verwertbaren Stücke. Die Zahl selbst wird nicht
+/// gespeichert: Der Langzeitwert stammt aus früheren Läufen, und nach dem
+/// Löschen eines Laufs darf kein Wert von ihm in anderen Läufen bleiben
+/// (SEC-0004); der Median folgt aus den Zeilen.
 const String segmentReferenceLongTermReason = 'referenceLongTerm';
 const String segmentReferenceMedianReason = 'referenceMedian';
 
 /// Die EINE Stelle, die die Stücke eines Laufs in die Speicherform wandelt
 /// (PAR-252, PAR-253): je Stück eine Zeile in Zeitreihenfolge, danach, wenn es
-/// einen gab, eine Zeile mit dem Bezugswert.
+/// einen Bezugswert gab, eine Zeile mit seiner Art ([isSegmentReferenceRow]).
 ///
-/// Stückzeile: Gewicht 1 für ein behaltenes Stück, sonst 0; Spätfaktor 1.
+/// Stückzeile: Gewicht 1 und Spätfaktor 1 für jedes Stück; ob es einging,
+/// sagt der Status.
 /// Behalten: Status `eligible`, bei 120–134 m/min `provisional` mit Grund
 /// `limitedSpeed`. Ausreißer: `rejected` mit Grund `outlier`, Schätzung bleibt.
 /// Nicht verwertbar: `rejected` mit den Namen der Regeln; eine unplausible
 /// Schätzung (PAR-032) steht in `discard`.
 ///
-/// Bezugswertzeile: Zeitraum = Laufbeginn, Gewicht 0, `rejected`, Grund
-/// [segmentReferenceLongTermReason] bzw. [segmentReferenceMedianReason],
-/// Schätzung = Bezugswert.
+/// Bezugswertzeile: Zeitraum = Laufbeginn (Dauer 0), Gewicht 0, `rejected`,
+/// Grund [segmentReferenceLongTermReason] bzw. [segmentReferenceMedianReason],
+/// ohne Schätzung.
 List<ValueSection> segmentRowsOf(Vo2maxRunEstimate estimate) {
   final from = estimate.result.metadata.dataFrom;
-  final reference = estimate.reference;
   return [
     for (final s in estimate.segments) _rowOf(s),
-    if (reference != null)
+    if (estimate.reference != null)
       ValueSection(
         start: from,
         end: from,
@@ -44,10 +47,15 @@ List<ValueSection> segmentRowsOf(Vo2maxRunEstimate estimate) {
               ? segmentReferenceLongTermReason
               : segmentReferenceMedianReason,
         ],
-        estimate: reference,
       ),
   ];
 }
+
+/// `true` für die Zeile mit der Art des Bezugswerts (keine Stückzeile).
+bool isSegmentReferenceRow(ValueSection row) =>
+    row.end == row.start &&
+    (row.reasons.contains(segmentReferenceLongTermReason) ||
+        row.reasons.contains(segmentReferenceMedianReason));
 
 ValueSection _rowOf(Vo2maxSegment s) {
   final implausible = s.rules.contains(SegmentRule.implausible);
@@ -55,7 +63,7 @@ ValueSection _rowOf(Vo2maxSegment s) {
   return ValueSection(
     start: s.from,
     end: s.to,
-    weight: s.isKept ? 1 : 0,
+    weight: 1,
     lateFactor: 1,
     status: !s.isKept
         ? SectionStatus.rejected
@@ -77,7 +85,7 @@ ValueSection _rowOf(Vo2maxSegment s) {
 
 /// Zusammenfassung der Stücke eines gespeicherten VO₂max-Laufwerts für die
 /// Erklärung (FR-0059): Anzahl, davon verwendet, Ausreißer, nicht verwertbar
-/// nach Grund, Bezugswert, Mittel und Standardfehler.
+/// nach Grund, Art des Bezugswerts, Mittel und Standardfehler.
 class Vo2maxSegmentSummary {
   Vo2maxSegmentSummary._({
     required this.total,
@@ -85,7 +93,6 @@ class Vo2maxSegmentSummary {
     required this.outliers,
     required this.unusable,
     required Map<SegmentRule, int> unusableByRule,
-    required this.reference,
     required this.referenceIsLongTerm,
     required this.mean,
     required this.standardError,
@@ -101,12 +108,9 @@ class Vo2maxSegmentSummary {
     var unusable = 0;
     final byRule = <SegmentRule, int>{};
     final keptValues = <double>[];
-    double? reference;
     bool? longTerm;
     for (final row in v.sections) {
-      if (row.reasons.contains(segmentReferenceLongTermReason) ||
-          row.reasons.contains(segmentReferenceMedianReason)) {
-        reference = row.estimate;
+      if (isSegmentReferenceRow(row)) {
         longTerm = row.reasons.contains(segmentReferenceLongTermReason);
         continue;
       }
@@ -147,7 +151,6 @@ class Vo2maxSegmentSummary {
       outliers: outliers,
       unusable: unusable,
       unusableByRule: {for (final r in SegmentRule.values) r: ?byRule[r]},
-      reference: reference,
       referenceIsLongTerm: longTerm,
       mean: mean,
       standardError: se,
@@ -170,9 +173,6 @@ class Vo2maxSegmentSummary {
   /// [SegmentRule]; ein Stück mit nur unbekannten Gründen zählt in [unusable],
   /// aber hier nicht.
   final Map<SegmentRule, int> unusableByRule;
-
-  /// Bezugswert des Ausreißerfilters; `null` ohne Bezugswert.
-  final double? reference;
 
   /// `true`: Langzeitwert vor dem Lauf, `false`: Median der Stücke, `null`
   /// ohne Bezugswert.

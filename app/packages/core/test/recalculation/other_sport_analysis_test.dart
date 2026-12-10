@@ -397,6 +397,11 @@ void main() {
         final vo2 = await runVo2(w.session, id);
         expect(vo2.original.value, isNull);
         expect(vo2.original.sections, isEmpty);
+        // Grund wie vor den Stücken, nicht „zu wenige Stücke“.
+        expect(
+          vo2.original.unavailableReason,
+          UnavailableReason.noValidSection,
+        );
         final runs = await PredictionRunReader(
           session: w.session,
           clock: w.clock,

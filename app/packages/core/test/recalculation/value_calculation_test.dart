@@ -77,14 +77,13 @@ void main() {
     final sa = Vo2maxSegmentSummary.of(va)!;
     final sb = Vo2maxSegmentSummary.of(vb)!;
     expect(sa.referenceIsLongTerm, isFalse);
-    // Langzeitwert vor B: nur A, also der Wert von A (nicht der von B).
+    // Vor B gibt es den Langzeitwert aus A; gespeichert ist nur die Art.
     expect(sb.referenceIsLongTerm, isTrue);
-    expect(sb.reference, closeTo(va.value!, 1e-9));
-    expect((vb.value! - va.value!).abs(), greaterThan(1));
+    expect(vb.sections.where(isSegmentReferenceRow).single.estimate, isNull);
   });
 
   test('Abschnittsauswahl und Schätzer teilen dieselbe HF-Basis', () async {
-    // HFmax aus dem Alter: Schätzung, deckelt die Stufe auf vorläufig (PAR-038).
+    // HFmax aus dem Alter: Schätzung, deckelt die Stufe auf vorläufig (PAR-254).
     // Die Abschnittslast nutzt dieselbe HFmax (208 - 0,7 * 40 = 180).
     final w = await RecalcWorld.create(
       profile: const ProfileRecord(birthYear: 1990, restingHeartRateBpm: 60),

@@ -24,8 +24,9 @@ enum UnavailableReason {
   /// Zu wenige Daten für eine Aussage (Stufe „nicht bestimmbar“).
   insufficientData,
 
-  /// Kein gültiger Abschnitt im Lauf (PAR-037; nur gespeicherte VO₂max-Werte
-  /// bis Parameterversion 5).
+  /// Kein gültiger Abschnitt im Lauf (PAR-037, VO₂max bis Parameterversion
+  /// 5); ab Version 6 nur noch ohne auswertbaren Lauf, etwa bei einer anderen
+  /// Sportart (FR-0221).
   noValidSection,
 
   /// Alle Abschnittsschätzungen lagen außerhalb des plausiblen Bereichs
@@ -95,7 +96,7 @@ final class FitnessUnavailable<T> extends FitnessResult<T> {
   final UnavailableReason reason;
 }
 
-/// Qualitätsstufe fortgeschrittener Werte (PAR-036 bis PAR-043). Die Vergabe
+/// Qualitätsstufe fortgeschrittener Werte (PAR-254, PAR-041 bis PAR-043). Die Vergabe
 /// macht WP09, hier steht nur das Modell.
 enum QualityTier { preliminary, sufficient, good, notDeterminable }
 
