@@ -339,14 +339,21 @@ class _ValueExplanationScreenState extends State<ValueExplanationScreen> {
     // 3 Messungen
     out.add(Heading(l10n.explQ3));
     final count = value.measurementCount;
+    // Laufwert aus 100-m-Stücken: Zusammenfassung statt Liste (FR-0059).
+    final segments = kind == _Kind.vo2Run
+        ? Vo2maxSegmentSummary.of(value)
+        : null;
     out.add(
       Text(switch (kind) {
+        _ when segments != null => l10n.explCountSegments(count),
         _Kind.vo2LongTerm => l10n.explCountRuns(count),
         _Kind.zones || _Kind.trimp => l10n.explCountValues(count),
         _ => l10n.explCountSections(count),
       }, key: const Key('expl_a3')),
     );
-    if (value.sections.isNotEmpty) {
+    if (segments != null) {
+      out.addAll(_segments(l10n, segments, num));
+    } else if (value.sections.isNotEmpty) {
       out.add(
         Text(
           l10n.explSectionsHeading,
@@ -405,6 +412,63 @@ class _ValueExplanationScreenState extends State<ValueExplanationScreen> {
       }, key: const Key('expl_a6')),
     );
     return out;
+  }
+
+  /// Zusammenfassung der Stücke eines VO₂max-Laufwerts (FR-0059, PAR-252 bis
+  /// PAR-254): Anzahl, verwendet, Ausreißer, nicht verwertbar nach Grund,
+  /// Art des Bezugswerts, Mittel und Standardfehler.
+  List<Widget> _segments(
+    AppLocalizations l10n,
+    Vo2maxSegmentSummary s,
+    String Function(double) num,
+  ) {
+    final longTerm = s.referenceIsLongTerm;
+    final mean = s.mean;
+    final error = s.standardError;
+    return [
+      Text(
+        l10n.explSegmentsHeading,
+        style: Theme.of(context).textTheme.titleSmall,
+      ),
+      Text(
+        l10n.explSegmentsCount(s.total, s.kept),
+        key: const Key('expl_segments_count'),
+      ),
+      Text(
+        l10n.explSegmentsOutliers(s.outliers),
+        key: const Key('expl_segments_outliers'),
+      ),
+      Text(
+        l10n.explSegmentsUnusable(s.unusable),
+        key: const Key('expl_segments_unusable'),
+      ),
+      for (final MapEntry(key: rule, value: n) in s.unusableByRule.entries)
+        Text(
+          l10n.explSegmentsUnusableRule(segmentRuleText(l10n, rule), n),
+          key: Key('expl_segments_rule_${rule.name}'),
+        ),
+      if (longTerm != null)
+        Text(
+          longTerm
+              ? l10n.explSegmentsReferenceLongTerm
+              : l10n.explSegmentsReferenceMedian,
+          key: const Key('expl_segments_reference'),
+        ),
+      if (mean != null)
+        Text(
+          error == null
+              ? l10n.explSegmentsMean(num(mean))
+              : l10n.explSegmentsMeanError(num(mean), _twoDigits(error)),
+          key: const Key('expl_segments_mean'),
+        ),
+    ];
+  }
+
+  String _twoDigits(double v) {
+    final t = v.toStringAsFixed(2);
+    return Localizations.localeOf(context).languageCode == 'de'
+        ? t.replaceAll('.', ',')
+        : t;
   }
 
   List<Widget> _basis(AppLocalizations l10n, ComputedValue value) {

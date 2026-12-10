@@ -5,6 +5,7 @@ import '../recording/belt_track.dart';
 import 'fitness_parameters.dart';
 import 'heart_rate_basis.dart';
 import 'heart_rate_reserve.dart';
+import 'time_spans.dart';
 import 'variation_coefficient.dart';
 import 'vo2max_section_gradient.dart';
 import 'vo2max_section_types.dart';
@@ -28,7 +29,7 @@ export 'vo2max_section_types.dart';
 /// Reine Funktion der Eingaben; keine Uhr, kein Netzwerk.
 class Vo2maxSectionSelector {
   const Vo2maxSectionSelector({
-    this.parameters = const FitnessParameters.v5(),
+    this.parameters = const FitnessParameters.v6(),
     this.reserve = const HeartRateReserve(),
   });
 
@@ -67,14 +68,14 @@ class Vo2maxSectionSelector {
     if (!until.isAfter(runStart)) {
       throw ArgumentError.value(until, 'until', 'muss nach runStart liegen');
     }
-    final settling = _clip(
+    final settling = clipSpans(
       belt == null
           ? run.settling.intervals
-          : _beltSettling(belt, run.parameters.settlingDuration),
+          : beltSettlingSpans(belt, run.parameters.settlingDuration),
       runStart,
       until,
     );
-    final moving = _clip(
+    final moving = clipSpans(
       belt == null
           ? run.movement.movingIntervals
           : [for (final p in belt.constantPhases) p.span],
@@ -98,7 +99,7 @@ class Vo2maxSectionSelector {
         ),
     ];
     final sections = <EvaluatedSection>[];
-    for (final phase in _subtract(moving, settling)) {
+    for (final phase in subtractSpans(moving, settling)) {
       for (final part in _split(phase)) {
         for (final (piece, mismatch) in _cut(part, blocks)) {
           sections.add(
@@ -109,7 +110,6 @@ class Vo2maxSectionSelector {
     }
     return SectionSelection(
       parameterVersion: parameters.parameterVersion,
-      basis: basis,
       sections: sections,
       excluded: excluded,
     );
@@ -155,19 +155,6 @@ class Vo2maxSectionSelector {
     return out;
   }
 
-  static List<TimeSpan> _clip(
-    List<TimeSpan> spans,
-    DateTime from,
-    DateTime to,
-  ) => [
-    for (final s in spans)
-      if (s.end.isAfter(from) && s.start.isBefore(to))
-        TimeSpan(
-          start: s.start.isBefore(from) ? from : s.start,
-          end: s.end.isAfter(to) ? to : s.end,
-        ),
-  ];
-
   /// Lücken zwischen den (sortierten, disjunkten) Spannen in `[from, to]`.
   static List<TimeSpan> _complement(
     List<TimeSpan> spans,
@@ -183,23 +170,6 @@ class Vo2maxSectionSelector {
       if (s.end.isAfter(cursor)) cursor = s.end;
     }
     if (to.isAfter(cursor)) out.add(TimeSpan(start: cursor, end: to));
-    return out;
-  }
-
-  /// [base] ohne die (sortierten) Spannen [cut]; leere Reste entfallen.
-  static List<TimeSpan> _subtract(List<TimeSpan> base, List<TimeSpan> cut) {
-    final out = <TimeSpan>[];
-    for (final b in base) {
-      var cursor = b.start;
-      for (final c in cut) {
-        if (!c.end.isAfter(cursor) || !c.start.isBefore(b.end)) continue;
-        if (c.start.isAfter(cursor)) {
-          out.add(TimeSpan(start: cursor, end: c.start));
-        }
-        if (c.end.isAfter(cursor)) cursor = c.end;
-      }
-      if (b.end.isAfter(cursor)) out.add(TimeSpan(start: cursor, end: b.end));
-    }
     return out;
   }
 
@@ -244,11 +214,6 @@ class Vo2maxSectionSelector {
         limit: _minutes(_p.lateExcludeFrom),
       );
     }
-    final weight = violations.any((v) => v.rule == SectionRule.lateRun)
-        ? 0.0
-        : elapsed >= _p.lateHalfWeightFrom
-        ? _p.lateWeight
-        : _p.fullWeight;
 
     // PAR-010 (Pulslücken) und PAR-025 (GPS-Lücke) über die Abschnittsqualität.
     final quality = run.assessSection(from, to);
@@ -417,7 +382,6 @@ class Vo2maxSectionSelector {
       status: status,
       violations: violations,
       caveats: caveats,
-      weight: status == SectionStatus.rejected ? 0.0 : weight,
       speedMetersPerMinute: speed,
       meanHeartRate: mean,
       relativeLoad: load,
@@ -464,18 +428,6 @@ class Vo2maxSectionSelector {
     }
     return median;
   }
-
-  /// Einschwingzeit am Beginn jedes bewegten Stücks (Start, Fortsetzen nach
-  /// Pause, jede Änderung von Geschwindigkeit oder Steigung).
-  List<TimeSpan> _beltSettling(BeltTrack belt, Duration settle) => [
-    for (final p in belt.constantPhases)
-      TimeSpan(
-        start: p.span.start,
-        end: p.span.start.add(settle).isAfter(p.span.end)
-            ? p.span.end
-            : p.span.start.add(settle),
-      ),
-  ];
 
   // --- Kennzahlen -------------------------------------------------------
 

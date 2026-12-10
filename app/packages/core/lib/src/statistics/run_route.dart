@@ -48,7 +48,7 @@ Future<List<List<RoutePoint>>> loadRunRoute(
   StorageSession session,
   int runId, {
   Offload offload = inlineOffload,
-  PreprocessingParameters parameters = const PreprocessingParameters.v5(),
+  PreprocessingParameters parameters = const PreprocessingParameters.v6(),
   int maxPoints = runRouteThumbnailMaxPoints,
 }) async {
   final run = await session.runs.get(runId);

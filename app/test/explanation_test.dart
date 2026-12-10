@@ -103,15 +103,21 @@ void main() {
         // 2 Alter: Zeitraum der Daten und Berechnungszeitpunkt.
         expect(text('expl_a2'), startsWith('Daten vom '));
         expect(text('expl_a2'), contains('Berechnet am '));
-        // 3 Anzahl wie gespeichert, dazu die bewerteten Abschnitte.
+        // 3 Anzahl wie gespeichert, dazu die Zusammenfassung der Stücke.
+        expect(stored.method, vo2maxSegmentsMethod);
         expect(
           text('expl_a3'),
           stored.measurementCount == 1
-              ? '1 verwertbarer Abschnitt'
-              : '${stored.measurementCount} verwertbare Abschnitte',
+              ? '1 verwendetes Stück'
+              : '${stored.measurementCount} verwendete Stücke',
         );
-        expect(find.text('Bewertete Abschnitte'), findsOneWidget);
-        expect(find.textContaining('Ab Minute '), findsWidgets);
+        expect(find.text('Streckenstücke je 100 m'), findsOneWidget);
+        expect(
+          text('expl_segments_count'),
+          endsWith('davon ${stored.measurementCount} verwendet'),
+        );
+        expect(key('expl_segments_mean'), findsOneWidget);
+        expect(find.textContaining('Ab Minute '), findsNothing);
         // 4 Methode samt Versionen wie gespeichert.
         expect(
           text('expl_a4'),
@@ -860,11 +866,86 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('Stücke (vo2max-segments): Zusammenfassung statt Liste (de)', (
+      tester,
+    ) async {
+      await _explainSections(
+        tester,
+        _segmentRows(),
+        method: vo2maxSegmentsMethod,
+      );
+      expect(text('expl_segments_count'), '8 Stücke, davon 3 verwendet');
+      expect(text('expl_segments_outliers'), 'Ausreißer verworfen: 1');
+      expect(text('expl_segments_unusable'), 'Nicht verwertbar: 4');
+      expect(text('expl_segments_rule_tooSlow'), 'zu langsam (Gehen): 1');
+      expect(text('expl_segments_rule_heartRateUnavailable'), 'kein Puls: 2');
+      expect(
+        text('expl_segments_rule_implausible'),
+        'Schätzung unplausibel: 1',
+      );
+      expect(
+        text('expl_segments_reference'),
+        'Bezugswert für Ausreißer: Langzeitwert vor dem Lauf',
+      );
+      expect(
+        text('expl_segments_mean'),
+        'Mittel der verwendeten Stücke: 50,5, Standardfehler 0,29',
+      );
+      // Keine Zeile je Stück.
+      expect(find.textContaining('Ab Minute'), findsNothing);
+      expect(key('expl_section_0_reasons'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Stücke (vo2max-segments): Zusammenfassung (en), Median', (
+      tester,
+    ) async {
+      await _explainSections(
+        tester,
+        _segmentRows(longTerm: false),
+        locale: 'en',
+        method: vo2maxSegmentsMethod,
+      );
+      expect(text('expl_segments_count'), '8 pieces, 3 of them used');
+      expect(text('expl_segments_outliers'), 'Outliers discarded: 1');
+      expect(text('expl_segments_unusable'), 'Not usable: 4');
+      expect(
+        text('expl_segments_rule_heartRateUnavailable'),
+        'no heart rate: 2',
+      );
+      expect(
+        text('expl_segments_reference'),
+        'Reference for outliers: median of the pieces of this run',
+      );
+      expect(
+        text('expl_segments_mean'),
+        'Mean of the used pieces: 50.5, standard error 0.29',
+      );
+    });
+
+    testWidgets('gespeicherter Wert des alten Verfahrens: Liste wie bisher', (
+      tester,
+    ) async {
+      await _explainSections(tester, method: 'vo2max-acsm-hrr', [
+        _section(0, used: true),
+        _section(10, reasons: ['gpsGap']),
+      ]);
+      expect(key('expl_segments_count'), findsNothing);
+      expect(find.textContaining('ging mit Gewicht'), findsOneWidget);
+      expect(_reasons(1), 'Gründe: Lücke im GPS');
+      expect(tester.takeException(), isNull);
+    });
+
     test('jede Regel, jeder Verwerfungsgrund und jede Einschränkung hat einen Text (de, en)', () {
       for (final lang in ['de', 'en']) {
         final l10n = lookupAppLocalizations(Locale(lang));
         for (final rule in SectionRule.values) {
           final t = sectionRuleText(l10n, rule);
+          expect(t.trim(), isNotEmpty, reason: '$lang ${rule.name}');
+          expect(t, isNot(rule.name), reason: '$lang ${rule.name}');
+        }
+        for (final rule in SegmentRule.values) {
+          final t = segmentRuleText(l10n, rule);
           expect(t.trim(), isNotEmpty, reason: '$lang ${rule.name}');
           expect(t, isNot(rule.name), reason: '$lang ${rule.name}');
         }
@@ -913,11 +994,76 @@ ValueSection _section(
   );
 }
 
+/// Gespeicherte Zeilen eines VO₂max-Laufwerts aus 100-m-Stücken (PAR-252 bis
+/// PAR-254): 3 behalten (eins mit eingeschränktem Tempo), 1 Ausreißer, 4 nicht
+/// verwertbar (2 ohne Puls, 1 zu langsam, 1 unplausibel), Bezugswert 51,5 aus
+/// dem Langzeitwert (gespeichert wird nur die Art). Synthetisch.
+List<ValueSection> _segmentRows({bool longTerm = true}) {
+  Vo2maxSegment seg(
+    int i,
+    double? vo2max, {
+    List<SegmentRule> rules = const [],
+    bool limited = false,
+    bool outlier = false,
+  }) {
+    final from = DateTime.utc(2026, 6, 1, 8, 3, 30 * i);
+    return Vo2maxSegment(
+      from: from,
+      to: from.add(const Duration(seconds: 30)),
+      speedMetersPerMinute: limited ? 125 : 200,
+      meanHeartRate: vo2max == null ? null : 150,
+      relativeLoad: vo2max == null ? null : 0.7,
+      gradient: 0,
+      gradientBasis: GradientBasis.belowThreshold,
+      gpsMedianAccuracyMeters: 4,
+      oxygenDemand: 43.5,
+      vo2max: vo2max,
+      rules: rules,
+      limitedSpeed: limited,
+      outlier: outlier,
+    );
+  }
+
+  return segmentRowsOf(
+    Vo2maxRunEstimate(
+      result: AdvancedFitnessValue<double>(
+        value: 50.5,
+        metadata: FitnessValueMetadata(
+          calculatedAt: DateTime.utc(2026, 6, 1, 9),
+          dataFrom: DateTime.utc(2026, 6, 1, 8),
+          dataTo: DateTime.utc(2026, 6, 1, 8, 30),
+          usableMeasurements: 3,
+          dataSources: const {'strap'},
+          method: vo2maxSegmentsMethod,
+          methodVersion: vo2maxSegmentsMethodVersion,
+          parameterVersion: currentParameterVersion,
+          tier: QualityTier.preliminary,
+        ),
+      ),
+      segments: [
+        seg(0, 50),
+        seg(1, 51),
+        seg(2, 50.5, limited: true),
+        seg(3, 66, outlier: true),
+        seg(4, null, rules: [SegmentRule.heartRateUnavailable]),
+        seg(5, null, rules: [SegmentRule.heartRateUnavailable]),
+        seg(6, 48, rules: [SegmentRule.tooSlow]),
+        seg(7, 95, rules: [SegmentRule.implausible]),
+      ],
+      reference: 51.5,
+      referenceIsLongTerm: longTerm,
+      standardError: null,
+      maxIsEstimated: false,
+    ),
+  );
+}
+
 /// Lauf mit gespeicherter VO₂max aus [sections]; öffnet deren Erklärung.
 Future<void> _explainSections(
   WidgetTester tester,
   List<ValueSection> sections, {
   String locale = 'de',
+  String method = 'm',
 }) async {
   final d = await started(tester, locale: locale);
   d.clock.set(DateTime.utc(2026, 6, 3, 12));
@@ -932,7 +1078,7 @@ Future<void> _explainSections(
       dataTo: DateTime.utc(2026, 6, 1, 8, 30),
       measurementCount: sections.where((s) => s.estimate != null).length,
       sources: const ['gps', 'strap'],
-      method: 'm',
+      method: method,
       methodVersion: 1,
       parameterVersion: 1,
       quality: ValueQuality.good,

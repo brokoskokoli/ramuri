@@ -352,7 +352,7 @@ void main() {
                 end: run.endedAt!,
                 raw: await w.session.rawData.read(id),
                 gaps: const [],
-                parameters: const PreprocessingParameters.v5(),
+                parameters: const PreprocessingParameters.v6(),
               );
         final calc = w.calc();
         const basis = HeartRateBasis(
@@ -361,7 +361,7 @@ void main() {
           maxIsEstimated: true,
         );
         final resolution = await calc.loadResolution(basis);
-        const fitness = FitnessParameters.v5();
+        const fitness = FitnessParameters.v6();
         final at = DateTime.utc(2030, 1, 10, 12);
         final all = buildRunLoadValues(
           run: run,

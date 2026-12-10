@@ -15,6 +15,7 @@ import '../preprocessing/run_preprocessor.dart';
 import '../recording/belt_track.dart';
 import '../recording/sport_moving_time.dart';
 import '../offload.dart';
+import 'vo2max_segment_rows.dart';
 
 /// Schlüssel der gespeicherten Werte (`ComputedValue.key`).
 const String vo2maxRunValueKey = 'vo2max_run';
@@ -33,8 +34,9 @@ const Set<String> dayValueKeys = {
 const String vo2maxUnit = 'ml/kg/min';
 const String percentUnit = '%';
 
-/// Ergebnis der Rechnung für einen Lauf: Abschnittsauswahl und Schätzung aus
-/// den gespeicherten Rohdaten (ADR-0004 Punkt 1: Rohdaten sind die Quelle).
+/// Ergebnis der Rechnung für einen Lauf: Abschnittsauswahl (für die aerobe
+/// Effizienz) und VO₂max-Schätzung aus den gespeicherten Rohdaten (ADR-0004
+/// Punkt 1: Rohdaten sind die Quelle).
 class RunAnalysis {
   RunAnalysis({
     required this.run,
@@ -85,14 +87,15 @@ class RunAnalysis {
     belt: belt,
   );
 
-  /// Der VO₂max-Laufwert mit den Angaben aus FR-0053 und allen bewerteten
-  /// Abschnitten (FR-0073), auch den abgelehnten, in Zeitreihenfolge, und der
-  /// Kettenversion der Vorverarbeitung [preprocessingVersion] (ADR-0004).
+  /// Der VO₂max-Laufwert mit den Angaben aus FR-0053, allen Stücken
+  /// (PAR-252), auch den verworfenen, in Zeitreihenfolge samt Bezugswert
+  /// (PAR-253), und der Kettenversion der Vorverarbeitung
+  /// [preprocessingVersion] (ADR-0004).
   ComputedValue vo2maxValue(
     DateTime computedAt, {
     required String preprocessingVersion,
   }) {
-    final sections = valueSectionsOf(selection, estimate);
+    final sections = segmentRowsOf(estimate);
     return toComputedValue(
       key: vo2maxRunValueKey,
       unit: vo2maxUnit,
@@ -119,26 +122,6 @@ HeartRateBasis snapshotOf(HeartRateBasis b) => HeartRateBasis(
   restingBpm: b.usableRestingBpm,
   maxIsEstimated: b.maxIsEstimated,
 );
-
-/// Die EINE Stelle, die bewertete Abschnitte in die Speicherform wandelt
-/// (FR-0073): alle Abschnitte der Auswahl in Zeitreihenfolge. Mit Schätzung des
-/// Schätzers über [ValueSection.fromEstimate], ohne (abgelehnt, oder der
-/// Schätzer kam nicht bis dahin) über [ValueSection.withoutEstimate].
-List<ValueSection> valueSectionsOf(
-  SectionSelection selection,
-  Vo2maxRunEstimate estimate,
-) {
-  final byIdentity = <Object, SectionEstimate>{
-    for (final e in estimate.sections) e.section: e,
-  };
-  return [
-    for (final s in selection.sections)
-      if (byIdentity[s] case final e?)
-        ValueSection.fromEstimate(e)
-      else
-        ValueSection.withoutEstimate(s),
-  ];
-}
 
 /// Überträgt einen fortgeschrittenen Wert in die Speicherform. „Nicht
 /// bestimmbar“ wird ohne Wert, aber mit Grund gespeichert (FR-0068).
@@ -211,8 +194,8 @@ AdvancedFitnessValue<double>? toAdvancedValue(ComputedValue v) {
 
 /// Rechnet einen beendeten Lauf aus seinen gespeicherten Rohdaten.
 ///
-/// Die Herzfrequenzbasis [basis] geht an die Abschnittsauswahl und an den
-/// Schätzer; es gibt nur diese eine Quelle je Rechnung. [estimator] ist der
+/// Die Herzfrequenzbasis [basis] geht an die Abschnittsauswahl (aerobe
+/// Effizienz) und an den Schätzer; es gibt nur diese eine Quelle je Rechnung. [estimator] ist der
 /// aktive VO₂max-Schätzer der Registry
 /// (`ValueCalculationService.vo2maxEstimator`).
 ///
@@ -240,8 +223,8 @@ class RunAnalyzer {
   /// Wirft [ArgumentError] bei abweichender Parameterversion zwischen
   /// Vorverarbeitung und Fitness; das wird nicht abgefangen.
   /// [longTermVo2max]: VO₂max-Langzeitwert, der vor dem Start des Laufs galt
-  /// (FR-0079), für den erwarteten Puls (PAR-247); `null` ohne Wert
-  /// (Ersatzregel). Nie die Schätzung dieses Laufs.
+  /// (FR-0079), für den erwarteten Puls (PAR-247) und als Bezugswert der
+  /// Ausreißer (PAR-253); `null` ohne Wert. Nie die Schätzung dieses Laufs.
   Future<RunAnalysis> analyze(
     StorageSession session,
     StoredRun run, {
@@ -262,13 +245,14 @@ class RunAnalyzer {
     };
     final SectionSelection selection;
     RunPreprocessing? replayed;
+    RunPreprocessing? forFitness;
+    var mismatch = const <TimeSpan>[];
     HeartRateResult? fitnessHeartRate;
     final belt = beltTrackOfRun(run, end, raw, gaps);
     if (!end.isAfter(run.startedAt)) {
       // Lauf ohne Dauer: nichts auszuwählen, der Schätzer meldet den Grund.
       selection = SectionSelection(
         parameterVersion: fitness.parameterVersion,
-        basis: basis,
         sections: const [],
         excluded: const [],
       );
@@ -300,7 +284,7 @@ class RunAnalyzer {
             );
       // PAR-247, PAR-248: Puls, der nicht zum Tempo passt, fehlt für die
       // Fitnesswerte (nur beim Laufen); die Vorverarbeitung bleibt.
-      final mismatch = run.mode.isRunning
+      mismatch = run.mode.isRunning
           ? paceMismatchSpans(
               run: replayed,
               basis: basis,
@@ -322,14 +306,16 @@ class RunAnalyzer {
         until: end,
         parameters: preprocessing,
       );
-      final forFitness = identical(fitnessHeartRate, replayed.heartRate)
+      final fitnessView = identical(fitnessHeartRate, replayed.heartRate)
           ? pre
           : pre.withHeartRate(fitnessHeartRate);
       // Keine Laufwerte für eine andere Sportart (FR-0221, DEC-0056): keine
-      // Abschnitte, also keine VO₂max und keine aerobe Effizienz.
+      // Abschnitte und keine Stücke, also keine VO₂max und keine aerobe
+      // Effizienz.
+      if (run.mode.isRunning) forFitness = fitnessView;
       selection = run.mode.isRunning
           ? Vo2maxSectionSelector(parameters: fitness).select(
-              run: forFitness,
+              run: fitnessView,
               basis: basis,
               runStart: run.startedAt,
               until: end,
@@ -338,20 +324,21 @@ class RunAnalyzer {
             )
           : SectionSelection(
               parameterVersion: fitness.parameterVersion,
-              basis: basis,
               sections: const [],
               excluded: const [],
             );
     }
     final estimate = estimator.estimate(
-      selection: selection,
+      run: forFitness,
       basis: basis,
       p: fitness,
       calculatedAt: calculatedAt,
       runStart: run.startedAt,
       runEnd: end,
+      paceMismatch: mismatch,
+      belt: belt,
+      longTermVo2max: longTermVo2max,
       dataSources: sources,
-      treadmill: belt != null,
     );
     return RunAnalysis(
       run: run,

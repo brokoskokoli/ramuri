@@ -106,7 +106,7 @@ SectionSelection selectSections(
   SelScenario sc, {
   Duration? runStartOffset,
   HeartRateBasis basis = selBasis,
-  FitnessParameters parameters = const FitnessParameters.v5(),
+  FitnessParameters parameters = const FitnessParameters.v6(),
 }) => Vo2maxSectionSelector(parameters: parameters).select(
   run: buildRun(sc),
   basis: basis,

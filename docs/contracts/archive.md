@@ -111,9 +111,9 @@ Abweichungen sind Fehler: fehlender oder doppelter Abschnitt, falsche Reihenfolg
   | `computed_values.run_id` / `day` | genau eines von beiden gesetzt; `day` ist ein ISO-Datum |
   | `computed_values.value_key`, `unit`, `method`, `unavailable_reason`, `sources` | beliebiger Text (siehe unbekannte `value_key`s); `value_real` ist genau dann `null`, wenn `unavailable_reason` gesetzt ist (Trigger) |
   | `value_sections.status` | `eligible`, `provisional`, `rejected` |
-  | `value_sections.discard` | `null` oder `implausible`, `incomplete`, `zeroWeight` |
+  | `value_sections.discard` | `null` oder `implausible`; `incomplete`, `zeroWeight` nur in Werten bis Parameterversion 5 |
   | `rated_sections.gps_gaps` | gültiger JSON-Text (als String übertragen), Format `[[start_us, end_us, open], …]` mit `open` = 0 oder 1 (Schema-Kommentar, `derived_access.dart`); der Leser prüft nur `json_valid`, die App lehnt beim Lesen anderes ab (fail-closed) |
-  | `value_sections.reasons` | gültiger JSON-Text (als String übertragen): Liste der Gründe als Namen der Abschnittsregel (`SectionRule`, z. B. `paceVariation`, `heartRatePaceMismatch` nach PAR-247); der Leser übernimmt unbekannte Namen unverändert |
+  | `value_sections.reasons` | gültiger JSON-Text (als String übertragen): Liste der Gründe. Werte bis Parameterversion 5 (Methode `vo2max-acsm-hrr`): Namen der Abschnittsregel (`SectionRule`, z. B. `paceVariation`, `heartRatePaceMismatch` nach PAR-247). Methode `vo2max-segments` (je 100-m-Stück eine Zeile, PAR-252): Namen der Stückregel (`SegmentRule`, z. B. `tooSlow`, `gpsGap`), dazu `outlier` (PAR-253) und `limitedSpeed` (PAR-031); je Stück `weight` 1 und `late_factor` 1, ob es einging, sagt `status`; die letzte Zeile mit `start_us` = `end_us`, `weight` 0 und `reasons` `referenceLongTerm` oder `referenceMedian` nennt nur die Art des Bezugswerts nach PAR-253 (`estimate` und `oxygen_demand` sind `null`). Der Leser übernimmt unbekannte Namen unverändert |
   | `preprocessing_results.method`, `rated_sections.method` | beliebiger Text |
 
   Zahlenbereiche (zum Beispiel `ended_utc_offset_s` −64800 bis 64800, `training_days_mask` 0 bis 127, positive Werte in `profile`, `end_us >= start_us`) stehen ebenfalls als CHECK in `schema.drift`. Fehlende Werte sind `null`, nie 0.

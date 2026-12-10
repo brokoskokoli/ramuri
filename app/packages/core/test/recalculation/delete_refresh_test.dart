@@ -16,10 +16,11 @@ void main() {
   test('Lauf außerhalb des Fensters, aber in der Glättung: Tageswert danach '
       'neu ohne ihn', () async {
     final w = await RecalcWorld.create();
-    // A liegt mehr als 8 Wochen (PAR-043) vor B.
-    final a = await w.seedRun(DateTime.utc(2029, 12, 1, 8), speed: 2.5);
+    // A liegt mehr als 8 Wochen (PAR-043) vor B. Die Stücke von B liegen
+    // weniger als 10 ml/kg/min über A (Bezugswert nach PAR-253).
+    final a = await w.seedRun(DateTime.utc(2029, 12, 1, 8), speed: 2.8);
     await w.calc().calculateAfterRun(a);
-    final b = await w.seedRun(DateTime.utc(2030, 2, 25, 8), speed: 3.5);
+    final b = await w.seedRun(DateTime.utc(2030, 2, 25, 8), speed: 3.2);
     await w.calc().calculateAfterRun(b);
     const dayB = '2030-02-25';
     final bValue = (await runVo2(w.session, b)).current.value!;
@@ -51,6 +52,38 @@ void main() {
       isFalse,
     );
     expect(after.current.methodVersion, vo2maxLongTermMethodVersion);
+  });
+
+  test('früherer Lauf gelöscht: kein Wert von ihm in den Stückzeilen eines '
+      'späteren Laufs (SEC-0004, PAR-253)', () async {
+    final w = await RecalcWorld.create();
+    final a = await w.seedRun(DateTime.utc(2030, 2, 20, 8), speed: 2.8);
+    await w.calc().calculateAfterRun(a);
+    final b = await w.seedRun(DateTime.utc(2030, 2, 25, 8), speed: 3.2);
+    await w.calc().calculateAfterRun(b);
+    final aValue = (await runVo2(w.session, a)).original.value!;
+    // Vor dem Löschen: B nutzte den Langzeitwert aus A als Bezugswert.
+    final before = await runVo2(w.session, b);
+    expect(
+      Vo2maxSegmentSummary.of(before.original)!.referenceIsLongTerm,
+      isTrue,
+    );
+
+    w.clock.set(DateTime.utc(2030, 2, 26, 9));
+    await w.session.deleteRun(a);
+    await w.calc().refreshAfterDelete();
+
+    final after = await runVo2(w.session, b);
+    for (final v in [after.original, after.current]) {
+      final reference = v.sections.where(isSegmentReferenceRow).single;
+      expect(reference.estimate, isNull, reason: 'nur die Art');
+      expect(reference.oxygenDemand, isNull);
+      for (final s in v.sections) {
+        for (final x in [s.estimate, s.oxygenDemand]) {
+          if (x != null) expect(x, isNot(closeTo(aValue, 1e-6)));
+        }
+      }
+    }
   });
 
   test('letzter Lauf mit Laufwert gelöscht: keine Tageswerte aus ihm, '

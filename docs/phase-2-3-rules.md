@@ -157,7 +157,7 @@ R8 nach vorhandenen Faktoren (in %):
 
 ## 4. Qualitätsstufen (FR-0053)
 
-Dies sind produktinterne Regeln und keine Genauigkeitsangaben. Sie dürfen nicht als statistische Sicherheit dargestellt werden (FR-0054, NFR-0003). Es gilt, wie in PAR-036 bis PAR-043, die höchste Stufe, deren Bedingungen alle erfüllt sind. Die übrigen sechs Angaben aus FR-0053 bleiben Pflicht.
+Dies sind produktinterne Regeln und keine Genauigkeitsangaben. Sie dürfen nicht als statistische Sicherheit dargestellt werden (FR-0054, NFR-0003). Es gilt, wie in PAR-041 bis PAR-043 und PAR-254, die höchste Stufe, deren Bedingungen alle erfüllt sind. Die übrigen sechs Angaben aus FR-0053 bleiben Pflicht.
 
 ### 4.1 Leistungsprognosen
 
@@ -199,7 +199,7 @@ Die Funktion bleibt ausgeblendet, bis sie kalibriert ist (FR-0119). Bis dahin di
 | PAR-155 | Drift: nicht bestimmbar | Mindestdauer aus PAR-048 nicht erreicht, Intervalllauf, Regeln PAR-010 oder PAR-022 für eine der Hälften verletzt, Pausen in den verglichenen Hälften über 60 s, Betrag der Nettosteigung über 2 % (PAR-045) | Heuristik, Anker abgeleitet, Evidenz niedrig | FR-0090 verlangt geeignete gleichmäßige Läufe. Die Regeln werden aus PAR-010, PAR-022 und PAR-045 übernommen und sind ihrerseits Heuristiken. Die 60 s sind eigene Wahl. | FR-0053, FR-0089, FR-0090 |
 | PAR-156 | Drift: vorläufig | Eignung nach PAR-155. Zugleich Obergrenze im Laufbandmodus oder wenn die mittlere Steigung beider Hälften um über 1 Prozentpunkt abweicht | Heuristik, Evidenz keine | Der Wert für die Steigung folgt PAR-047. Beim Laufband ist das Tempo nur eingestellt und nicht gemessen (OQ-0042). | FR-0053, FR-0054, FR-0090 |
 | PAR-157 | Drift: ausreichend | Mindestens 75 min nach Ausschluss der ersten 10 min, GPS nach PAR-025 in beiden Hälften | Heuristik, Evidenz niedrig | Friel nennt für das Laufen eine Praxisspanne von 1–2 h am aeroben Schwellenbereich und bezeichnet sie selbst als nicht forschungsgestützt [Q17]. 75 min sind eigene Wahl. | FR-0053, FR-0054, FR-0090 |
-| PAR-158 | Drift: gut | Mindestens 90 min, GPS-Median höchstens 5 m (PAR-033), Steigungsunterschied beider Hälften höchstens 0,5 Prozentpunkte. Hitze und Flüssigkeit bleiben unbekannt; die Anzeige nennt das immer | Heuristik, Evidenz keine | Eigene Wahl. Friels Einteilung unter 5, 5–10 und über 10 % bewertet die Ausdauer und nicht die Datenqualität [Q17]. Sie wird hier nicht verwendet. | FR-0053, FR-0054, FR-0090 |
+| PAR-158 | Drift: gut | Mindestens 90 min, GPS-Median höchstens 5 m (Grenze wie im früheren PAR-033), Steigungsunterschied beider Hälften höchstens 0,5 Prozentpunkte. Hitze und Flüssigkeit bleiben unbekannt; die Anzeige nennt das immer | Heuristik, Evidenz keine | Eigene Wahl. Friels Einteilung unter 5, 5–10 und über 10 % bewertet die Ausdauer und nicht die Datenqualität [Q17]. Sie wird hier nicht verwendet. | FR-0053, FR-0054, FR-0090 |
 | PAR-159 | Darstellung aller Stufen | Stufe als Wort mit Grund, z. B. „vorläufig: nur 15 gültige HRV-Messungen“. Keine Prozente, Fehlerbalken oder Sätze wie „zu 90 % sicher“ | abgeleitet, Evidenz keine | Folgt aus FR-0054, FR-0059 und NFR-0003. | FR-0053, FR-0054, FR-0059 |
 
 ## 5. Readiness-Wert 0–100 (FR-0110)
@@ -414,7 +414,7 @@ Die Validierung erfolgt im Feldtest und ist kein Release-Gate (OQ-0020). Die uns
 | PAR-124 bis PAR-130 | Formate stammen aus Studien an anderen Gruppen. | Abschlussquote je Format und Stufe, RPE je Block, Abbrüche und Meldungen je Regelversion. Daraus keine medizinische Aussage ableiten. |
 | PAR-132 bis PAR-141 | Keine Studie zum Design, eine kleine Beobachtungsstudie mit hohem Abbruch [N28], Nutzung offen (OQ-0048). Abwandlungen bei weniger Tagen sind ungeprüft. | Wiederholungen und Abbrüche je Woche zählen, vor allem bei Woche 5, Lauf 3. Nutzung erst nach der rechtlichen Prüfung. |
 | PAR-143 bis PAR-146 | Die Stufen beruhen auf eigener Wahl. | Prognose und Stufe bei Anlage gegen spätere Wettkampfzeiten vergleichen. Prüfen, ob die Abweichung je Stufe tatsächlich sinkt. Keine Genauigkeit daraus anzeigen ohne Nachweis (NFR-0004). |
-| PAR-147 bis PAR-150, PAR-151 bis PAR-158 | Wie PAR-036 bis PAR-043 fast nur eigene Wahl. Energie und Drift kommen später. | Verteilung der Stufen prüfen, damit nicht alles in einer Stufe landet. Energie mit dem Plan aus PAR-099. Drift erst mit Phase 4. |
+| PAR-147 bis PAR-150, PAR-151 bis PAR-158 | Wie PAR-041 bis PAR-043 und PAR-254 fast nur eigene Wahl. Energie und Drift kommen später. | Verteilung der Stufen prüfen, damit nicht alles in einer Stufe landet. Energie mit dem Plan aus PAR-099. Drift erst mit Phase 4. |
 | PAR-176 bis PAR-183 | Keine Wirkung belegt. Häufigkeit unbekannt. | Häufigkeit je Auslöser und Nutzer, Anteil befolgter Empfehlungen, Rückmeldung zur Verständlichkeit. Häufige Hinweise ohne Folge korrigieren. Texte vor Release rechtlich prüfen (OQ-0048). |
 
 Personenbezogene Daten bleiben dabei unter den Regeln von SEC-0001 bis SEC-0010.

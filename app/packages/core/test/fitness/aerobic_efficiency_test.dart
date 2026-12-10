@@ -4,7 +4,7 @@ import 'package:test/test.dart';
 import 'section_support.dart';
 
 const _eff = MedianAerobicEfficiency();
-const _p = FitnessParameters.v5();
+const _p = FitnessParameters.v6();
 final _now = DateTime.utc(2030, 6, 1, 12);
 
 EvaluatedSection sec({
@@ -23,7 +23,6 @@ EvaluatedSection sec({
     status: rules.isEmpty ? SectionStatus.eligible : SectionStatus.rejected,
     violations: [for (final x in rules) SectionViolation(x)],
     caveats: caveats,
-    weight: 1,
     speedMetersPerMinute: speed,
     meanHeartRate: 150,
     relativeLoad: r,
@@ -40,7 +39,6 @@ EfficiencyRun runOf(
   endedAt: _now.subtract(ago),
   selection: SectionSelection(
     parameterVersion: _p.parameterVersion,
-    basis: selBasis,
     sections: sections,
     excluded: const [],
   ),
@@ -437,7 +435,6 @@ void main() {
         endedAt: _now,
         selection: SectionSelection(
           parameterVersion: 99,
-          basis: selBasis,
           sections: const [],
           excluded: const [],
         ),
@@ -533,12 +530,18 @@ void main() {
     });
 
     test('Lauf über 60 min: Minute 30 bis 60 voll, ab Minute 60 nicht', () {
-      // PAR-024: nach 30 min halbes Gewicht für VO2max, hier ungewichtet.
+      // PAR-024: für die aerobe Effizienz gilt nur der Ausschluss ab Minute 60.
       final sc = steady(4000, bpm: (s) => 151); // 180 s Einschwingen + 4000 s
       final sel = selectSections(sc);
       final start = selT0;
       Duration at(EvaluatedSection x) => x.from.difference(start);
-      final half = sel.sections.where((x) => x.weight == 0.5).toList();
+      final half = sel.sections
+          .where(
+            (x) =>
+                at(x) >= const Duration(minutes: 30) &&
+                at(x) < const Duration(minutes: 60),
+          )
+          .toList();
       final late = sel.sections.where((x) => x.violates(SectionRule.lateRun));
       expect(half, isNotEmpty);
       expect(late, isNotEmpty);
@@ -547,7 +550,10 @@ void main() {
       for (final x in used) {
         expect(at(x), lessThan(const Duration(minutes: 60)));
       }
-      expect(used.where((x) => x.weight == 0.5), hasLength(half.length));
+      expect(
+        used.where((x) => at(x) >= const Duration(minutes: 30)),
+        hasLength(half.length),
+      );
       expect(used.any((x) => x.violates(SectionRule.lateRun)), isFalse);
       expect(
         used,

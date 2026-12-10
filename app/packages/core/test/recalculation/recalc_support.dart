@@ -36,8 +36,8 @@ class RecalcWorld {
 
   ValueCalculationService calc({
     StorageSession? over,
-    FitnessParameters fitness = const FitnessParameters.v5(),
-    PreprocessingParameters pre = const PreprocessingParameters.v5(),
+    FitnessParameters fitness = const FitnessParameters.v6(),
+    PreprocessingParameters pre = const PreprocessingParameters.v6(),
     AlgorithmLookup? algorithms,
   }) => ValueCalculationService(
     session: over ?? session,

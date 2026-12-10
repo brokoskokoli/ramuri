@@ -44,7 +44,7 @@ AdvancedFitnessValue<double> _retag(
 class _OtherEstimator extends Vo2maxEstimator {
   const _OtherEstimator();
 
-  static const _inner = AcsmReserveVo2maxEstimator();
+  static const _inner = SegmentVo2maxEstimator();
 
   @override
   String get method => 'test-vo2max';
@@ -55,30 +55,35 @@ class _OtherEstimator extends Vo2maxEstimator {
 
   @override
   Vo2maxRunEstimate estimate({
-    required SectionSelection selection,
+    required RunPreprocessing? run,
     required HeartRateBasis basis,
     required FitnessParameters p,
     required DateTime calculatedAt,
     required DateTime runStart,
     required DateTime runEnd,
+    List<TimeSpan> paceMismatch = const [],
+    BeltTrack? belt,
+    double? longTermVo2max,
     Set<String> dataSources = const {},
-    bool treadmill = false,
   }) {
     final e = _inner.estimate(
-      selection: selection,
+      run: run,
       basis: basis,
       p: p,
       calculatedAt: calculatedAt,
       runStart: runStart,
       runEnd: runEnd,
+      paceMismatch: paceMismatch,
+      belt: belt,
+      longTermVo2max: longTermVo2max,
       dataSources: dataSources,
-      treadmill: treadmill,
     );
     return Vo2maxRunEstimate(
       result: _retag(e.result, method, methodVersion),
-      sections: e.sections,
-      spreadPercent: e.spreadPercent,
-      caps: e.caps,
+      segments: e.segments,
+      reference: e.reference,
+      referenceIsLongTerm: e.referenceIsLongTerm,
+      standardError: e.standardError,
       maxIsEstimated: e.maxIsEstimated,
     );
   }

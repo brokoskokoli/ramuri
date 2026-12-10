@@ -20,7 +20,12 @@ class ParRow {
   final String id;
   final String value;
   final String source;
-  bool get annulled => value.toLowerCase().startsWith('annulliert');
+
+  /// Annulliert oder in einer neueren Version ersetzt („**Ersetzt** …“, der
+  /// alte Wortlaut bleibt zur Nachvollziehbarkeit stehen): kein Wert im Code.
+  bool get annulled =>
+      value.toLowerCase().startsWith('annulliert') ||
+      value.startsWith('**Ersetzt**');
 }
 
 final _idCell = RegExp(r'^PAR-\d{3}K?(?:/\d{3}K)?$');

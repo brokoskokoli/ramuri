@@ -158,12 +158,6 @@ class FitnessSection extends StatelessWidget {
             ),
           StatRow(id: 'stat_vo2_run', label: l10n.statVo2Run, value: runText),
           if (inPeriod != null)
-            _ZeroWeightHint(
-              key: ValueKey(inPeriod.runId),
-              session: session,
-              runId: inPeriod.runId,
-            ),
-          if (inPeriod != null)
             explain(
               'stat_explain_vo2_run',
               vo2maxRunValueKey,
@@ -242,40 +236,4 @@ class FitnessSection extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Hinweis zu einer Schätzung, bei der ein Abschnitt Gewicht 0 hatte
-/// (`EstimateDiscard.zeroWeight`). Liest die Abschnitte des einen Laufs, einmal
-/// je Lauf (nicht bei jedem Neuaufbau).
-class _ZeroWeightHint extends StatefulWidget {
-  const _ZeroWeightHint({
-    super.key,
-    required this.session,
-    required this.runId,
-  });
-
-  final StorageSession session;
-  final int runId;
-
-  @override
-  State<_ZeroWeightHint> createState() => _ZeroWeightHintState();
-}
-
-class _ZeroWeightHintState extends State<_ZeroWeightHint> {
-  late final Future<ComputedValue?> _value = FitnessOverviewService(
-    session: widget.session,
-  ).runValueWithSections(widget.runId);
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder<ComputedValue?>(
-    future: _value,
-    builder: (context, snapshot) {
-      final v = snapshot.data;
-      if (v == null || !hasZeroWeightSection(v)) return const SizedBox.shrink();
-      return Text(
-        AppLocalizations.of(context).statVo2ZeroWeight,
-        key: const Key('stat_vo2_zero_weight'),
-      );
-    },
-  );
 }
