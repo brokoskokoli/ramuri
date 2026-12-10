@@ -372,7 +372,8 @@ class RunController extends ChangeNotifier {
   /// sie scheiterte): Die Zusammenfassung kann gelesen werden.
   bool get calculationSettled => _calculationSettled;
 
-  /// Läuft die Berechnung nach dem Ende noch (für Tests und Abschluss).
+  /// Die Berechnung nach dem Ende bis [calculationSettled]; `null` vor dem
+  /// Ende.
   Future<void>? get calculation => _calculation;
 
   /// Art des letzten Speicherfehlers (nie Inhalte), `null` ohne Fehler.
@@ -792,20 +793,28 @@ class RunController extends ChangeNotifier {
   Future<void> resume() => _command(_recorder.resume);
   Future<void> lap() => _command(_recorder.lap);
 
+  /// Beendet den Lauf und wartet auf die Berechnung der Werte danach.
   Future<void> finish() async {
+    await finishRecording();
+    await _calculation;
+  }
+
+  /// Beendet den Lauf und stößt die Berechnung der Werte an, ohne auf sie zu
+  /// warten ([calculation], [calculationSettled]). So kann die Oberfläche
+  /// schon fragen, während gerechnet wird (kurzer Lauf, PAR-255).
+  Future<void> finishRecording() async {
     await _command(_recorder.finish);
-    if (phase == RecordingPhase.finished) {
-      _stopInputs();
-      _stopVoice();
-      await _closeGuidance();
-      final id = _recorder.runId;
-      if (id != null && _calculation == null) {
-        _calculation = _calculate(id);
-        await _calculation;
-      }
-      _calculationSettled = true;
-      _update();
-    }
+    if (phase != RecordingPhase.finished) return;
+    _stopInputs();
+    _stopVoice();
+    await _closeGuidance();
+    _calculation ??= _settle(_recorder.runId);
+  }
+
+  Future<void> _settle(int? runId) async {
+    if (runId != null) await _calculate(runId);
+    _calculationSettled = true;
+    _update();
   }
 
   /// Berechnet nach erfolgreichem Ende die Werte des Laufs. Scheitert das, ist

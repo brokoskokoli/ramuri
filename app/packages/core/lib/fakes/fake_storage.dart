@@ -49,6 +49,10 @@ class FakeStorage implements Storage {
   /// meldet das Löschen [StorageFailure.deletedNotErased].
   bool checkpointIncomplete = false;
 
+  /// Wenn gesetzt, scheitert das Löschen eines Laufs mit dieser Art, ohne
+  /// etwas zu löschen.
+  StorageFailure? deleteRunFailure;
+
   int openSessions = 0;
 
   @override
@@ -154,6 +158,8 @@ class _FakeSession
   @override
   Future<void> deleteRun(int runId) async {
     _open();
+    final failure = _owner.deleteRunFailure;
+    if (failure != null) throw StorageException(failure);
     _data.requireRun(runId);
     _data.deleteRun(runId);
     _afterDelete();

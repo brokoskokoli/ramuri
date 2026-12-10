@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../ui/ui.dart';
 import '../../ui/format/unit_format.dart';
+import '../export/file_handoff_scope.dart';
 import '../history/run_detail_screen.dart';
+import '../map/map_consent_scope.dart';
 import '../recalculation/recalculation_controller.dart';
 import '../summary/run_summary_body.dart';
 import '../summary/run_summary_page.dart';
@@ -15,6 +17,7 @@ import 'live_guided_page.dart';
 import 'live_map_page.dart';
 import 'live_run_values.dart';
 import 'run_controller.dart';
+import 'short_run_question.dart';
 import '../../ui/format/treadmill_units.dart';
 import '../../ui/format/clock_format.dart';
 
@@ -521,7 +524,27 @@ class LiveRunView extends StatelessWidget {
         ],
       ),
     );
-    if (ok == true) await controller.finish();
+    if (ok != true || !context.mounted) return;
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final thumbnails = MapConsentScope.of(context)?.deleteRunThumbnails;
+    final exports = FileHandoffScope.of(context);
+    await controller.finishRecording();
+    // FR-0028, PAR-255: kurzer Lauf, Frage vor der Zusammenfassung. Gelöscht
+    // schließt die Seite; wer die Nummer über `onFinished` des Ablaufs kennt,
+    // findet den Lauf nicht mehr und ordnet nichts zu.
+    final deleted = await askDeleteShortRun(
+      navigator,
+      messenger,
+      controller,
+      onDeleted: thumbnails,
+      exports: exports,
+    );
+    if (deleted) {
+      if (navigator.mounted) navigator.pop();
+      return;
+    }
+    await controller.calculation;
   }
 }
 
