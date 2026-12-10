@@ -1,6 +1,6 @@
 /// Aktuelle Version des Parametersatzes (docs/model-parameters.md). Einzige
 /// Versionsquelle; auch die Fitness-Parameter melden diese Version.
-const int currentParameterVersion = 5;
+const int currentParameterVersion = 6;
 
 /// Alle Schwellen der Vorverarbeitung (docs/model-parameters.md, Version 5).
 ///
@@ -37,8 +37,10 @@ class PreprocessingParameters {
     this.resumeMinDuration = const Duration(seconds: 3),
   });
 
-  /// Die Startwerte aus Version 5 von docs/model-parameters.md. Nur hier ist
-  /// die Version fest; jeder andere Parametersatz nennt seine Version selbst.
+  /// Die Startwerte aus Version 5 von docs/model-parameters.md, unverändert
+  /// in Version 6 (sie ergänzt nur PAR-255, ohne Einfluss auf Berechnungen).
+  /// Nur hier ist die Version fest; jeder andere Parametersatz nennt seine
+  /// Version selbst.
   const PreprocessingParameters.v5()
     : this(parameterVersion: currentParameterVersion);
 

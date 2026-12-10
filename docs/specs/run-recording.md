@@ -66,8 +66,8 @@ Optional zeigt die App Rundenzeiten, Höhenmeter, Schrittfrequenz, einen Soll-/I
 
 ### FR-0028 — Training starten, pausieren, fortsetzen, beenden
 - **Status:** Approved | **Phase:** 1
-- **Quelle:** SRC-001 §4.2, Z. 152–157
-- **Verwandt:** FR-0052, OQ-0075, OQ-0076
+- **Quelle:** SRC-001 §4.2, Z. 152–157; SRC-003 (Entscheidung Maintainer 2026-12-10, kurzer Lauf)
+- **Verwandt:** FR-0052, OQ-0075, OQ-0076, SEC-0004, PAR-255
 
 Der Nutzer kann ein Training starten, pausieren, fortsetzen und beenden.
 
@@ -75,9 +75,12 @@ Der Nutzer kann ein Training starten, pausieren, fortsetzen und beenden.
 
 **Festlegung (OQ-0076):** Die Zurück-Taste fragt im laufenden Lauf, ob er pausiert werden soll („Pausieren“ / „Weiterlaufen“). Die Aufzeichnung läuft bis zur Antwort unverändert weiter.
 
+**Festlegung (SRC-003, Maintainer 2026-12-10):** War der beendete Lauf kürzer als eine Minute Gesamtzeit (PAR-255), fragt die App vor der Zusammenfassung, ob er gelöscht werden soll (Ja/Nein). „Ja“ löscht ihn wie das Löschen aus der Historie (SEC-0004) und kehrt ohne Zusammenfassung zum Startbildschirm zurück; „Nein“ geht zur Zusammenfassung. „Als beendet speichern“ nach einem Abbruch (FR-0193) fragt nicht. Die Frage schließt nicht durch Tippen daneben; die Zurück-Taste wirkt wie „Nein“. Ein gelöschter Lauf wird keiner Plan-Einheit zugeordnet. Scheitert das Löschen, meldet die App das und zeigt die Zusammenfassung wie bei „Nein“.
+
 **Akzeptanzkriterien:**
 - [ ] Pausenzeit zählt nicht zur Bewegungszeit, aber zur Gesamtzeit (FR-0052).
-- [ ] Nach dem Beenden ist der Lauf in der Historie vorhanden.
+- [ ] Nach dem Beenden ist der Lauf in der Historie vorhanden, außer der Nutzer löscht einen Lauf unter einer Minute (PAR-255).
+- [ ] Ein beendeter Lauf unter einer Minute Gesamtzeit löst die Frage aus, ab einer Minute nicht.
 
 ### FR-0029 — Automatisches Pausieren
 - **Status:** Approved | **Phase:** 1
