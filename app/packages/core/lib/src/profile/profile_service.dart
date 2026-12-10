@@ -33,7 +33,7 @@ class ProfileService {
     this._clock, {
     ProfileParameters? parameters,
     this.settings,
-  }) : _params = parameters ?? const ProfileParameters.v5();
+  }) : _params = parameters ?? const ProfileParameters.v6();
 
   final ProfileStore _store;
   final Clock _clock;

@@ -50,7 +50,7 @@ List<ReferenceSuggestion> suggestReferences({
   SectionSelectionParameters? stability,
 }) {
   final p = parameters;
-  final stable = stability ?? const FitnessParameters.v5().sectionSelection;
+  final stable = stability ?? const FitnessParameters.v6().sectionSelection;
   final today = calendarDay(now, clock);
   final out = <ReferenceSuggestion>[];
   for (final run in runs) {

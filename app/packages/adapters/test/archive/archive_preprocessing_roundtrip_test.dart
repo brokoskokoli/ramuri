@@ -25,10 +25,10 @@ const String _password = 'synthetisches Testpasswort';
 final _t0 = DateTime.utc(2030, 1, 1, 7);
 final _t1 = _t0.add(const Duration(minutes: 40));
 
-const _fitness = FitnessParameters.v5();
+const _fitness = FitnessParameters.v6();
 
 List<ComputedValue> _values(String? chain) {
-  const vo2 = AcsmReserveVo2maxEstimator();
+  const vo2 = SegmentVo2maxEstimator();
   const trimp = EdwardsTrimp();
   const high = HighHeartRateTime();
   return [

@@ -17,9 +17,9 @@ class ProfileParameters {
     this.restHrHintAboveBpm = 110,
   });
 
-  /// Die Startwerte aus Version 5 von docs/model-parameters.md (unverändert
+  /// Die Startwerte aus Version 6 von docs/model-parameters.md (unverändert
   /// seit Version 4).
-  const ProfileParameters.v5()
+  const ProfileParameters.v6()
     : this(parameterVersion: currentParameterVersion);
 
   final int parameterVersion;

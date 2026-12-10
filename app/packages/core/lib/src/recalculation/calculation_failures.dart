@@ -21,8 +21,8 @@ class CalculationFailures {
   CalculationFailures({
     required this.settings,
     required this.clock,
-    this.fitness = const FitnessParameters.v5(),
-    this.preprocessing = const PreprocessingParameters.v5(),
+    this.fitness = const FitnessParameters.v6(),
+    this.preprocessing = const PreprocessingParameters.v6(),
   });
 
   /// Einstellungsschlüssel des Zählers.
@@ -38,7 +38,7 @@ class CalculationFailures {
   /// [RecalculationService.checkVersions]).
   String get calculationStamp =>
       'p${fitness.parameterVersion}-${preprocessing.parameterVersion}'
-      '-$vo2maxEstimatorMethod-$vo2maxEstimatorMethodVersion';
+      '-$vo2maxSegmentsMethod-$vo2maxSegmentsMethodVersion';
 
   /// Gescheiterte Versuche je Lauf zum aktuellen Stand der Berechnung.
   Future<Map<int, int>> read() async {

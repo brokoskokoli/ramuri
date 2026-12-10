@@ -21,9 +21,18 @@ Future<ComputedValue> valueOf(RecalcWorld w, int id, String key) async =>
         .firstWhere((p) => p.current.key == key)
         .current;
 
-bool hasMismatchReason(ComputedValue v) => v.sections.any(
-  (s) => s.reasons.contains(SectionRule.heartRatePaceMismatch.name),
-);
+/// Die Spanne nach PAR-247 (Plateau ab Laufbeginn) fehlt in den Stücken der
+/// VO₂max (PAR-252): Das erste gespeicherte Stück beginnt nicht am Ende der
+/// Einschwingzeit (180 s), sondern erst nach der Spanne.
+bool hasMismatchReason(ComputedValue v) {
+  final starts = [
+    for (final s in v.sections)
+      if (s.end.isAfter(s.start)) s.start,
+  ];
+  if (starts.isEmpty) return false;
+  final first = starts.reduce((a, b) => a.isBefore(b) ? a : b);
+  return first.isAfter(v.dataFrom!.add(const Duration(seconds: 185)));
+}
 
 void main() {
   test('alte Daten, neue Version: je Lauf der Langzeitwert vor seinem Start, '

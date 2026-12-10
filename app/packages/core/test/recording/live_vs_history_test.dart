@@ -85,7 +85,7 @@ class _Drive {
         unavailable: const [],
       ),
       gaps: manual,
-      parameters: const PreprocessingParameters.v5(),
+      parameters: const PreprocessingParameters.v6(),
     );
   }
 }

@@ -147,10 +147,10 @@ void main() {
           );
           final a =
               await RunAnalyzer(
-                fitness: const FitnessParameters.v5(),
-                preprocessing: const PreprocessingParameters.v5(),
+                fitness: const FitnessParameters.v6(),
+                preprocessing: const PreprocessingParameters.v6(),
                 basis: const HeartRateBasis(maxBpm: 190, restingBpm: 60),
-                estimator: const AcsmReserveVo2maxEstimator(),
+                estimator: const SegmentVo2maxEstimator(),
               ).analyze(
                 w.session,
                 (await w.session.runs.get(id))!,
@@ -184,10 +184,10 @@ void main() {
         );
         final a =
             await RunAnalyzer(
-              fitness: const FitnessParameters.v5(),
-              preprocessing: const PreprocessingParameters.v5(),
+              fitness: const FitnessParameters.v6(),
+              preprocessing: const PreprocessingParameters.v6(),
               basis: const HeartRateBasis(maxBpm: 190, restingBpm: 60),
-              estimator: const AcsmReserveVo2maxEstimator(),
+              estimator: const SegmentVo2maxEstimator(),
             ).analyze(
               w.session,
               (await w.session.runs.get(id))!,
@@ -248,10 +248,10 @@ void main() {
         final id = await w.seedRun(DateTime.utc(2030, 2, 25, 8));
         final a =
             await RunAnalyzer(
-              fitness: const FitnessParameters.v5(),
-              preprocessing: const PreprocessingParameters.v5(),
+              fitness: const FitnessParameters.v6(),
+              preprocessing: const PreprocessingParameters.v6(),
               basis: const HeartRateBasis(maxBpm: 190, restingBpm: 60),
-              estimator: const AcsmReserveVo2maxEstimator(),
+              estimator: const SegmentVo2maxEstimator(),
             ).analyze(
               w.session,
               (await w.session.runs.get(id))!,

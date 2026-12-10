@@ -16,10 +16,11 @@ void main() {
   test('Lauf außerhalb des Fensters, aber in der Glättung: Tageswert danach '
       'neu ohne ihn', () async {
     final w = await RecalcWorld.create();
-    // A liegt mehr als 8 Wochen (PAR-043) vor B.
-    final a = await w.seedRun(DateTime.utc(2029, 12, 1, 8), speed: 2.5);
+    // A liegt mehr als 8 Wochen (PAR-043) vor B. Die Stücke von B liegen
+    // weniger als 10 ml/kg/min über A (Bezugswert nach PAR-253).
+    final a = await w.seedRun(DateTime.utc(2029, 12, 1, 8), speed: 2.8);
     await w.calc().calculateAfterRun(a);
-    final b = await w.seedRun(DateTime.utc(2030, 2, 25, 8), speed: 3.5);
+    final b = await w.seedRun(DateTime.utc(2030, 2, 25, 8), speed: 3.2);
     await w.calc().calculateAfterRun(b);
     const dayB = '2030-02-25';
     final bValue = (await runVo2(w.session, b)).current.value!;

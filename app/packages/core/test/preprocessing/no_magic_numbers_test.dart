@@ -21,7 +21,9 @@ const perFile = <String, Set<String>>{
     'settling_processor.dart',
   }, // Mikrosekunden je Sekunde
   '1000': {'pace.dart'}, // Meter je Kilometer
-  '1e-9': {'vo2max_estimator.dart'}, // Gleitkomma-Toleranz, kein Grenzwert
+  '1e-6': {
+    'vo2max_segments.dart',
+  }, // Rundung von Streckensummen, kein Grenzwert
   '180': {'geo.dart', 'personal_load_factor.dart'}, // Grad zu Bogenmaß; Tage
   // WP19: benannte Parameter in eigenen Klassen (FR-0197, PAR-086, PAR-087),
   // nicht in FitnessParameters, weil sie nicht zur Parameterversion der

@@ -51,7 +51,7 @@ class AlgorithmRegistry implements AlgorithmLookup {
     ..register(loadModelFamily, const EdwardsTrimp())
     ..register(loadModelFamily, const BanisterTrimp(LoadCoefficients.male))
     ..register(loadModelFamily, const BanisterTrimp(LoadCoefficients.female))
-    ..register(vo2maxEstimatorFamily, const AcsmReserveVo2maxEstimator())
+    ..register(vo2maxEstimatorFamily, const SegmentVo2maxEstimator())
     ..register(vo2maxLongTermFamily, const SmoothedVo2maxLongTerm())
     ..register(aerobicEfficiencyFamily, const MedianAerobicEfficiency())
     ..register(highHeartRateTimeFamily, const HighHeartRateTime())

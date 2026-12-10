@@ -14,7 +14,6 @@ void expectOnly(SectionSelection r, SectionRule rule) {
   expect(s.status, SectionStatus.rejected);
   expect(rulesOf(s), {rule}, reason: '${s.violations}');
   expect(s.isUsable, isFalse);
-  expect(s.weight, 0);
 }
 
 void expectUsable(SectionSelection r) {
@@ -37,7 +36,6 @@ void main() {
       final r = selectSections(steady(600));
       final s = single(r);
       expect(s.status, SectionStatus.eligible);
-      expect(s.weight, 1);
       expect(s.speedMetersPerMinute, closeTo(180, 1e-6));
       expect(s.meanHeartRate, 150);
       expect(s.relativeLoad, closeTo(90 / 130, 1e-12));
@@ -222,28 +220,7 @@ void main() {
   });
 
   group('PAR-024 später Lauf', () {
-    test('Minute 30 genau: halbes Gewicht, 1 s davor volles Gewicht', () {
-      // Der Abschnitt beginnt bei 180 s; runStart davor verschoben.
-      final half = single(
-        selectSections(
-          steady(600),
-          runStartOffset:
-              const Duration(minutes: 30) - const Duration(seconds: 180),
-        ),
-      );
-      expect(half.weight, 0.5);
-      expect(half.status, SectionStatus.eligible);
-      final full = single(
-        selectSections(
-          steady(600),
-          runStartOffset:
-              const Duration(minutes: 30) - const Duration(seconds: 181),
-        ),
-      );
-      expect(full.weight, 1);
-    });
-
-    test('Minute 60 genau: Abschnitt entfällt, 1 s davor halbes Gewicht', () {
+    test('Minute 60 genau: Abschnitt entfällt, 1 s davor nicht', () {
       final out = selectSections(
         steady(600),
         runStartOffset:
@@ -257,7 +234,6 @@ void main() {
               const Duration(minutes: 60) - const Duration(seconds: 181),
         ),
       );
-      expect(inside.weight, 0.5);
       expect(inside.isUsable, isTrue);
     });
   });
@@ -517,7 +493,7 @@ void main() {
         final r = selectSections(steady(600), parameters: strict);
         expectOnly(r, SectionRule.intensityLow);
         expect(
-          const FitnessParameters.v5()
+          const FitnessParameters.v6()
               .copyWith(sectionSelection: const SectionSelectionParameters())
               .sectionSelection
               .intensityMax,
@@ -533,10 +509,7 @@ void main() {
       expect(p.paceMaxVariation, 0.05);
       expect(p.paceMaxHalfDifference, 0.03);
       expect(p.heartRateMaxHalfDifferenceBpm, 5);
-      expect(p.lateHalfWeightFrom, const Duration(minutes: 30));
       expect(p.lateExcludeFrom, const Duration(minutes: 60));
-      expect(p.fullWeight, 1);
-      expect(p.lateWeight, 0.5);
       expect(p.gpsMaxMedianAccuracyMeters, 10);
       expect(p.gpsShareAccuracyMeters, 15);
       expect(p.gpsMinShare, 0.9);

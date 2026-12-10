@@ -24,15 +24,20 @@ enum UnavailableReason {
   /// Zu wenige Daten für eine Aussage (Stufe „nicht bestimmbar“).
   insufficientData,
 
-  /// Kein gültiger Abschnitt im Lauf (PAR-037, FR-0073).
+  /// Kein gültiger Abschnitt im Lauf (PAR-037; nur gespeicherte VO₂max-Werte
+  /// bis Parameterversion 5).
   noValidSection,
 
-  /// Alle Abschnittsschätzungen liegen außerhalb des plausiblen Bereichs
-  /// (PAR-032).
+  /// Alle Abschnittsschätzungen lagen außerhalb des plausiblen Bereichs
+  /// (PAR-032; nur gespeicherte VO₂max-Werte bis Parameterversion 5).
   allEstimatesImplausible,
 
-  /// Die Schätzungen der Abschnitte streuen zu stark (PAR-037, FR-0077).
+  /// Die Schätzungen der Abschnitte streuten zu stark (PAR-037; nur
+  /// gespeicherte VO₂max-Werte bis Parameterversion 5).
   spreadTooHigh,
+
+  /// Weniger verwertbare Streckenstücke als für „vorläufig“ nötig (PAR-254).
+  tooFewSegments,
 
   /// Das aktuelle 4-Wochen-Fenster erreicht die Mindestmenge nicht
   /// (PAR-046).

@@ -1,7 +1,7 @@
 import '../preprocessing/preprocessing_parameters.dart';
 
 /// Schwellen der Fitness- und Belastungsverfahren (docs/model-parameters.md,
-/// Version 5, PAR-018, PAR-019, FR-0062, FR-0092, OQ-0014, OQ-0051).
+/// Version 6, PAR-018, PAR-019, FR-0062, FR-0092, OQ-0014, OQ-0051).
 ///
 /// Keine dieser Zahlen steht außerhalb dieser Klasse. Verfahren bekommen den
 /// Satz als Argument; seine Version ist [currentParameterVersion].
@@ -23,8 +23,8 @@ class FitnessParameters {
     this.paceMismatch = const PaceMismatchParameters(),
   });
 
-  /// Die Startwerte aus Version 5 von docs/model-parameters.md.
-  const FitnessParameters.v5()
+  /// Die Startwerte aus Version 6 von docs/model-parameters.md.
+  const FitnessParameters.v6()
     : this(parameterVersion: currentParameterVersion);
 
   /// Kopie mit ersetzten Teilsätzen; alles andere bleibt wie in diesem Satz.
@@ -93,11 +93,13 @@ class FitnessParameters {
   /// absolvierte intensive Einheit zählt (inklusiv, „mindestens 80 %“).
   final int highHeartRateMinSharePercent;
 
-  /// PAR-020 bis PAR-031: Grenzen der Abschnittsauswahl für die VO₂max.
+  /// PAR-020 bis PAR-031: Grenzen der Abschnittsauswahl der aeroben
+  /// Effizienz; die VO₂max nutzt daraus je Stück PAR-024, PAR-025, PAR-027
+  /// und PAR-031 (PAR-252).
   final SectionSelectionParameters sectionSelection;
 
-  /// FR-0069, FR-0071, PAR-032, PAR-033, PAR-036 bis PAR-040: Schätzer und
-  /// Laufstufe der VO₂max.
+  /// FR-0069, FR-0071, PAR-032, PAR-252 bis PAR-254, PAR-034, PAR-035,
+  /// PAR-041 bis PAR-043: Schätzer, Laufstufe und Langzeitwert der VO₂max.
   final Vo2maxParameters vo2max;
 
   /// OQ-0036, PAR-044 bis PAR-047: aerobe Effizienz.
@@ -105,7 +107,9 @@ class FitnessParameters {
 }
 
 /// Grenzen der Abschnittsauswahl (FR-0073, FR-0074, FR-0075;
-/// docs/model-parameters.md PAR-020 bis PAR-031, Version 4). PAR-006, PAR-010,
+/// docs/model-parameters.md PAR-020 bis PAR-031, Version 4). Die Auswahl
+/// dient der aeroben Effizienz; die VO₂max-Stücke (PAR-252) nutzen PAR-024
+/// (nur den Ausschluss), PAR-025 (nur den Median), PAR-027 und PAR-031. PAR-006, PAR-010,
 /// PAR-011 und PAR-025-Lücke (PAR-004) stehen in [PreprocessingParameters].
 ///
 /// Jede Grenze ist inklusiv („höchstens“, „mindestens“, „zwischen“), außer
@@ -117,10 +121,7 @@ class SectionSelectionParameters {
     this.paceMaxVariation = 0.05,
     this.paceMaxHalfDifference = 0.03,
     this.heartRateMaxHalfDifferenceBpm = 5,
-    this.lateHalfWeightFrom = const Duration(minutes: 30),
     this.lateExcludeFrom = const Duration(minutes: 60),
-    this.fullWeight = 1,
-    this.lateWeight = 0.5,
     this.gpsMaxMedianAccuracyMeters = 10,
     this.gpsShareAccuracyMeters = 15,
     this.gpsMinShare = 0.9,
@@ -150,18 +151,8 @@ class SectionSelectionParameters {
   /// PAR-023: größter Unterschied der Hälftenmittel des Pulses (bpm).
   final double heartRateMaxHalfDifferenceBpm;
 
-  /// PAR-024: ab dieser Zeit seit Laufbeginn beginnende Abschnitte zählen mit
-  /// [lateWeight].
-  final Duration lateHalfWeightFrom;
-
   /// PAR-024: ab dieser Zeit seit Laufbeginn beginnende Abschnitte entfallen.
   final Duration lateExcludeFrom;
-
-  /// PAR-024: Gewicht eines Abschnitts vor [lateHalfWeightFrom].
-  final double fullWeight;
-
-  /// PAR-024: Gewicht späterer Abschnitte.
-  final double lateWeight;
 
   /// PAR-025: größter Median der gemeldeten Genauigkeit (m).
   final double gpsMaxMedianAccuracyMeters;
@@ -201,7 +192,8 @@ class SectionSelectionParameters {
 }
 
 /// Konstanten und Grenzen des VO₂max-Schätzers (FR-0069, FR-0071,
-/// docs/model-parameters.md PAR-032, PAR-033, PAR-036 bis PAR-040, Version 4).
+/// docs/model-parameters.md PAR-032, PAR-252 bis PAR-254, Version 6) und
+/// des Langzeitwerts (PAR-034, PAR-035, PAR-041 bis PAR-043).
 class Vo2maxParameters {
   const Vo2maxParameters({
     this.restingOxygen = 3.5,
@@ -209,21 +201,13 @@ class Vo2maxParameters {
     this.gradeCoefficient = 0.9,
     this.plausibleMin = 25,
     this.plausibleMax = 90,
-    this.weightMaxDuration = const Duration(minutes: 10),
-    this.gpsGoodMedianMeters = 5,
-    this.gpsGoodFactor = 1,
-    this.gpsOtherFactor = 0.75,
-    this.trendFromSections = 3,
-    this.percentileFromSections = 5,
-    this.percentileLow = 0.1,
-    this.percentileHigh = 0.9,
-    this.undeterminableAbovePercent = 20,
-    this.sufficientMaxPercent = 10,
-    this.goodMaxPercent = 5,
-    this.sufficientMinSections = 2,
-    this.goodMinSections = 3,
-    this.goodMinDuration = const Duration(minutes: 20),
-    this.preliminaryMaxSections = 1,
+    this.segmentMeters = 100,
+    this.outlierFloor = 30,
+    this.outlierMaxDistance = 10,
+    this.preliminaryMinSegments = 10,
+    this.sufficientMinSegments = 25,
+    this.goodMinSegments = 40,
+    this.goodMaxStandardError = 0.5,
     this.alphaGoodMin = 0.15,
     this.alphaSufficientMin = 0.10,
     this.alphaPreliminaryMin = 0.05,
@@ -253,50 +237,29 @@ class Vo2maxParameters {
   /// PAR-032: größte plausible VO₂max (ml/kg/min), inklusiv.
   final double plausibleMax;
 
-  /// PAR-033: Dauer, bis zu der die Minuten in das Gewicht eingehen.
-  final Duration weightMaxDuration;
+  /// PAR-252: gezählte Strecke eines Stücks (m).
+  final double segmentMeters;
 
-  /// PAR-033: GPS-Median (m), bis zu dem der gute Faktor gilt (inklusiv).
-  final double gpsGoodMedianMeters;
+  /// PAR-253: Stückschätzungen darunter (ml/kg/min, exklusiv) sind Ausreißer.
+  final double outlierFloor;
 
-  /// PAR-033: GPS-Faktor bei Median bis [gpsGoodMedianMeters].
-  final double gpsGoodFactor;
+  /// PAR-253: größter Abstand zum Bezugswert (ml/kg/min, inklusiv).
+  final double outlierMaxDistance;
 
-  /// PAR-033: GPS-Faktor sonst, auch ohne gemeldete Genauigkeit.
-  final double gpsOtherFactor;
+  /// PAR-254: ab so vielen behaltenen Stücken „vorläufig“, darunter „nicht
+  /// bestimmbar“.
+  final int preliminaryMinSegments;
 
-  /// PAR-036: ab so vielen Abschnitten wird zuerst der Zeittrend entfernt.
-  final int trendFromSections;
+  /// PAR-254: ab so vielen behaltenen Stücken „ausreichend“.
+  final int sufficientMinSegments;
 
-  /// PAR-036: ab so vielen Abschnitten zählt P10 bis P90 statt Spannweite.
-  final int percentileFromSections;
+  /// PAR-254: ab so vielen behaltenen Stücken „gut“, wenn zugleich der
+  /// Standardfehler höchstens [goodMaxStandardError] ist.
+  final int goodMinSegments;
 
-  /// PAR-036: unteres Perzentil als Anteil (0,1 = P10).
-  final double percentileLow;
-
-  /// PAR-036: oberes Perzentil als Anteil (0,9 = P90).
-  final double percentileHigh;
-
-  /// PAR-037: `S` darüber (Prozent, exklusiv) ist „nicht bestimmbar“.
-  final double undeterminableAbovePercent;
-
-  /// PAR-039: größtes `S` (Prozent, inklusiv) für „ausreichend“.
-  final double sufficientMaxPercent;
-
-  /// PAR-040: größtes `S` (Prozent, inklusiv) für „gut“.
-  final double goodMaxPercent;
-
-  /// PAR-039: kleinste Abschnittszahl für „ausreichend“.
-  final int sufficientMinSections;
-
-  /// PAR-040: kleinste Abschnittszahl für „gut“.
-  final int goodMinSections;
-
-  /// PAR-040: kleinste Summe der Abschnittsdauern für „gut“ (inklusiv).
-  final Duration goodMinDuration;
-
-  /// PAR-038: bis zu dieser Abschnittszahl ist der Lauf höchstens „vorläufig“.
-  final int preliminaryMaxSections;
+  /// PAR-254: größter Standardfehler des Mittels (ml/kg/min, inklusiv) für
+  /// „gut“.
+  final double goodMaxStandardError;
 
   /// PAR-034: untere Grenze von α bei „gut“ (`max(0,15; 1/n)`).
   final double alphaGoodMin;

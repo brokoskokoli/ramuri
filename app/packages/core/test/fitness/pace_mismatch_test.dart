@@ -7,7 +7,7 @@ import 'section_support.dart';
 
 // PAR-247, PAR-248: Puls, der nicht zum Tempo passt. Alle Läufe synthetisch.
 
-const p = FitnessParameters.v5();
+const p = FitnessParameters.v6();
 
 /// HFRuhe 60, HFmax 190: Reserve 130 bpm.
 const basis = selBasis;
