@@ -92,10 +92,10 @@ Das Modell ist bewusst ein nachvollziehbarer erster Schätzer. Es muss durch Ref
 
 ### FR-0073 — Auswahl geeigneter Abschnitte
 - **Status:** Approved | **Phase:** 1
-- **Quelle:** SRC-001 §8.4, Z. 413–425
-- **Verwandt:** FR-0059, FR-0075, OQ-0019, PAR-247, PAR-248
+- **Quelle:** SRC-001 §8.4, Z. 413–425; SRC-003 (Maintainer 2026-12-10)
+- **Verwandt:** FR-0059, FR-0075, FR-0076, OQ-0019, PAR-247, PAR-248
 
-Nicht jeder Abschnitt ist geeignet; verwendet werden bevorzugt gleichmäßige Belastungsphasen. Vorläufige Auswahlregeln:
+Für die aerobe Effizienz (PAR-044) werden gleichmäßige Belastungsphasen ausgewählt; die VO₂max eines Laufs nutzt diese Auswahl nicht, sondern Streckenstücke nach FR-0076. Vorläufige Auswahlregeln:
 
 1. Mehrere Minuten annähernd konstante Bewegung
 2. Keine Pause oder unmittelbar vorausgegangener Tempowechsel
@@ -133,34 +133,33 @@ Die konkreten Schwellenwerte für Geschwindigkeit, Stabilität und Mindestdauer 
 
 ### FR-0076 — Verarbeitung eines Laufs
 - **Status:** Approved | **Phase:** 1
-- **Quelle:** SRC-001 §8.5, Z. 433–443
-- **Verwandt:** FR-0045, FR-0053
+- **Quelle:** SRC-001 §8.5, Z. 433–443; SRC-003 (Maintainer 2026-12-10)
+- **Verwandt:** FR-0045, FR-0053, PAR-252, PAR-253, PAR-254
 
 Der Ablauf:
 
 1. Relevante Messdaten synchronisieren.
-2. Geschwindigkeit und Herzfrequenz vorsichtig glätten.
-3. Geeignete gleichmäßige Abschnitte identifizieren.
-4. Für jeden Abschnitt Sauerstoffbedarf berechnen.
-5. Für jeden Abschnitt eine VO₂max-Schätzung bestimmen.
-6. Unplausible Schätzungen verwerfen.
-7. Verbleibende Abschnitte nach Datenqualität gewichten.
-8. Einen robusten Gesamtwert, beispielsweise einen gewichteten Median, berechnen.
-9. Qualitätsbewertung für den Lauf vergeben.
+2. Pausen, Einschwingzeit und Spannen mit unpassendem Puls (PAR-247) ausschließen.
+3. Die übrige Laufzeit in Stücke fester Strecke teilen (PAR-252).
+4. Für jedes Stück Sauerstoffbedarf (FR-0069) und VO₂max-Schätzung (FR-0071) bestimmen.
+5. Nicht verwertbare Stücke (Gehen, Puls- oder GPS-Mangel, später Lauf, unplausible Schätzung) verwerfen.
+6. Grobe Ausreißer gegen einen Bezugswert verwerfen (PAR-253).
+7. Den Laufwert als Mittel der übrigen Stücke berechnen.
+8. Qualitätsbewertung für den Lauf vergeben (PAR-254).
 
 **Akzeptanzkriterien:**
-- [ ] Ein einzelner unplausibler Abschnitt verschiebt den Gesamtwert nicht ungefiltert.
+- [ ] Ein einzelnes Stück mit falschem Puls verschiebt den Gesamtwert nicht ungefiltert.
 - [ ] Jeder Laufwert trägt eine Qualitätsstufe (FR-0053).
 
 ### FR-0077 — Abweichende Schätzungen senken die Konfidenz
 - **Status:** Approved | **Phase:** 1
-- **Quelle:** SRC-001 §8.5, Z. 445
-- **Verwandt:** OQ-0019, OQ-0059
+- **Quelle:** SRC-001 §8.5, Z. 445; SRC-003 (Maintainer 2026-12-10)
+- **Verwandt:** OQ-0019, OQ-0059, PAR-254
 
-Stark voneinander abweichende Schätzungen sollen die Konfidenz reduzieren.
+Stark voneinander abweichende Stückschätzungen sollen die Konfidenz reduzieren: Die Stufe hängt vom Standardfehler des Mittels ab (PAR-254).
 
 **Akzeptanzkriterien:**
-- [ ] Bei gleichem Mittelwert und gleichem Zeittrend erhält ein Lauf mit stark streuenden Abschnitten keine bessere Qualität als ein Lauf mit eng beieinanderliegenden.
+- [ ] Bei gleichem Mittelwert und gleicher Stückzahl erhält ein Lauf mit stark streuenden Stücken keine bessere Qualität als ein Lauf mit eng beieinanderliegenden.
 
 ### FR-0078 — Stabiler langfristiger Wert
 - **Status:** Approved | **Phase:** 1

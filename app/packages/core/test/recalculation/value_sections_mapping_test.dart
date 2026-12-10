@@ -3,135 +3,164 @@ import 'package:test/test.dart';
 
 import '../fitness/section_support.dart';
 
-const _p = FitnessParameters.v5();
-const _estimator = AcsmReserveVo2maxEstimator();
+const _p = FitnessParameters.v6();
+const _estimator = SegmentVo2maxEstimator();
 
-Vo2maxRunEstimate _estimate(
-  SectionSelection sel,
-  HeartRateBasis basis,
-  int seconds,
-) => _estimator.estimate(
-  selection: sel,
-  basis: basis,
-  p: _p,
-  calculatedAt: selAt(0),
-  runStart: selT0,
-  runEnd: selAt(seconds),
+Vo2maxRunEstimate _estimate(SelScenario sc, {double? longTerm}) =>
+    _estimator.estimate(
+      run: buildRun(sc),
+      basis: selBasis,
+      p: _p,
+      calculatedAt: selAt(sc.seconds),
+      runStart: selT0,
+      runEnd: selAt(sc.seconds),
+      longTermVo2max: longTerm,
+    );
+
+ComputedValue _valueOf(Vo2maxRunEstimate e) => toComputedValue(
+  key: vo2maxRunValueKey,
+  unit: vo2maxUnit,
+  value: e.result,
+  computedAt: selT0,
+  sections: segmentRowsOf(e),
 );
 
 void main() {
-  // 50-min-Lauf mit echter Auswahl und echtem Schätzer: GPS-Median 8 m in den
-  // ersten 700 s (Faktor PAR-033 0,75), Puls 100 zwischen 1500 und 1900 s
-  // (Abschnitt 23-33 min wird abgelehnt), Abschnitte ab Minute 30 mit
-  // Spätfaktor 0,5 (PAR-024). Ergibt fünf Abschnitte à 10 min.
+  // 1700 s bei 3 m/s und HF 150 (Schätzung 55,5 je Stück), darin: Stück 10
+  // mit HF 135 (Schätzung um 66, Ausreißer), Stück 20 ohne Puls, Stück 30 mit
+  // HF 100 (Schätzung über 90, PAR-032), ab Sekunde 1600 langsam (2,1 m/s,
+  // 126 m/min, nur eingeschränkt) mit HF 123 (Schätzung um 55,5).
+  bool inPiece(int s, int k) =>
+      s >= 180 + k * 100 / 3 && s < 180 + (k + 1) * 100 / 3;
   final scenario = steady(
-    3000,
-    accuracy: (s) => s < 700 ? 8 : 5,
-    bpm: (s) => s > 1500 && s < 1900 ? 100 : 150,
+    1700,
+    speed: (s) => s > 1600 ? 2.1 : 3.0,
+    bpm: (s) => inPiece(s, 30)
+        ? 100
+        : inPiece(s, 20)
+        ? null
+        : inPiece(s, 10)
+        ? 135
+        : s > 1600
+        ? 123
+        : 150,
   );
-  final selection = selectSections(scenario);
-  final estimate = _estimate(selection, selBasis, scenario.seconds);
+  final estimate = _estimate(scenario);
+  final rows = segmentRowsOf(estimate);
 
-  test('Ausgangslage: fünf Abschnitte, vier geschätzt, einer abgelehnt', () {
-    expect(selection.sections, hasLength(5));
-    expect(estimate.sections, hasLength(4));
-    expect(selection.sections[2].status, SectionStatus.rejected);
-  });
-
-  test('echte Schätzerausgabe: Gewicht (PAR-033), Spätfaktor (PAR-024), '
-      'GPS-Median und Gründe je Abschnitt', () {
-    final v = valueSectionsOf(selection, estimate);
-    expect(v, hasLength(5));
-    // PAR-033: Minuten (10) * GPS-Faktor (0,75 bei Median 8 m, sonst 1) *
-    // Spätfaktor (PAR-024: 1 bis Minute 30, danach 0,5; abgelehnt: 0).
-    expect([for (final s in v) s.weight], [7.5, 10, 0, 5, 5]);
-    expect([for (final s in v) s.lateFactor], [1, 1, 0, 0.5, 0.5]);
-    expect([for (final s in v) s.gpsMedianAccuracyMeters], [8, 5, 5, 5, 5]);
-    expect(
-      [for (final s in v) s.status],
-      [
-        SectionStatus.eligible,
-        SectionStatus.eligible,
-        SectionStatus.rejected,
-        SectionStatus.eligible,
-        SectionStatus.eligible,
-      ],
-    );
-    // Dieselbe Zahl wie die Rechnung des Schätzers.
-    for (final e in estimate.sections) {
-      final stored = v[selection.sections.indexOf(e.section)];
-      expect(
-        stored.weight,
-        AcsmReserveVo2maxEstimator.sectionWeight(e.section, _p.vo2max),
-      );
-      expect(stored.estimate, e.vo2max);
-      expect(stored.oxygenDemand, e.oxygenDemand);
-      expect(stored.discard, e.discard);
+  test('je Stück eine Zeile, danach die Art des Bezugswerts', () {
+    expect(rows, hasLength(estimate.segments.length + 1));
+    for (final (i, s) in estimate.segments.indexed) {
+      expect(rows[i].start, s.from);
+      expect(rows[i].end, s.to);
+      expect(rows[i].lateFactor, 1);
+      expect(rows[i].weight, 1);
+      expect(isSegmentReferenceRow(rows[i]), isFalse);
+      expect(rows[i].estimate, s.vo2max);
+      expect(rows[i].oxygenDemand, s.oxygenDemand);
+      expect(rows[i].gpsMedianAccuracyMeters, s.gpsMedianAccuracyMeters);
     }
-    // Gründe des abgelehnten Abschnitts: Namen der verletzten Regeln.
-    expect(v[2].reasons, ['heartRateHalves', 'intensityLow']);
-    expect(v[2].estimate, isNull);
-    expect(v[2].oxygenDemand, isNull);
-    expect(v[2].discard, isNull);
-    expect(v[0].reasons, isEmpty);
-    // Zeitraum in Reihenfolge.
-    expect(v[0].start, selection.sections[0].from);
-    expect(v[4].end, selection.sections[4].to);
+    final ref = rows.last;
+    expect(isSegmentReferenceRow(ref), isTrue);
+    expect(ref.reasons, [segmentReferenceMedianReason]);
+    // Nur die Art, keine Zahl (SEC-0004).
+    expect(estimate.reference, isNotNull);
+    expect(ref.estimate, isNull);
+    expect(ref.oxygenDemand, isNull);
+    expect(ref.weight, 0);
+    expect(ref.start, selT0);
+    expect(ref.end, selT0);
   });
 
-  test('ohne Schätzung (Basis fehlt): Abschnitte mit Gewicht 0 und ohne '
-      'Schätzwert, Spätfaktor bleibt', () {
-    const none = HeartRateBasis();
-    final noBasis = selectSections(scenario, basis: none);
-    final e = _estimate(noBasis, none, scenario.seconds);
-    expect(e.result.reason, isNotNull);
-    expect(e.sections, isEmpty);
-    final v = valueSectionsOf(noBasis, e);
-    expect(v, hasLength(5));
-    expect(v.every((s) => s.weight == 0 && s.estimate == null), isTrue);
-    expect(
-      [for (final s in v) s.lateFactor],
-      [for (final s in noBasis.sections) s.weight],
-    );
-  });
-
-  group('nicht endliche Zahlen (fromEstimate)', () {
-    SectionEstimate est({
-      double? demand = 40,
-      double? max = 50,
-      EstimateDiscard? discard,
-    }) => SectionEstimate(
-      section: selection.sections[0],
-      oxygenDemand: demand,
-      vo2max: max,
-      weight: 7.5,
-      discard: discard,
-    );
-
-    test('NaN und unendlich werden null, der Grund steht in discard', () {
-      for (final bad in [
-        double.nan,
-        double.infinity,
-        double.negativeInfinity,
-      ]) {
-        final s = ValueSection.fromEstimate(est(max: bad));
-        expect(s.estimate, isNull, reason: '$bad');
-        expect(s.discard, EstimateDiscard.incomplete, reason: '$bad');
-        final d = ValueSection.fromEstimate(est(demand: bad, max: null));
-        expect(d.oxygenDemand, isNull, reason: '$bad');
-        expect(d.discard, EstimateDiscard.incomplete, reason: '$bad');
+  test('Status und Gründe: behalten, eingeschränkt, Ausreißer, nicht '
+      'verwertbar', () {
+    final byKind = <String, ValueSection>{};
+    for (final (i, s) in estimate.segments.indexed) {
+      final r = rows[i];
+      if (s.outlier) {
+        byKind['outlier'] = r;
+      } else if (s.rules.contains(SegmentRule.implausible)) {
+        byKind['implausible'] = r;
+      } else if (s.rules.contains(SegmentRule.heartRateUnavailable)) {
+        byKind['noHr'] = r;
+      } else if (s.isKept && s.limitedSpeed) {
+        byKind['limited'] = r;
+      } else if (s.isKept) {
+        byKind['kept'] = r;
       }
-    });
+    }
+    expect(
+      byKind.keys,
+      containsAll(['outlier', 'implausible', 'noHr', 'limited', 'kept']),
+    );
+    expect(byKind['kept']!.status, SectionStatus.eligible);
+    expect(byKind['kept']!.reasons, isEmpty);
+    expect(byKind['limited']!.status, SectionStatus.provisional);
+    expect(byKind['limited']!.reasons, [segmentLimitedSpeedReason]);
+    final outlier = byKind['outlier']!;
+    expect(outlier.status, SectionStatus.rejected);
+    expect(outlier.reasons, [segmentOutlierReason]);
+    expect(outlier.estimate, closeTo(66, 1));
+    expect(outlier.weight, 1);
+    expect(byKind['implausible']!.discard, EstimateDiscard.implausible);
+    expect(byKind['implausible']!.reasons, isNot(contains('implausible')));
+    expect(byKind['noHr']!.reasons, contains('heartRateUnavailable'));
+    expect(byKind['noHr']!.estimate, isNull);
+  });
 
-    test('ein vorhandener Grund bleibt, endliche Werte bleiben', () {
-      final s = ValueSection.fromEstimate(
-        est(max: double.nan, discard: EstimateDiscard.implausible),
-      );
-      expect(s.discard, EstimateDiscard.implausible);
-      final ok = ValueSection.fromEstimate(est());
-      expect(ok.estimate, 50);
-      expect(ok.oxygenDemand, 40);
-      expect(ok.discard, isNull);
-    });
+  test('Zusammenfassung aus den gespeicherten Zeilen', () {
+    final v = _valueOf(estimate);
+    final s = Vo2maxSegmentSummary.of(v)!;
+    expect(s.total, estimate.segments.length);
+    expect(s.kept, estimate.kept.length);
+    expect(s.outliers, 1);
+    expect(s.unusable, s.total - s.kept - s.outliers);
+    expect(s.unusableByRule[SegmentRule.heartRateUnavailable], 1);
+    expect(s.unusableByRule.values.fold<int>(0, (a, b) => a + b), s.unusable);
+    expect(s.referenceIsLongTerm, isFalse);
+    expect(s.mean, closeTo(estimate.result.value!, 1e-9));
+    expect(s.standardError, closeTo(estimate.standardError!, 1e-9));
+  });
+
+  test('Bezugswert Langzeitwert: nur die Art wird gespeichert', () {
+    final e = _estimate(scenario, longTerm: 54);
+    final v = _valueOf(e);
+    final s = Vo2maxSegmentSummary.of(v)!;
+    expect(s.referenceIsLongTerm, isTrue);
+    expect(v.sections.last.reasons, [segmentReferenceLongTermReason]);
+    expect(v.sections.last.estimate, isNull);
+  });
+
+  test('ohne Basis: keine Zeilen, kein Bezugswert', () {
+    final e = _estimator.estimate(
+      run: buildRun(scenario),
+      basis: const HeartRateBasis(),
+      p: _p,
+      calculatedAt: selAt(scenario.seconds),
+      runStart: selT0,
+      runEnd: selAt(scenario.seconds),
+    );
+    expect(segmentRowsOf(e), isEmpty);
+    final s = Vo2maxSegmentSummary.of(_valueOf(e))!;
+    expect(s.total, 0);
+    expect(s.referenceIsLongTerm, isNull);
+    expect(s.mean, isNull);
+  });
+
+  test('Werte bis Parameterversion 5 (andere Methode) haben keine '
+      'Zusammenfassung', () {
+    final old = ComputedValue(
+      key: vo2maxRunValueKey,
+      value: 50,
+      unit: vo2maxUnit,
+      computedAt: selT0,
+      measurementCount: 1,
+      sources: const [],
+      method: 'vo2max-acsm-hrr',
+      methodVersion: 1,
+      parameterVersion: 5,
+      quality: ValueQuality.provisional,
+    );
+    expect(Vo2maxSegmentSummary.of(old), isNull);
   });
 }

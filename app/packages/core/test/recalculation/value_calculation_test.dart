@@ -40,26 +40,50 @@ void main() {
     'Sauerstoffbedarf und Abschnitte: abgelehnte bleiben mit Grund',
     () async {
       final w = await RecalcWorld.create();
-      // Puls zu niedrig: r unter 0,55 -> alle Abschnitte abgelehnt.
+      // Puls zu niedrig: Schätzung je Stück über 90 (PAR-032), kein Stück
+      // verwertbar.
       final id = await w.seedRun(DateTime.utc(2030, 2, 25, 8), bpm: 100);
       await w.calc().calculateAfterRun(id);
       final pair = (await runVo2(w.session, id));
       expect(pair.original.quality, ValueQuality.undeterminable);
       expect(pair.original.value, isNull);
-      // FR-0068, PAR-037: nicht bestimmbar wird mit Grund gespeichert.
-      expect(pair.original.unavailableReason, UnavailableReason.noValidSection);
-      expect(pair.current.unavailableReason, UnavailableReason.noValidSection);
+      // FR-0068, PAR-254: nicht bestimmbar wird mit Grund gespeichert.
+      expect(pair.original.unavailableReason, UnavailableReason.tooFewSegments);
+      expect(pair.current.unavailableReason, UnavailableReason.tooFewSegments);
       expect(pair.original.sections, isNotEmpty);
       expect(
         pair.original.sections.every((s) => s.status == SectionStatus.rejected),
         isTrue,
       );
-      expect(pair.original.sections.first.reasons, isNotEmpty);
+      expect(
+        pair.original.sections.every(
+          (s) =>
+              s.reasons.isNotEmpty || s.discard == EstimateDiscard.implausible,
+        ),
+        isTrue,
+      );
     },
   );
 
+  test('Bezugswert der Ausreißer (PAR-253): erster Lauf Median, danach der '
+      'Langzeitwert vor dem Lauf', () async {
+    final w = await RecalcWorld.create();
+    final a = await w.seedRun(DateTime.utc(2030, 2, 20, 8), speed: 2.8);
+    await w.calc().calculateAfterRun(a);
+    final b = await w.seedRun(DateTime.utc(2030, 2, 25, 8), speed: 3.2);
+    await w.calc().calculateAfterRun(b);
+    final va = (await runVo2(w.session, a)).original;
+    final vb = (await runVo2(w.session, b)).original;
+    final sa = Vo2maxSegmentSummary.of(va)!;
+    final sb = Vo2maxSegmentSummary.of(vb)!;
+    expect(sa.referenceIsLongTerm, isFalse);
+    // Vor B gibt es den Langzeitwert aus A; gespeichert ist nur die Art.
+    expect(sb.referenceIsLongTerm, isTrue);
+    expect(vb.sections.where(isSegmentReferenceRow).single.estimate, isNull);
+  });
+
   test('Abschnittsauswahl und Schätzer teilen dieselbe HF-Basis', () async {
-    // HFmax aus dem Alter: Schätzung, deckelt die Stufe auf vorläufig (PAR-038).
+    // HFmax aus dem Alter: Schätzung, deckelt die Stufe auf vorläufig (PAR-254).
     // Die Abschnittslast nutzt dieselbe HFmax (208 - 0,7 * 40 = 180).
     final w = await RecalcWorld.create(
       profile: const ProfileRecord(birthYear: 1990, restingHeartRateBpm: 60),

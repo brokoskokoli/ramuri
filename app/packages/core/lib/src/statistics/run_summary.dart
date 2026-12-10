@@ -79,7 +79,7 @@ class RunSummaryService {
   RunSummaryService({
     required this.session,
     required this.clock,
-    this.preprocessing = const PreprocessingParameters.v5(),
+    this.preprocessing = const PreprocessingParameters.v6(),
     this.statistics = const StatisticsParameters(),
     this.offload = inlineOffload,
   });

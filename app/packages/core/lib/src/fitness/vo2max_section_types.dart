@@ -1,7 +1,6 @@
 import 'algorithm_variant.dart';
 import '../preprocessing/movement_time_processor.dart';
 import 'fitness_result.dart';
-import 'heart_rate_basis.dart';
 
 /// Kennung und Version der Abschnittsauswahl für die VO₂max (ADR-0004 P.3).
 /// v2: Puls, der nicht zum Tempo passt, zählt als fehlend (PAR-247, PAR-248).
@@ -145,7 +144,6 @@ class EvaluatedSection {
     required this.status,
     required List<SectionViolation> violations,
     required List<SectionCaveat> caveats,
-    required this.weight,
     required this.speedMetersPerMinute,
     required this.meanHeartRate,
     required this.relativeLoad,
@@ -168,12 +166,6 @@ class EvaluatedSection {
   bool get isUsable => status != SectionStatus.rejected;
   bool get isProvisional => status == SectionStatus.provisional;
 
-  /// Nur der Spätfaktor nach PAR-024: 1 für frühe Abschnitte, `lateWeight` ab
-  /// Minute 30; 0 bei einem abgelehnten Abschnitt (geht nicht ein). Es ist
-  /// nicht das Gewicht nach PAR-033 (Dauer × GPS-Faktor × Spätfaktor); das
-  /// rechnet der Schätzer aus Dauer, [gpsMedianAccuracyMeters] und diesem Wert.
-  final double weight;
-
   /// PAR-006/PAR-030: Strecke durch Zeit des Abschnitts in m/min.
   final double? speedMetersPerMinute;
 
@@ -192,7 +184,7 @@ class EvaluatedSection {
   final double? distanceMeters;
 
   /// PAR-025: Median der gemeldeten GPS-Genauigkeit im Abschnitt (m); `null`,
-  /// wenn keine Genauigkeit gemeldet wurde. Geht in das Gewicht ein (PAR-033).
+  /// wenn keine Genauigkeit gemeldet wurde.
   final double? gpsMedianAccuracyMeters;
 
   bool violates(SectionRule rule) => violations.any((v) => v.rule == rule);
@@ -223,7 +215,6 @@ class ExcludedSpan {
 class SectionSelection {
   SectionSelection({
     required this.parameterVersion,
-    required this.basis,
     required List<EvaluatedSection> sections,
     required List<ExcludedSpan> excluded,
   }) : sections = List.unmodifiable(sections),
@@ -232,10 +223,6 @@ class SectionSelection {
   String get method => vo2maxSectionSelectionMethod;
   int get methodVersion => vo2maxSectionSelectionMethodVersion;
   final int parameterVersion;
-
-  /// Die Herzfrequenzbasis, mit der `r` der Abschnitte berechnet wurde. Der
-  /// Schätzer verlangt dieselbe Basis (sonst [ArgumentError]).
-  final HeartRateBasis basis;
 
   /// Alle Abschnitte in Zeitreihenfolge, auch die abgelehnten.
   final List<EvaluatedSection> sections;

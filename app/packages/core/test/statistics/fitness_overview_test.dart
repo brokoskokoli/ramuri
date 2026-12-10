@@ -152,34 +152,6 @@ void main() {
     expect(o.longTerm, isNull);
   });
 
-  test('Gewicht-0-Abschnitt wird erkannt', () {
-    ComputedValue value(EstimateDiscard? discard) => ComputedValue(
-      key: vo2maxRunValueKey,
-      value: 40,
-      unit: vo2maxUnit,
-      computedAt: DateTime.utc(2030),
-      measurementCount: 1,
-      sources: const [],
-      method: 'm',
-      methodVersion: 1,
-      parameterVersion: 1,
-      quality: ValueQuality.good,
-      sections: [
-        ValueSection(
-          start: DateTime.utc(2030),
-          end: DateTime.utc(2030, 1, 1, 0, 5),
-          weight: 0,
-          lateFactor: 0,
-          status: SectionStatus.eligible,
-          discard: discard,
-        ),
-      ],
-    );
-    expect(hasZeroWeightSection(value(EstimateDiscard.zeroWeight)), isTrue);
-    expect(hasZeroWeightSection(value(EstimateDiscard.implausible)), isFalse);
-    expect(hasZeroWeightSection(value(null)), isFalse);
-  });
-
   test('Wochenverlauf: je Woche der letzte bestimmbare Tageswert, neueste '
       'Wochen, aufsteigend', () {
     DayEstimate d(String day, double? v) =>

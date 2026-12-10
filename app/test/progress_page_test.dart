@@ -232,8 +232,8 @@ void main() {
     // statistics_view.dart und fitness_section.dart, die in den Lagen unten
     // (Woche mit Werten, `perScenario`) sichtbar sind. Nur in anderen Tests
     // stehen `stat_failed`, `stat_retry` (load_failure_test),
-    // `stat_fitness_failed` (progress_cards_test) und `stat_vo2_zero_weight`
-    // (statistics_test). Zeilen `id` haben dazu `id_value`.
+    // `stat_fitness_failed` (progress_cards_test). Zeilen `id` haben dazu
+    // `id_value`.
     const rows = [
       'stat_runs',
       'stat_days',

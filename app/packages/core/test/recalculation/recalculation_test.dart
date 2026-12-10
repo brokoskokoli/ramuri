@@ -245,6 +245,79 @@ void main() {
     expect(offer.runIds, [id]);
   });
 
+  test('VO₂max des alten Abschnittsschätzers (Parameterversion 5): Angebot, '
+      'danach current vo2max-segments/1/p6, original unverändert', () async {
+    final start = DateTime.utc(2030, 2, 25, 8);
+    final x = await RecalcWorld.create();
+    final id = await x.seedRun(start);
+    const owner = ValueOwner.run;
+    // Wert, wie ihn eine ältere App-Version gespeichert hat (synthetisch).
+    final old = ComputedValue(
+      key: vo2maxRunValueKey,
+      value: 50.5,
+      unit: vo2maxUnit,
+      computedAt: start.add(const Duration(hours: 1)),
+      measurementCount: 3,
+      sources: const ['gps', 'strap'],
+      method: 'vo2max-acsm-hrr',
+      methodVersion: 1,
+      parameterVersion: 5,
+      quality: ValueQuality.sufficient,
+      dataFrom: start,
+      dataTo: start.add(const Duration(minutes: 30)),
+      heartRateBasis: const HeartRateBasis(maxBpm: 190, restingBpm: 60),
+      sections: [
+        ValueSection(
+          start: start.add(const Duration(minutes: 3)),
+          end: start.add(const Duration(minutes: 13)),
+          weight: 10,
+          lateFactor: 1,
+          status: SectionStatus.eligible,
+          estimate: 50.5,
+        ),
+      ],
+    );
+    // Die übrigen Laufwerte wie aktuell gerechnet (gleiche Rohdaten, gleiche
+    // ID in einer zweiten Welt), nur die VO₂max alt.
+    final ref = await RecalcWorld.create();
+    final refId = await ref.seedRun(start);
+    await ref.calc().calculateAfterRun(refId);
+    final others = [
+      for (final p in await ref.session.values.read(owner(refId)))
+        if (p.original.key != vo2maxRunValueKey) p.original,
+    ];
+    expect(refId, id);
+    await x.session.values.createOriginals(owner(id), [...others, old]);
+
+    final offer = await x.recalc().checkVersions();
+    expect(offer!.causes, contains(RecalculationCause.algorithmVersion));
+    expect(offer.runIds, [id]);
+    await x.recalc().confirm(offer);
+
+    final pair = (await x.session.values.read(owner(id)))
+        .firstWhere((p) => p.original.key == vo2maxRunValueKey);
+    expect(
+      (
+        pair.current.method,
+        pair.current.methodVersion,
+        pair.current.parameterVersion,
+      ),
+      (vo2maxSegmentsMethod, 1, 6),
+    );
+    expect(pair.current.value, isNotNull);
+    expect(pair.current.sections.length, greaterThan(10));
+    expect(
+      (
+        pair.original.method,
+        pair.original.parameterVersion,
+        pair.original.value,
+        pair.original.sections.length,
+      ),
+      ('vo2max-acsm-hrr', 5, 50.5, 1),
+    );
+    expect(await x.recalc().checkVersions(), isNull);
+  });
+
   group('Versionsprüfung: TRIMP, nicht die Zonenzeiten', () {
     // Ändert nur den Wert [key] im current des ersten Laufs.
     Future<void> alter(

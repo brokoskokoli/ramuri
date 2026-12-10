@@ -51,7 +51,7 @@ void main() {
           basis: const HeartRateBasis(maxBpm: 200),
           heartRate: x.heartRate,
           movement: x.movement,
-          p: const FitnessParameters.v5(),
+          p: const FitnessParameters.v6(),
         );
 
     final r = AlgorithmRegistry.standard()
@@ -111,7 +111,7 @@ void main() {
         'edwards-trimp',
         'banister-trimp-male',
         'banister-trimp-female',
-        'vo2max-acsm-hrr',
+        'vo2max-segments',
         'vo2max-long-term-ema',
         'aerobic-efficiency-median',
         'high-hr-time',
@@ -131,7 +131,7 @@ void main() {
   test(
     'jedes Ergebnis nennt die erzeugende Variante (verfügbar und nicht)',
     () {
-      const p = FitnessParameters.v5();
+      const p = FitnessParameters.v6();
       final hr = fitHeartRate(fitDense(0, 59, 150));
       final mv = fitMovement([fitSpan(0, 60)]);
       const full = HeartRateBasis(maxBpm: 200, restingBpm: 50);

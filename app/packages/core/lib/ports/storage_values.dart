@@ -1,6 +1,5 @@
 import '../src/fitness/fitness_result.dart' show UnavailableReason;
 import '../src/fitness/heart_rate_basis.dart';
-import '../src/fitness/vo2max_estimator.dart';
 import 'storage.dart' show StorageException, StorageFailure;
 import '../src/fitness/vo2max_section_types.dart';
 
@@ -25,9 +24,28 @@ class ValueOwner {
 /// [ComputedValue.unavailableReason] gesetzt.
 enum ValueQuality { provisional, sufficient, good, undeterminable }
 
-/// Ein bewerteter Abschnitt eines Werts (FR-0073): Zeitraum, GPS-Median,
-/// Gewicht (PAR-033), Spätfaktor (PAR-024), Status, Gründe und Schätzwert.
-/// Die Dauer folgt aus Anfang und Ende.
+/// Warum eine gespeicherte Schätzung nicht einging (gespeicherter Code in
+/// `value_sections.discard`). Nur [implausible] entsteht noch (PAR-032, je
+/// Stück); [incomplete] und [zeroWeight] tragen gespeicherte Werte bis
+/// Parameterversion 5.
+enum EstimateDiscard {
+  /// PAR-032: außerhalb des plausiblen Bereichs.
+  implausible,
+
+  /// Tempo oder `r` fehlte, obwohl der Abschnitt zugelassen war.
+  incomplete,
+
+  /// Gewicht 0 (PAR-033 bis Parameterversion 5): ging nicht ein.
+  zeroWeight,
+}
+
+/// Eine Zeile der Bewertung eines Werts: ein Streckenstück der VO₂max
+/// (PAR-252) oder, bei Werten bis Parameterversion 5, ein bewerteter Abschnitt
+/// (FR-0073). Zeitraum, GPS-Median, Gewicht, Spätfaktor, Status, Gründe und
+/// Schätzwert; die Dauer folgt aus Anfang und Ende. Die Zuordnung der
+/// Stücke schreibt und liest `vo2max_segment_rows.dart`; dort steht auch die
+/// Zeile mit der Art des Bezugswerts (Dauer 0, `isSegmentReferenceRow`), die
+/// kein Stück ist.
 class ValueSection {
   ValueSection({
     required this.start,
@@ -42,53 +60,6 @@ class ValueSection {
     this.estimate,
   }) : reasons = List.unmodifiable(reasons);
 
-  /// Übernimmt einen Abschnitt samt Schätzung des Schätzers (WP09 B1). Gründe:
-  /// Namen der verletzten Regeln, dann der Einschränkungen. Eine nicht endliche
-  /// Zahl (NaN, unendlich) wird nie gespeichert: Sie wird `null`, und der Grund
-  /// steht in `discard` (unbekannt: `incomplete`).
-  factory ValueSection.fromEstimate(SectionEstimate e) {
-    final s = e.section;
-    final demand = e.oxygenDemand;
-    final max = e.vo2max;
-    final demandBad = demand != null && !demand.isFinite;
-    final maxBad = max != null && !max.isFinite;
-    return ValueSection(
-      start: s.from,
-      end: s.to,
-      weight: e.weight,
-      lateFactor: s.weight,
-      status: s.status,
-      reasons: _reasonsOf(s),
-      gpsMedianAccuracyMeters: s.gpsMedianAccuracyMeters,
-      discard:
-          e.discard ??
-          (demandBad || maxBad ? EstimateDiscard.incomplete : null),
-      oxygenDemand: demandBad ? null : demand,
-      estimate: maxBad ? null : max,
-    );
-  }
-
-  /// Ein bewerteter Abschnitt ohne Schätzung: abgelehnte Abschnitte (der
-  /// Schätzer rechnet nur verwendbare) und verwendbare, die der Schätzer nicht
-  /// mehr erreicht hat (Basis fehlt, kein gültiger Abschnitt). Gewicht (PAR-033)
-  /// 0, kein Schätzwert; der Spätfaktor (PAR-024) und die Gründe (verletzte
-  /// Regeln, Einschränkungen) kommen aus dem Abschnitt. Warum der Wert fehlt,
-  /// steht an [ComputedValue.unavailableReason].
-  factory ValueSection.withoutEstimate(EvaluatedSection s) => ValueSection(
-    start: s.from,
-    end: s.to,
-    weight: 0,
-    lateFactor: s.weight,
-    status: s.status,
-    reasons: _reasonsOf(s),
-    gpsMedianAccuracyMeters: s.gpsMedianAccuracyMeters,
-  );
-
-  static List<String> _reasonsOf(EvaluatedSection s) => [
-    for (final v in s.violations) v.rule.name,
-    for (final c in s.caveats) c.name,
-  ];
-
   final DateTime start;
   final DateTime end;
   Duration get duration => end.difference(start);
@@ -96,34 +67,32 @@ class ValueSection {
   /// PAR-025: Median der gemeldeten GPS-Genauigkeit (m); `null` ohne Angabe.
   final double? gpsMedianAccuracyMeters;
 
-  /// PAR-033: Gewicht im gewichteten Median (Minuten bis 10 × GPS-Faktor ×
-  /// Spätfaktor). 0 bei einem abgelehnten Abschnitt und bei einem verwendbaren
-  /// Abschnitt, der nicht einging, weil der Wert nicht bestimmbar ist (Grund in
-  /// [ComputedValue.unavailableReason]). Verworfene Abschnitte (unplausibel,
-  /// unvollständig, Gewicht null) behalten ihr PAR-033-Gewicht: es ist nur
-  /// dann ein Beitrag zum Wert, wenn [discard] `null` ist und [estimate]
-  /// gesetzt.
+  /// Gewicht im Laufwert: bei Stücken 1 für ein behaltenes Stück, sonst 0;
+  /// bei Abschnitten bis Parameterversion 5 das Gewicht nach PAR-033 (0 bei
+  /// einem abgelehnten Abschnitt). Ein Beitrag zum Wert ist es nur, wenn
+  /// [discard] `null` ist und [estimate] gesetzt.
   final double weight;
 
-  /// PAR-024: Spätfaktor.
+  /// PAR-024: Spätfaktor; bei Stücken immer 1.
   final double lateFactor;
 
   final SectionStatus status;
 
-  /// Namen der verletzten Regeln ([SectionRule]) und Einschränkungen
-  /// ([SectionCaveat]).
+  /// Namen der Gründe: bei Stücken die Regeln nach PAR-252 (`SegmentRule`),
+  /// `outlier` (PAR-253) und `limitedSpeed` (PAR-031), bei Abschnitten bis
+  /// Parameterversion 5 die verletzten Regeln (`SectionRule`) und
+  /// Einschränkungen (`SectionCaveat`).
   final List<String> reasons;
 
-  /// Grund, warum die Schätzung nicht einging; `null` = ging ein, Abschnitt
-  /// abgelehnt (dann steht der Grund in [reasons]) oder Wert nicht bestimmbar
-  /// (Grund in [ComputedValue.unavailableReason]). Ob ein Abschnitt einging,
+  /// Grund, warum die Schätzung nicht einging, soweit er hier steht; sonst
+  /// in [reasons] oder [ComputedValue.unavailableReason]. Ob eine Zeile einging,
   /// zeigt nur [estimate] zusammen mit [weight] größer 0.
   final EstimateDiscard? discard;
 
   /// FR-0069: Sauerstoffbedarf (ml/kg/min); `null`, wenn nicht bestimmbar.
   final double? oxygenDemand;
 
-  /// FR-0071: Schätzwert dieses Abschnitts (ml/kg/min); `null`, wenn `r` fehlt.
+  /// FR-0071: Schätzwert der Zeile (ml/kg/min); `null`, wenn `r` fehlt.
   final double? estimate;
 }
 
@@ -173,7 +142,7 @@ class ComputedValue {
   /// fehlender Wert nennt immer den Grund).
   final double? value;
 
-  /// Grund, warum der Wert nicht bestimmbar ist (FR-0053, FR-0068, PAR-037);
+  /// Grund, warum der Wert nicht bestimmbar ist (FR-0053, FR-0068, PAR-254);
   /// gespeichert als stabiler Code (Name des Enum).
   final UnavailableReason? unavailableReason;
   final String unit;

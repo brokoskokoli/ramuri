@@ -40,16 +40,16 @@ double _days(Duration d) => _hours(d) / 24;
 double _weeks(Duration d) => _days(d) / 7;
 double _pct(num share) => share * 100;
 
-const _pre = PreprocessingParameters.v5();
-const _fit = FitnessParameters.v5();
+const _pre = PreprocessingParameters.v6();
+const _fit = FitnessParameters.v6();
 const _mis = PaceMismatchParameters();
 const _sel = SectionSelectionParameters();
 const _vo2 = Vo2maxParameters();
 const _ae = AerobicEfficiencyParameters();
-const _prof = ProfileParameters.v5();
+const _prof = ProfileParameters.v6();
 const _plan = PlanParameters();
 const _pred = PredictionParameters();
-const _health = HealthParameters.v5();
+const _health = HealthParameters.v6();
 const _load = trainingLoadParameters;
 const _factor = personalLoadFactorParameters;
 
@@ -199,7 +199,10 @@ final Map<String, List<Object>> parCodeValues = {
     _pct(_sel.paceMaxHalfDifference),
   ],
   'PAR-023': [_sel.heartRateMaxHalfDifferenceBpm],
-  'PAR-024': [_min(_sel.lateHalfWeightFrom), _min(_sel.lateExcludeFrom)],
+  'PAR-024': [
+    _min(_sel.lateExcludeFrom),
+    ..._doc([30], 'Halbes Gewicht ab Minute 30, nur bis Version 5 (PAR-033).'),
+  ],
   'PAR-025': [
     _sel.gpsMaxMedianAccuracyMeters,
     _pct(_sel.gpsMinShare),
@@ -230,12 +233,6 @@ final Map<String, List<Object>> parCodeValues = {
     _sel.limitedSpeedMetersPerMinute,
   ],
   'PAR-032': [_vo2.plausibleMin, _vo2.plausibleMax],
-  'PAR-033': [
-    _min(_vo2.weightMaxDuration),
-    _vo2.gpsGoodFactor,
-    _vo2.gpsGoodMedianMeters,
-    _vo2.gpsOtherFactor,
-  ],
   'PAR-034': [
     _vo2.alphaGoodMin,
     _vo2.alphaSufficientMin,
@@ -253,20 +250,6 @@ final Map<String, List<Object>> parCodeValues = {
       1 / (_vo2.alphaPreliminaryDivisorFactor * _vo2.restartRunNumber),
     ),
   ],
-  'PAR-036': [
-    _vo2.trendFromSections,
-    _vo2.percentileFromSections,
-    _pct(_vo2.percentileLow),
-    _pct(_vo2.percentileHigh),
-  ],
-  'PAR-037': [_vo2.undeterminableAbovePercent],
-  'PAR-038': [_vo2.undeterminableAbovePercent],
-  'PAR-039': [_vo2.sufficientMinSections, _vo2.sufficientMaxPercent],
-  'PAR-040': [
-    _vo2.goodMinSections,
-    _min(_vo2.goodMinDuration),
-    _vo2.goodMaxPercent,
-  ],
   'PAR-041': [_vo2.longTermMinRecentRuns, _weeks(_vo2.longTermRecentWindow)],
   'PAR-042': [
     _vo2.longTermMinRecentRuns,
@@ -279,6 +262,30 @@ final Map<String, List<Object>> parCodeValues = {
     _vo2.longTermGoodMinGoodRuns,
     _vo2.longTermMinRecentRuns,
     _weeks(_vo2.longTermRecentWindow),
+  ],
+  'PAR-252': [
+    _vo2.segmentMeters,
+    _vo2.segmentMeters,
+    _sel.limitedSpeedMetersPerMinute,
+    _sel.gpsMaxMedianAccuracyMeters,
+    _min(_sel.lateExcludeFrom),
+    ..._doc([0], 'Untergrenze „r ≤ 0“ der Hochrechnung (FR-0071).'),
+  ],
+  'PAR-253': [
+    _vo2.outlierFloor,
+    _vo2.outlierMaxDistance,
+    _vo2.outlierFloor,
+    _vo2.outlierMaxDistance,
+  ],
+  'PAR-254': [
+    _vo2.preliminaryMinSegments,
+    _vo2.preliminaryMinSegments,
+    _vo2.sufficientMinSegments - 1,
+    _vo2.sufficientMinSegments,
+    _vo2.goodMinSegments,
+    _vo2.goodMaxStandardError,
+    _sel.limitedSpeedMetersPerMinute,
+    _sel.fullSpeedMetersPerMinute,
   ],
   'PAR-045': [
     _pct(_ae.gradientMaxAbs),

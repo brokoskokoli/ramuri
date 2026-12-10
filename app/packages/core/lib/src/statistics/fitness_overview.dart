@@ -1,7 +1,6 @@
 import '../../ports/storage.dart';
 import '../../ports/storage_runs.dart';
 import '../../ports/storage_values.dart';
-import '../fitness/vo2max_estimator.dart';
 import '../recalculation/run_analysis.dart'
     show aerobicEfficiencyValueKey, vo2maxLongTermValueKey, vo2maxRunValueKey;
 import '../calendar/run_day.dart' show dayOfRun;
@@ -187,23 +186,4 @@ class FitnessOverviewService {
       return FitnessOverview.failed();
     }
   }
-
-  /// Der Laufwert mit den bewerteten Abschnitten (für Hinweise zu einer
-  /// einzelnen Schätzung); `null`, wenn keiner gespeichert ist oder das Lesen
-  /// scheitert.
-  Future<ComputedValue?> runValueWithSections(int runId) async {
-    try {
-      for (final p in await session.values.read(ValueOwner.run(runId))) {
-        if (p.current.key == vo2maxRunValueKey) return p.current;
-      }
-    } on StorageException {
-      return null;
-    }
-    return null;
-  }
 }
-
-/// Mindestens ein Abschnitt hatte Gewicht 0 und ging nicht in die Schätzung ein
-/// ([EstimateDiscard.zeroWeight]).
-bool hasZeroWeightSection(ComputedValue v) =>
-    v.sections.any((s) => s.discard == EstimateDiscard.zeroWeight);

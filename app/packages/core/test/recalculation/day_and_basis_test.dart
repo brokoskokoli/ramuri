@@ -260,9 +260,9 @@ void main() {
             dataTo: DateTime.utc(2030, 2, 20, 8, 30),
             measurementCount: 1,
             sources: const ['gps'],
-            method: const AcsmReserveVo2maxEstimator().method,
-            methodVersion: const AcsmReserveVo2maxEstimator().methodVersion,
-            parameterVersion: const FitnessParameters.v5().parameterVersion,
+            method: const SegmentVo2maxEstimator().method,
+            methodVersion: const SegmentVo2maxEstimator().methodVersion,
+            parameterVersion: const FitnessParameters.v6().parameterVersion,
             quality: ValueQuality.sufficient,
           ),
         ]);
