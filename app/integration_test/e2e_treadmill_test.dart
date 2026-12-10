@@ -83,6 +83,7 @@ void main() {
     await tapKey(t, 'run_finish');
     await tapDialog(t, 'run_finish_confirm');
     await waitFor(t, () => has('run_done_status'), 'Laufende angezeigt');
+    await answerShortRun(t);
 
     step('TREADMILL gespeichert_pruefen');
     final runs = (await t.runAsync(() => s.runs.list()))!;
@@ -233,6 +234,7 @@ Future<void> _guidedUnit(WidgetTester t) async {
   await waitFor(t, () => has('run_finish_confirm'), 'Beenden-Dialog');
   await tapDialog(t, 'run_finish_confirm');
   await waitFor(t, () => has('run_done_status'), 'Laufende angezeigt');
+  await answerShortRun(t);
 
   step('TREADMILL_PLAN zusammenfassung');
   await waitFor(

@@ -2,7 +2,8 @@
 // den tool/ci_e2e.sh per `adb emu geo fix` bewegt). Geprueft wird, was im
 // verschluesselten Speicher ankommt: ein neuer, beendeter Lauf mit Positionen,
 // Pulswerten und genau dem gesendeten RR-Kanarienpaket. Synthetische Daten,
-// Ausgabe nur Zaehler.
+// Ausgabe nur Zaehler. Dazu ein kurzer Lauf, der auf die Frage nach dem
+// Beenden (PAR-255) geloescht wird.
 import 'package:core/core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -49,5 +50,34 @@ void main() {
     expect(run.heartRates, greaterThan(5), reason: 'Pulswerte gespeichert');
     expect(run.rrPackets, greaterThan(0), reason: 'RR gespeichert');
     expect(run.canary, 3, reason: 'Kanarienpaket genau dreimal');
+  }, timeout: const Timeout(Duration(minutes: 5)));
+
+  testWidgets('Kurzer Lauf: Ja, loeschen (PAR-255)', (t) async {
+    step('RUN_SHORT start');
+    final w = buildWorld();
+    await startApp(t, w);
+    await setupIfShown(t);
+    final before = (await countRuns(t, w)).length;
+
+    step('RUN_SHORT lauf');
+    await startRun(t);
+    await pumpFor(t, const Duration(seconds: 3));
+    await tapKey(t, 'run_pause');
+    await tapKey(t, 'run_finish');
+    await waitFor(t, () => has('run_finish_confirm'), 'Beenden-Dialog');
+    await tapDialog(t, 'run_finish_confirm');
+    await waitFor(t, () => has('run_done_status'), 'Laufende angezeigt');
+
+    step('RUN_SHORT loeschen');
+    expect(
+      await answerShortRun(t, delete: true),
+      isTrue,
+      reason: 'Frage bei einem Lauf unter einer Minute',
+    );
+    await waitFor(t, () => has('home_screen'), 'Startbildschirm');
+    expect(has('run_done_status'), isFalse, reason: 'keine Zusammenfassung');
+    final after = await countRuns(t, w);
+    log('RUN_SHORT runs_before=$before runs_after=${after.length}');
+    expect(after.length, before, reason: 'Lauf geloescht');
   }, timeout: const Timeout(Duration(minutes: 5)));
 }
