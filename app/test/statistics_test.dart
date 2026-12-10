@@ -603,41 +603,46 @@ void main() {
       expect(key('stat_vo2_trend_note'), findsOneWidget);
     });
 
-    testWidgets('Gewicht-0-Abschnitt: Hinweis zur Schätzung', (tester) async {
-      final d = await started(tester);
-      d.clock.set(DateTime.utc(2026, 6, 3, 12));
-      final id = await seedRun(d.session, DateTime.utc(2026, 6, 1, 8));
-      await d.session.values.createOriginals(ValueOwner.run(id), [
-        ComputedValue(
-          key: vo2maxRunValueKey,
-          value: 45,
-          unit: vo2maxUnit,
-          computedAt: d.clock.now(),
-          measurementCount: 1,
-          sources: const ['strap'],
-          method: 'm',
-          methodVersion: 1,
-          parameterVersion: 1,
-          quality: ValueQuality.good,
-          sections: [
-            ValueSection(
-              start: DateTime.utc(2026, 6, 1, 8),
-              end: DateTime.utc(2026, 6, 1, 8, 5),
-              weight: 0,
-              lateFactor: 0,
-              status: SectionStatus.eligible,
-              discard: EstimateDiscard.zeroWeight,
-            ),
-          ],
-        ),
-      ]);
-      await openStats(d, tester);
-      expect(
-        text('stat_vo2_run_value'),
-        endsWith('45,0 ml/kg/min (Schätzung)'),
-      );
-      expect(key('stat_vo2_zero_weight'), findsOneWidget);
-    });
+    testWidgets(
+      'gespeicherter Wert mit Gewicht-0-Abschnitt (bis Parameterversion '
+      '5): Wert ohne eigenen Hinweis',
+      (tester) async {
+        final d = await started(tester);
+        d.clock.set(DateTime.utc(2026, 6, 3, 12));
+        final id = await seedRun(d.session, DateTime.utc(2026, 6, 1, 8));
+        await d.session.values.createOriginals(ValueOwner.run(id), [
+          ComputedValue(
+            key: vo2maxRunValueKey,
+            value: 45,
+            unit: vo2maxUnit,
+            computedAt: d.clock.now(),
+            measurementCount: 1,
+            sources: const ['strap'],
+            method: 'm',
+            methodVersion: 1,
+            parameterVersion: 1,
+            quality: ValueQuality.good,
+            sections: [
+              ValueSection(
+                start: DateTime.utc(2026, 6, 1, 8),
+                end: DateTime.utc(2026, 6, 1, 8, 5),
+                weight: 0,
+                lateFactor: 0,
+                status: SectionStatus.eligible,
+                discard: EstimateDiscard.zeroWeight,
+              ),
+            ],
+          ),
+        ]);
+        await openStats(d, tester);
+        expect(
+          text('stat_vo2_run_value'),
+          endsWith('45,0 ml/kg/min (Schätzung)'),
+        );
+        // Der Hinweis auf Abschnitte mit Gewicht 0 entfällt mit den Stücken.
+        expect(key('stat_vo2_zero_weight'), findsNothing);
+      },
+    );
 
     testWidgets('Einstieg zur Erklärung ist vorhanden', (tester) async {
       await withEstimate(tester);

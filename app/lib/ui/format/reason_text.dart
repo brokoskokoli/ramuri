@@ -37,6 +37,7 @@ String reasonText(
         UnavailableReason.noValidSection => l10n.statReasonNoSection,
         UnavailableReason.allEstimatesImplausible => l10n.statReasonImplausible,
         UnavailableReason.spreadTooHigh => l10n.statReasonSpread,
+        UnavailableReason.tooFewSegments => l10n.statReasonTooFewSegments,
         UnavailableReason.currentWindowTooSmall => l10n.statReasonCurrentWindow,
         UnavailableReason.referenceWindowTooSmall =>
           l10n.statReasonReferenceWindow,

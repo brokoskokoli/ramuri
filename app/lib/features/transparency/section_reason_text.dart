@@ -27,7 +27,24 @@ String sectionRuleText(AppLocalizations l10n, SectionRule rule) =>
       SectionRule.heartRatePaceMismatch => l10n.sectionReasonPaceMismatch,
     };
 
-/// Text eines Verwerfungsgrunds (PAR-032, PAR-033).
+/// Text einer Regel, nach der ein 100-m-Stück nicht verwertbar ist (PAR-252).
+/// Die eine Zuordnung von [SegmentRule] zu Text; ein neuer Enum-Wert macht den
+/// `switch` unvollständig.
+String segmentRuleText(AppLocalizations l10n, SegmentRule rule) =>
+    switch (rule) {
+      SegmentRule.tooSlow => l10n.sectionReasonTooSlow,
+      SegmentRule.heartRateUnavailable =>
+        l10n.sectionReasonHeartRateUnavailable,
+      SegmentRule.heartRateGaps => l10n.sectionReasonHeartRateGaps,
+      SegmentRule.gpsGap => l10n.sectionReasonGpsGap,
+      SegmentRule.gpsMedianAccuracy => l10n.sectionReasonGpsMedianAccuracy,
+      SegmentRule.lateRun => l10n.sectionReasonLateRun,
+      SegmentRule.loadNotPositive => l10n.segmentReasonLoadNotPositive,
+      SegmentRule.implausible => l10n.sectionDiscardImplausible,
+    };
+
+/// Text eines Verwerfungsgrunds (PAR-032; `incomplete` und `zeroWeight` nur in
+/// gespeicherten Werten bis Parameterversion 5).
 String sectionDiscardText(AppLocalizations l10n, EstimateDiscard discard) =>
     switch (discard) {
       EstimateDiscard.implausible => l10n.sectionDiscardImplausible,
