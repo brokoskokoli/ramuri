@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:running_app/features/run/live_run_view.dart';
 
 import 'app_harness.dart';
+import 'helpers/short_run.dart';
 
 /// Zugriff, dessen Anfrage nie beantwortet wird (Antwort nach Neuerzeugung der
 /// Activity verloren) oder mit `busy` scheitert.
@@ -609,6 +610,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(key('run_finish_confirm'));
       await tester.pumpAndSettle();
+      await keepShortRun(tester);
       expect(key('sum_header'), findsOneWidget);
       expect(find.text('Lauf beendet'), findsNothing);
       expect(text('run_done_status'), 'Der Lauf ist gespeichert.');
@@ -638,6 +640,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(key('run_finish_confirm'));
       await tester.pumpAndSettle();
+      await keepShortRun(tester);
       await tester.ensureVisible(key('subjective_section'));
       expect(key('subjective_section'), findsOneWidget);
       final id = (await d.session.runs.list()).single.id;
@@ -659,6 +662,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(key('run_finish_confirm'));
       await tester.pumpAndSettle();
+      await keepShortRun(tester);
       expect(text('run_done_status'), contains('Fehler'));
     });
 
@@ -733,6 +737,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(key('run_finish_confirm'));
         await tester.pumpAndSettle();
+        await keepShortRun(tester);
         expect(find.text('Lauf beendet'), findsOneWidget);
         expect(tester.takeException(), isNull);
       });

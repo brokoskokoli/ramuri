@@ -194,6 +194,9 @@ void main() {
       await tapDialog(t, 'run_finish_confirm');
       await waitFor(t, () => has('run_done_status'), 'Laufende angezeigt');
       expect(has('map_consent_dialog'), isFalse);
+      // Die Frage nach einem kurzen Lauf kommt vor der Zusammenfassung und
+      // damit vor der Karten-Frage.
+      await answerShortRun(t);
       final runs = await countRunsFinished(t, w);
       expect(runs.first.state, RunState.finished);
 

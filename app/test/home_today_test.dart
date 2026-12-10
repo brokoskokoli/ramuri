@@ -18,6 +18,7 @@ import 'package:running_app/features/run/run_flow_screen.dart';
 import 'app_harness.dart';
 import 'history_summary_test.dart' show seedRun, text;
 import 'run_test.dart' show walk;
+import 'helpers/short_run.dart';
 
 // Heute mit Plan (FR-0209, WP22 Teil D): Karte „Heute geplant“, Wochenziel
 // als Zeit, Einstieg „Ziel anlegen“ ohne Plan und die Zuordnung eines
@@ -79,6 +80,7 @@ Future<void> _runAndFinish(Device d, WidgetTester tester, String start) async {
   await tester.pumpAndSettle();
   await tester.tap(key('run_finish_confirm'));
   await tester.pumpAndSettle();
+  await keepShortRun(tester);
   await tester.tap(key('run_done_close'));
   await tester.pumpAndSettle();
 }
@@ -143,8 +145,9 @@ Future<void> _restToday(StorageSession s) => _rewritePlan(
 HomeScreen _home(WidgetTester tester) =>
     tester.widget<HomeScreen>(find.byType(HomeScreen, skipOffstage: false));
 
-/// Startet über [start], läuft 30 s und bestätigt das Ende; die Abschluss-
-/// ansicht bleibt offen.
+/// Startet über [start], läuft 30 s, bestätigt das Ende und behält den
+/// kurzen Lauf (PAR-255), auch während die Berechnung noch ansteht; die
+/// Abschlussansicht bleibt offen.
 Future<void> _runToSummary(Device d, WidgetTester tester, String start) async {
   await tester.tap(key(start));
   await tester.pumpAndSettle();
@@ -156,6 +159,10 @@ Future<void> _runToSummary(Device d, WidgetTester tester, String start) async {
   await tester.tap(key('run_finish'));
   await tester.pumpAndSettle();
   await tester.tap(key('run_finish_confirm'));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 50));
+  await tester.tap(key('short_run_keep'));
+  await tester.pump();
 }
 
 /// Beschriftung des Knopfs [button] als gerendeter Absatz (ohne Symbol).
@@ -586,6 +593,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(key('run_finish_confirm'));
       await tester.pumpAndSettle();
+      await keepShortRun(tester);
       await tester.tap(key('run_done_close'));
       await tester.pumpAndSettle();
       final run = (await d.session.runs.list()).single;
@@ -701,6 +709,7 @@ void main() {
           await tester.pumpAndSettle();
           await tester.tap(key('run_finish_confirm'));
           await tester.pumpAndSettle();
+          await keepShortRun(tester);
           await tester.tap(key('run_done_close'));
           await tester.pumpAndSettle();
           final run = (await d.session.runs.list()).single;
@@ -750,6 +759,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(key('run_finish_confirm'));
       await tester.pumpAndSettle();
+      await keepShortRun(tester);
       await tester.tap(key('run_done_close'));
       await tester.pumpAndSettle();
       final run = (await d.session.runs.list()).single;
@@ -798,6 +808,7 @@ void main() {
       expect(calls, isEmpty);
       await tester.tap(key('run_finish_confirm'));
       await tester.pumpAndSettle();
+      await keepShortRun(tester);
       final run = (await d.session.runs.list()).single;
       expect(calls, [run.id]);
       await tester.tap(key('run_done_close'));
@@ -876,6 +887,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(key('run_finish_confirm'));
       await tester.pumpAndSettle();
+      await keepShortRun(tester);
     }
 
     for (final locale in ['de', 'en']) {

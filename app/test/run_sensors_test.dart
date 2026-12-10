@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'app_harness.dart';
+import 'helpers/short_run.dart';
 
 /// Text eines Werts der Lauf-Seite; Zahl und Einheit stehen in Teilen, der
 /// Wortverbinder (U+2060) ist unsichtbar.
@@ -66,6 +67,7 @@ Future<StoredRawData> finishAndRead(Device d, WidgetTester tester) async {
   await tester.pumpAndSettle();
   await tester.tap(key('run_finish_confirm'));
   await tester.pumpAndSettle();
+  await keepShortRun(tester);
   final run = (await d.session.runs.list()).single;
   return d.session.rawData.read(run.id);
 }

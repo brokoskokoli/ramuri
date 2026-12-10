@@ -372,8 +372,32 @@ class RunController extends ChangeNotifier {
   /// sie scheiterte): Die Zusammenfassung kann gelesen werden.
   bool get calculationSettled => _calculationSettled;
 
-  /// Läuft die Berechnung nach dem Ende noch (für Tests und Abschluss).
+  /// Die Berechnung nach dem Ende bis [calculationSettled]; `null` vor dem
+  /// Ende.
   Future<void>? get calculation => _calculation;
+
+  /// Die Abschlussansicht zeigt noch keine Zusammenfassung, solange die
+  /// Frage nach einem kurzen Lauf offen ist (PAR-255).
+  bool get summaryHeld => _summaryHeld;
+  bool _summaryHeld = false;
+
+  set summaryHeld(bool held) {
+    if (_summaryHeld == held) return;
+    _summaryHeld = held;
+    _update();
+  }
+
+  /// Der kurze Lauf wird gelöscht (PAR-255): Die Abschlussansicht lässt sich
+  /// bis zum Ende nicht verlassen, damit sie danach ihre eigene Seite schließt
+  /// und niemand den Lauf vorher weiterverwendet (Zuordnung zum Plan).
+  bool get deletingShortRun => _deletingShortRun;
+  bool _deletingShortRun = false;
+
+  set deletingShortRun(bool deleting) {
+    if (_deletingShortRun == deleting) return;
+    _deletingShortRun = deleting;
+    _update();
+  }
 
   /// Art des letzten Speicherfehlers (nie Inhalte), `null` ohne Fehler.
   StorageFailure? get writeFailure => _recorder.lastWriteFailure;
@@ -792,20 +816,28 @@ class RunController extends ChangeNotifier {
   Future<void> resume() => _command(_recorder.resume);
   Future<void> lap() => _command(_recorder.lap);
 
+  /// Beendet den Lauf und wartet auf die Berechnung der Werte danach.
   Future<void> finish() async {
+    await finishRecording();
+    await _calculation;
+  }
+
+  /// Beendet den Lauf und stößt die Berechnung der Werte an, ohne auf sie zu
+  /// warten ([calculation], [calculationSettled]). So kann die Oberfläche
+  /// schon fragen, während gerechnet wird (kurzer Lauf, PAR-255).
+  Future<void> finishRecording() async {
     await _command(_recorder.finish);
-    if (phase == RecordingPhase.finished) {
-      _stopInputs();
-      _stopVoice();
-      await _closeGuidance();
-      final id = _recorder.runId;
-      if (id != null && _calculation == null) {
-        _calculation = _calculate(id);
-        await _calculation;
-      }
-      _calculationSettled = true;
-      _update();
-    }
+    if (phase != RecordingPhase.finished) return;
+    _stopInputs();
+    _stopVoice();
+    await _closeGuidance();
+    _calculation ??= _settle(_recorder.runId);
+  }
+
+  Future<void> _settle(int? runId) async {
+    if (runId != null) await _calculate(runId);
+    _calculationSettled = true;
+    _update();
   }
 
   /// Berechnet nach erfolgreichem Ende die Werte des Laufs. Scheitert das, ist

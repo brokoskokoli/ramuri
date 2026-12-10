@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:running_app/ui/ui.dart';
 
 import 'app_harness.dart';
+import 'helpers/short_run.dart';
 
 /// Text eines Werts der Lauf-Seite; Zahl und Einheit stehen in Teilen, der
 /// Wortverbinder (U+2060) ist unsichtbar.
@@ -614,6 +615,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(key('run_finish_confirm'));
       await tester.pumpAndSettle();
+      await keepShortRun(tester);
       expect(key('sum_fallback'), findsOneWidget);
       expect(text('run_time'), '0:30');
     });

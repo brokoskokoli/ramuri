@@ -614,6 +614,30 @@ Future<void> finishRun(WidgetTester t) async {
   await waitFor(t, () => has('run_finish_confirm'), 'Beenden-Dialog');
   await tapDialog(t, 'run_finish_confirm');
   await waitFor(t, () => has('run_done_status'), 'Laufende angezeigt');
+  await answerShortRun(t);
+}
+
+/// Nach dem bestaetigten Beenden: Ein Lauf unter einer Minute Gesamtzeit
+/// (PAR-255) fragt vor der Zusammenfassung, ob er geloescht werden soll. Die
+/// meisten Laeufe hier sind so kurz; ob gefragt wird, haengt an der echten
+/// Zeit. Wartet, bis die Frage steht oder die Berechnung ohne Frage durch ist
+/// (die Frage erscheint vor dem Ende der Berechnung), und antwortet mit
+/// „Nein“ bzw. mit [delete] „Ja, loeschen“. Ergebnis: ob gefragt wurde.
+Future<bool> answerShortRun(WidgetTester t, {bool delete = false}) async {
+  await waitFor(
+    t,
+    () =>
+        has('short_run_dialog') ||
+        (has('run_done_status') && !has('sum_loading')),
+    'Frage kurzer Lauf oder Zusammenfassung',
+    timeout: const Duration(seconds: 90),
+  );
+  final asked = has('short_run_dialog');
+  logPub('short_run asked=$asked');
+  if (asked) {
+    await tapDialog(t, delete ? 'short_run_delete' : 'short_run_keep');
+  }
+  return asked;
 }
 
 /// Zaehler eines gespeicherten Laufs (keine Werte).

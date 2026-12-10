@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'app_harness.dart';
 import 'run_test.dart' show openRun, walk;
 import 'helpers/fake_recording_service_port.dart';
+import 'helpers/short_run.dart';
 
 /// Speicher, dessen Lauf sich nicht als beendet speichern lässt, solange
 /// [failFinish] gesetzt ist. Zusätzlich steuerbar: Lesen eines Laufs
@@ -250,6 +251,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(key('run_finish_confirm'));
       await tester.pumpAndSettle();
+      await keepShortRun(tester);
       expect((await d.session.runs.list()).single.state, RunState.finished);
       await d.stop(tester);
       await restart(d, tester);

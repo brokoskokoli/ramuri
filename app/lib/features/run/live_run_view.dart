@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../ui/ui.dart';
 import '../../ui/format/unit_format.dart';
+import '../export/file_handoff_scope.dart';
 import '../history/run_detail_screen.dart';
+import '../map/map_consent_scope.dart';
 import '../recalculation/recalculation_controller.dart';
 import '../summary/run_summary_body.dart';
 import '../summary/run_summary_page.dart';
@@ -15,6 +17,7 @@ import 'live_guided_page.dart';
 import 'live_map_page.dart';
 import 'live_run_values.dart';
 import 'run_controller.dart';
+import 'short_run_question.dart';
 import '../../ui/format/treadmill_units.dart';
 import '../../ui/format/clock_format.dart';
 
@@ -93,7 +96,8 @@ class LiveRunView extends StatelessWidget {
     final guided = finished ? null : controller.guidedUnitSegments;
     return _BackAsk(
       controller: controller,
-      finished: finished,
+      // Während ein kurzer Lauf gelöscht wird, schließt Zurück nichts.
+      finished: finished && !controller.deletingShortRun,
       onFinishBack: () => _confirmFinish(context),
       child: Scaffold(
         // Design „Live“: Minzgrund im Lauf, grauer Grund in der Pause.
@@ -231,7 +235,9 @@ class LiveRunView extends StatelessWidget {
             ),
             // Wartet auf das Speichern geänderter Texte der Angaben zum Lauf;
             // scheitert es, bleibt die Seite offen.
-            onPressed: () => SubjectiveCloseScope.close<void>(context),
+            onPressed: controller.deletingShortRun
+                ? null
+                : () => SubjectiveCloseScope.close<void>(context),
             child: _closeLabel(context, l10n),
           ),
         ),
@@ -247,20 +253,22 @@ class LiveRunView extends StatelessWidget {
               shape: const StadiumBorder(),
               textStyle: Theme.of(context).textTheme.labelLarge,
             ),
-            onPressed: () async {
-              final navigator = Navigator.of(context);
-              final deleted = await navigator.push<bool>(
-                MaterialPageRoute(
-                  builder: (_) => RunDetailScreen(
-                    session: controller.storage,
-                    clock: clock,
-                    recalculation: recalculation,
-                    runId: id,
-                  ),
-                ),
-              );
-              if (deleted == true && navigator.mounted) navigator.pop();
-            },
+            onPressed: controller.deletingShortRun
+                ? null
+                : () async {
+                    final navigator = Navigator.of(context);
+                    final deleted = await navigator.push<bool>(
+                      MaterialPageRoute(
+                        builder: (_) => RunDetailScreen(
+                          session: controller.storage,
+                          clock: clock,
+                          recalculation: recalculation,
+                          runId: id,
+                        ),
+                      ),
+                    );
+                    if (deleted == true && navigator.mounted) navigator.pop();
+                  },
             child: Text(l10n.summaryDetails),
           ),
         ],
@@ -277,6 +285,8 @@ class LiveRunView extends StatelessWidget {
     final clock = this.clock;
     final waiting = [_title(context, l10n), ..._banners(context, l10n)];
     if (id == null || clock == null) return [...waiting, ..._metrics(l10n)];
+    // Frage nach einem kurzen Lauf offen (PAR-255): nur Kopf und Hinweis.
+    if (controller.summaryHeld) return waiting;
     if (!controller.calculationSettled) {
       return [
         ...waiting,
@@ -521,7 +531,29 @@ class LiveRunView extends StatelessWidget {
         ],
       ),
     );
-    if (ok == true) await controller.finish();
+    if (ok != true || !context.mounted) return;
+    final navigator = Navigator.of(context);
+    final route = ModalRoute.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final thumbnails = MapConsentScope.of(context)?.deleteRunThumbnails;
+    final exports = FileHandoffScope.of(context);
+    await controller.finishRecording();
+    // FR-0028, PAR-255: kurzer Lauf, Frage vor der Zusammenfassung. Gelöscht
+    // schließt die Seite; wer die Nummer über `onFinished` des Ablaufs kennt,
+    // findet den Lauf nicht mehr und ordnet nichts zu.
+    final deleted = await askDeleteShortRun(
+      navigator,
+      messenger,
+      controller,
+      onDeleted: thumbnails,
+      exports: exports,
+    );
+    if (deleted) {
+      // Genau die eigene Seite schließen, nie eine andere, die oben liegt.
+      if (route != null && route.isActive) navigator.removeRoute(route);
+      return;
+    }
+    await controller.calculation;
   }
 }
 

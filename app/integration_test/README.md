@@ -5,7 +5,7 @@ Läuft auf GitHub im Workflow `e2e` (je API 31 und 36, zwei Shards) über `tool/
 | Ablauf | Datei | Stufe / Shard |
 |---|---|---|
 | Neuberechnung (recalc) | `e2e_recalc_test.dart` | `sammlung` / Shard sammlung |
-| Lauf aufzeichnen | `e2e_run_test.dart` | `sammlung` / sammlung |
+| Lauf aufzeichnen; kurzer Lauf (unter einer Minute, PAR-255): Frage nach dem Beenden, „Ja, löschen“ → Startbildschirm, Zahl der Läufe wie vorher; die übrigen Abläufe beantworten die Frage mit „Nein“, wenn sie kommt | `e2e_run_test.dart` | `sammlung` / sammlung |
 | Plan anlegen, anpassen, neu berechnen, Warnsignal | `e2e_plan_test.dart` | `sammlung` / sammlung |
 | Morgenfrage „Beine“ auf „Heute“ (FR-0225, PAR-243): mit Plan zu jeder Uhrzeit, Stufe 4 gespeichert, gleiche Stufe erneut gelöscht, „Beschwerden melden“ öffnet die Rückfrage des Warnsignals (FR-0203) und wird abgebrochen, nach Neustart der App steht die Angabe von heute noch (Marken `LEGS`) | `e2e_morning_legs_test.dart` | `sammlung` / sammlung |
 | Archiv-Export und Reimport mit und ohne Passwort (ohne Dateidialog), mit Kraft-Nachträgen (Beine/Hüfte mit Stufe, Oberkörper/Rumpf) und einer Angabe der Morgenfrage „Beine“; nach „Alles löschen“ Export- und Importordner leer (SEC-0004) | `e2e_archive_test.dart` | `sammlung` / sammlung |
