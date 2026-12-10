@@ -74,8 +74,13 @@ void main() {
       isTrue,
       reason: 'Frage bei einem Lauf unter einer Minute',
     );
-    await waitFor(t, () => has('home_screen'), 'Startbildschirm');
-    expect(has('run_done_status'), isFalse, reason: 'keine Zusammenfassung');
+    // „Heute“ liegt die ganze Zeit unter dem Lauf-Bildschirm; zurück ist
+    // die App, wenn die Abschlussansicht weg ist.
+    await waitFor(
+      t,
+      () => !has('run_done_status') && has('home_screen'),
+      'Startbildschirm ohne Zusammenfassung',
+    );
     final after = await countRuns(t, w);
     log('RUN_SHORT runs_before=$before runs_after=${after.length}');
     expect(after.length, before, reason: 'Lauf geloescht');
