@@ -23,7 +23,11 @@ Future<bool> askDeleteShortRun(
 }) async {
   final id = controller.runId;
   final total = controller.snapshot.totalTime;
+  // Gelöscht wird nur eingereiht hinter die Berechnung nach dem Lauf
+  // ([RunController.serialize]; in der App immer gesetzt).
+  final serialize = controller.serialize;
   if (id == null ||
+      serialize == null ||
       total == null ||
       controller.phase != RecordingPhase.finished ||
       !isShortRun(total) ||
@@ -65,14 +69,9 @@ Future<bool> askDeleteShortRun(
   }
   // Erst die Werte des Laufs fertig rechnen, dann löschen: sonst schriebe die
   // Berechnung nach dem Löschen Werte zu einem Lauf, den es nicht mehr gibt.
-  // Mit [RunController.serialize] reiht sich das Löschen hinter sie ein (in
-  // der App `RecalculationController.exclusive`), ohne wird auf sie gewartet.
-  final serialize =
-      controller.serialize ??
-      (Future<void> Function() action) async {
-        await controller.calculation;
-        await action();
-      };
+  // [serialize] reiht das Löschen hinter sie ein. Bis es durch ist, bleibt
+  // die Seite stehen.
+  controller.deletingShortRun = true;
   final result = await runDeletion(
     () => deleteRunAndRefresh(
       controller.storage,
@@ -97,6 +96,10 @@ Future<bool> askDeleteShortRun(
   final deleted =
       result == DeletionResult.deleted ||
       result == DeletionResult.deletedNotErased;
-  if (!deleted) controller.summaryHeld = false;
+  if (!deleted) {
+    controller
+      ..deletingShortRun = false
+      ..summaryHeld = false;
+  }
   return deleted;
 }

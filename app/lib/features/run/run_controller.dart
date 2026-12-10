@@ -387,6 +387,18 @@ class RunController extends ChangeNotifier {
     _update();
   }
 
+  /// Der kurze Lauf wird gelöscht (PAR-255): Die Abschlussansicht lässt sich
+  /// bis zum Ende nicht verlassen, damit sie danach ihre eigene Seite schließt
+  /// und niemand den Lauf vorher weiterverwendet (Zuordnung zum Plan).
+  bool get deletingShortRun => _deletingShortRun;
+  bool _deletingShortRun = false;
+
+  set deletingShortRun(bool deleting) {
+    if (_deletingShortRun == deleting) return;
+    _deletingShortRun = deleting;
+    _update();
+  }
+
   /// Art des letzten Speicherfehlers (nie Inhalte), `null` ohne Fehler.
   StorageFailure? get writeFailure => _recorder.lastWriteFailure;
 

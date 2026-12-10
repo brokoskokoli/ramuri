@@ -96,7 +96,8 @@ class LiveRunView extends StatelessWidget {
     final guided = finished ? null : controller.guidedUnitSegments;
     return _BackAsk(
       controller: controller,
-      finished: finished,
+      // Während ein kurzer Lauf gelöscht wird, schließt Zurück nichts.
+      finished: finished && !controller.deletingShortRun,
       onFinishBack: () => _confirmFinish(context),
       child: Scaffold(
         // Design „Live“: Minzgrund im Lauf, grauer Grund in der Pause.
@@ -234,7 +235,9 @@ class LiveRunView extends StatelessWidget {
             ),
             // Wartet auf das Speichern geänderter Texte der Angaben zum Lauf;
             // scheitert es, bleibt die Seite offen.
-            onPressed: () => SubjectiveCloseScope.close<void>(context),
+            onPressed: controller.deletingShortRun
+                ? null
+                : () => SubjectiveCloseScope.close<void>(context),
             child: _closeLabel(context, l10n),
           ),
         ),
@@ -250,20 +253,22 @@ class LiveRunView extends StatelessWidget {
               shape: const StadiumBorder(),
               textStyle: Theme.of(context).textTheme.labelLarge,
             ),
-            onPressed: () async {
-              final navigator = Navigator.of(context);
-              final deleted = await navigator.push<bool>(
-                MaterialPageRoute(
-                  builder: (_) => RunDetailScreen(
-                    session: controller.storage,
-                    clock: clock,
-                    recalculation: recalculation,
-                    runId: id,
-                  ),
-                ),
-              );
-              if (deleted == true && navigator.mounted) navigator.pop();
-            },
+            onPressed: controller.deletingShortRun
+                ? null
+                : () async {
+                    final navigator = Navigator.of(context);
+                    final deleted = await navigator.push<bool>(
+                      MaterialPageRoute(
+                        builder: (_) => RunDetailScreen(
+                          session: controller.storage,
+                          clock: clock,
+                          recalculation: recalculation,
+                          runId: id,
+                        ),
+                      ),
+                    );
+                    if (deleted == true && navigator.mounted) navigator.pop();
+                  },
             child: Text(l10n.summaryDetails),
           ),
         ],
@@ -528,6 +533,7 @@ class LiveRunView extends StatelessWidget {
     );
     if (ok != true || !context.mounted) return;
     final navigator = Navigator.of(context);
+    final route = ModalRoute.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final thumbnails = MapConsentScope.of(context)?.deleteRunThumbnails;
     final exports = FileHandoffScope.of(context);
@@ -543,7 +549,8 @@ class LiveRunView extends StatelessWidget {
       exports: exports,
     );
     if (deleted) {
-      if (navigator.mounted) navigator.pop();
+      // Genau die eigene Seite schließen, nie eine andere, die oben liegt.
+      if (route != null && route.isActive) navigator.removeRoute(route);
       return;
     }
     await controller.calculation;

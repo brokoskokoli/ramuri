@@ -5,10 +5,13 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:adapters/adapters.dart';
+import 'package:adapters/map_testing.dart';
 import 'package:core/core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:running_app/features/home/home_screen.dart';
+import 'package:running_app/features/map/map_services.dart';
 import 'package:running_app/features/plan/plan_controller.dart';
 import 'package:running_app/features/plan/plan_data_reader.dart';
 import 'package:running_app/features/run/live_run_view.dart';
@@ -20,6 +23,25 @@ import 'run_recovery_test.dart' show crash, restart;
 import 'run_test.dart' show walk;
 import 'sport/other_sport_test.dart' as sport;
 import 'start_treadmill_test.dart' as belt;
+
+class _Cache implements MapCacheAdmin {
+  @override
+  Future<int> sizeBytes() async => 0;
+  @override
+  Future<void> delete() async {}
+}
+
+class _Thumbs implements MapThumbnailStore {
+  final List<int> deletedRuns = [];
+  @override
+  Future<Uint8List?> read(String key) async => null;
+  @override
+  Future<void> write(String key, Uint8List bytes) async {}
+  @override
+  Future<void> remove(String key) async {}
+  @override
+  Future<void> deleteRun(int runId) async => deletedRuns.add(runId);
+}
 
 final Uint8List _appKey = Uint8List.fromList(List.filled(32, 7));
 
@@ -289,6 +311,106 @@ void main() {
       expect(await d.session.preprocessing.read(id), isNull);
       expect(key('home_screen'), findsOneWidget);
       expect(find.text('Gelöscht.'), findsOneWidget);
+    });
+
+    for (final leave in ['Fertig', 'Details', 'Zurück']) {
+      testWidgets('„Ja, löschen“ mit festgehaltener Neuberechnung: „$leave“ '
+          'verlässt die Seite nicht; danach Startbildschirm, keine Zuordnung', (
+        tester,
+      ) async {
+        final d = Device();
+        await _preopen(d, plan: true);
+        await d.start(tester, const Locale('de'));
+        final home = tester.widget<HomeScreen>(
+          find.byType(HomeScreen, skipOffstage: false),
+        );
+        final gate = Completer<void>();
+        unawaited(home.recalculation.exclusive(() => gate.future));
+        await tester.tap(key('home_start_unit'));
+        await tester.pumpAndSettle();
+        await tester.tap(key('run_start_ready'));
+        await tester.pumpAndSettle();
+        await walk(d, tester, 30);
+        await tester.tap(key('run_pause'));
+        await tester.pump();
+        await tester.tap(key('run_finish'));
+        await tester.pumpAndSettle();
+        await tester.tap(key('run_finish_confirm'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.tap(key('short_run_delete'));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        switch (leave) {
+          case 'Fertig':
+            await tester.tap(key('run_done_close'), warnIfMissed: false);
+          case 'Details':
+            await tester.tap(key('run_done_details'), warnIfMissed: false);
+          default:
+            await tester.binding.handlePopRoute();
+        }
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byType(LiveRunView), findsOneWidget);
+        expect(key('detail_delete'), findsNothing);
+        expect((await d.session.runs.list()), hasLength(1));
+        gate.complete();
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.byType(LiveRunView), findsNothing);
+        expect(key('home_screen'), findsOneWidget);
+        expect(find.text('Gelöscht.'), findsOneWidget);
+        expect(await d.session.runs.list(), isEmpty);
+        expect((await _unitToday(d.session))!.runId, isNull);
+        expect(
+          await d.session.settings.get(SettingKeys.planStartedUnit),
+          anyOf(isNull, isEmpty),
+        );
+        expect(key('home_assign_failed'), findsNothing);
+      });
+    }
+
+    testWidgets('„Ja, löschen“ nimmt Kartenminiatur und Exporte mit', (
+      tester,
+    ) async {
+      final thumbs = _Thumbs();
+      final d = Device()
+        ..map = MapServices(
+          gate: (consent) => MapGate(
+            provider: MapProvider.openFreeMap,
+            consent: consent,
+            inner: FakeInner(),
+          ),
+          cache: _Cache(),
+          thumbnails: thumbs,
+          attribution: 'Quelle-Test',
+        );
+      await _preopen(d);
+      await _startRun(d, tester);
+      final id = (await d.session.runs.list()).single.id;
+      await _finish(d, tester, running: 30);
+      expect(d.fileHandoff.clearCalls, isEmpty);
+      await tester.tap(key('short_run_delete'));
+      await tester.pumpAndSettle();
+      expect(await d.session.runs.list(), isEmpty);
+      expect(thumbs.deletedRuns, [id]);
+      expect(d.fileHandoff.clearCalls, isNotEmpty);
+    });
+
+    testWidgets('Gelöscht, aber nicht bereinigt: Hinweis und Startbildschirm', (
+      tester,
+    ) async {
+      final d = Device();
+      await _preopen(d);
+      d.storage.checkpointIncomplete = true;
+      await _startRun(d, tester);
+      await _finish(d, tester, running: 30);
+      await tester.tap(key('short_run_delete'));
+      await tester.pumpAndSettle();
+      expect(await d.session.runs.list(), isEmpty);
+      expect(find.byType(LiveRunView), findsNothing);
+      expect(key('home_screen'), findsOneWidget);
+      expect(find.textContaining('Gelöscht, aber'), findsOneWidget);
     });
 
     testWidgets('Löschen scheitert: Hinweis, Zusammenfassung wie bei „Nein“', (
