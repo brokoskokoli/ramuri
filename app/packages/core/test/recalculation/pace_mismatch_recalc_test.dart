@@ -27,7 +27,7 @@ Future<ComputedValue> valueOf(RecalcWorld w, int id, String key) async =>
 bool hasMismatchReason(ComputedValue v) {
   final starts = [
     for (final s in v.sections)
-      if (s.end.isAfter(s.start)) s.start,
+      if (!isSegmentReferenceRow(s)) s.start,
   ];
   if (starts.isEmpty) return false;
   final first = starts.reduce((a, b) => a.isBefore(b) ? a : b);
@@ -90,6 +90,45 @@ void main() {
     final earlyTrimp = (await valueOf(w, early, trimpRunValueKey)).value!;
     expect(lateTrimp, lessThan(earlyTrimp));
   });
+
+  test(
+    'Stücke nach der Spanne rechnen mit dem bereinigten Puls (PAR-248)',
+    () async {
+      final w = await RecalcWorld.create();
+      for (final d in [
+        DateTime.utc(2030, 1, 20, 8),
+        DateTime.utc(2030, 1, 25, 8),
+        DateTime.utc(2030, 2, 1, 8),
+      ]) {
+        await w.calc().calculateAfterRun(await w.seedRun(d));
+      }
+      // Plateau wie oben, danach ein unruhiger echter Puls um 152 bpm
+      // (abwechselnd 130 und 175). Das 30-s-Fenster der Vorverarbeitung enthält
+      // nach Spannenende noch Plateauwerte, sein Median bleibt bei 130: PAR-009
+      // verwirft dort jeden Wert 175 (45 bpm Abstand, 45 bpm/s). Ohne die
+      // Spannenwerte liegt der Median bei rund 152 und alle Werte gelten.
+      final id = await w.seedRun(
+        DateTime.utc(2030, 2, 20, 8),
+        speed: 2.8,
+        bpmOf: (s) => s < 360 ? 99 : (s.isEven ? 130 : 175),
+      );
+      await w.calc().calculateAfterRun(id);
+      final v = await vo2maxRun(w, id);
+      expect(hasMismatchReason(v), isTrue);
+      final first = ([
+        for (final s in v.sections)
+          if (!isSegmentReferenceRow(s)) s,
+      ]..sort((a, b) => a.start.compareTo(b.start))).first;
+      // Erstes Stück direkt nach der Spanne: mit der Fitnesssicht verwertbar,
+      // ohne sie hätte es eine Pulslücke (PAR-010).
+      expect(
+        first.start.difference(v.dataFrom!),
+        lessThan(const Duration(seconds: 400)),
+      );
+      expect(first.reasons, isEmpty);
+      expect(first.status, SectionStatus.eligible);
+    },
+  );
 
   test('spätere Läufe zählen nicht für den Langzeitwert davor', () async {
     final w = await RecalcWorld.create();

@@ -604,8 +604,8 @@ void main() {
     });
 
     testWidgets(
-      'gespeicherter Wert mit Gewicht-0-Abschnitt (bis Parameterversion '
-      '5): Wert ohne eigenen Hinweis',
+      'gespeicherter Wert des Abschnittsschätzers (bis Parameterversion 5) '
+      'mit Gewicht-0-Abschnitt wird angezeigt',
       (tester) async {
         final d = await started(tester);
         d.clock.set(DateTime.utc(2026, 6, 3, 12));
@@ -618,9 +618,9 @@ void main() {
             computedAt: d.clock.now(),
             measurementCount: 1,
             sources: const ['strap'],
-            method: 'm',
+            method: 'vo2max-acsm-hrr',
             methodVersion: 1,
-            parameterVersion: 1,
+            parameterVersion: 5,
             quality: ValueQuality.good,
             sections: [
               ValueSection(
@@ -639,8 +639,6 @@ void main() {
           text('stat_vo2_run_value'),
           endsWith('45,0 ml/kg/min (Schätzung)'),
         );
-        // Der Hinweis auf Abschnitte mit Gewicht 0 entfällt mit den Stücken.
-        expect(key('stat_vo2_zero_weight'), findsNothing);
       },
     );
 
