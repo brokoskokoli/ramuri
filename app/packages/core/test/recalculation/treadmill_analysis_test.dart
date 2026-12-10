@@ -121,7 +121,7 @@ void main() {
         expect(pair.original.sections, isNotEmpty);
         expect(
           pair.original.sections.map((s) => s.reasons).expand((r) => r),
-          isNot(contains(SectionRule.gpsMedianAccuracy)),
+          isNot(contains(SegmentRule.gpsMedianAccuracy.name)),
         );
         final o = (await RunOverviewService(
           session: w.session,
@@ -133,6 +133,50 @@ void main() {
         expect(o.bestPaceSecondsPerKm, isNull);
       },
     );
+
+    test('Stücke aus der Bandstrecke, Steigung aus der Einstellung '
+        '(PAR-252, FR-0196)', () async {
+      Future<Vo2maxRunEstimate> estimate(List<BeltSetting> belts) async {
+        final w = await RecalcWorld.create();
+        final id = await _seedBelt(w, _t0, seconds: 1800, belts: belts);
+        final a =
+            await RunAnalyzer(
+              fitness: const FitnessParameters.v6(),
+              preprocessing: const PreprocessingParameters.v6(),
+              basis: const HeartRateBasis(maxBpm: 190, restingBpm: 60),
+              estimator: const SegmentVo2maxEstimator(),
+            ).analyze(
+              w.session,
+              (await w.session.runs.get(id))!,
+              calculatedAt: w.clock.now(),
+            );
+        return a.estimate;
+      }
+
+      // Flach mit 3 m/s: nach 3 min Einschwingzeit 27 min = 4860 m, also
+      // 48 Stücke zu 100 m (Rest 60 m entfällt), je 33,3 s.
+      final flat = await estimate([_b(0, 3.0)]);
+      expect(flat.segments, hasLength(48));
+      expect(flat.segments.first.from, _t0.add(const Duration(minutes: 3)));
+      for (final s in flat.segments) {
+        expect(s.speedMetersPerMinute, closeTo(180, 1e-3));
+        expect(s.to.difference(s.from).inMilliseconds, closeTo(33333, 1));
+        expect(s.gradient, 0);
+        expect(s.rules, isEmpty);
+      }
+      // Laufband: höchstens vorläufig, auch bei 48 Stücken (PAR-254).
+      expect(flat.tier, QualityTier.preliminary);
+
+      // 2 % Steigung aus der Einstellung: G = 0,02 je Stück, höherer
+      // Sauerstoffbedarf bei gleichem Puls.
+      final uphill = await estimate([_b(0, 3.0, 2)]);
+      expect(uphill.segments, hasLength(48));
+      for (final s in uphill.segments) {
+        expect(s.gradient, closeTo(0.02, 1e-9));
+        expect(s.gradientBasis, GradientBasis.measured);
+      }
+      expect(uphill.result.value!, greaterThan(flat.result.value!));
+    });
 
     test(
       'unbekannte Steigung: „ohne Höhe“ am Abschnitt, bekannte nicht',
