@@ -7,6 +7,7 @@ import 'package:running_app/ui/live_value_text.dart';
 import 'package:running_app/ui/ui.dart';
 
 import 'app_harness.dart';
+import 'helpers/short_run.dart';
 
 // Werte-Seite des Laufs nach Live.dc.html (WP16 B): Pflichtanzeigen laufend und
 // pausiert, Beenden nur pausiert, Einheiten, Überlauf.
@@ -287,6 +288,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(key('run_finish_confirm'));
       await tester.pumpAndSettle();
+      await keepShortRun(tester);
       expect(key('run_done_status'), findsOneWidget);
     });
 
@@ -365,6 +367,7 @@ void main() {
       expect(find.text('Lauf beenden?'), findsOneWidget);
       await tester.tap(key('run_finish_confirm'));
       await tester.pumpAndSettle();
+      await keepShortRun(tester);
       expect(key('run_done_status'), findsOneWidget);
     });
 

@@ -11,6 +11,7 @@ import 'app_harness.dart';
 import 'history_summary_test.dart' show openHistory;
 import 'run_recovery_test.dart' show crash, restart;
 import 'run_test.dart' show openRun, walk;
+import 'helpers/short_run.dart';
 
 /// Anschlüsse der einen Algorithmen-Registry der App (ADR-0004, NFR-0005):
 /// Laufende, Nachholen beim Start, App-Start und Löschen rechnen mit der
@@ -280,6 +281,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('run_finish_confirm')));
     await tester.pumpAndSettle();
+    await keepShortRun(tester);
     final id = (await d.session.runs.list()).single.id;
     final v = await _runValue(d.session, id);
     expect((v?.method, v?.methodVersion), ('test-vo2max', 7));
@@ -299,6 +301,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('run_finish_confirm')));
     await tester.pumpAndSettle();
+    await keepShortRun(tester);
     final v = await _runValue(d.session, id);
     expect((v?.method, v?.methodVersion), ('test-vo2max', 7));
   });

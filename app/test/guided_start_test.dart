@@ -19,6 +19,7 @@ import 'app_harness.dart';
 import 'run_detail_page_test.dart' show pumpDetail;
 import 'run_detail_test.dart' show seedDetailRun;
 import 'run_test.dart' show walk;
+import 'helpers/short_run.dart';
 
 // WP24 Auftrag 3: Umschalter „Geplante Einheit“ | „Freier Lauf“, Karte mit
 // Abschnitten, Hauptschalter „Ansagen“, Einzelschalter, „Aus dem Plan“.
@@ -277,6 +278,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(key('run_finish_confirm'));
       await tester.pumpAndSettle();
+      await keepShortRun(tester);
       expect(key('sum_trimp'), findsOneWidget);
       expect(key('sum_from_plan'), findsOneWidget);
       expect(_text('sum_from_plan_unit'), isNotEmpty);
@@ -294,6 +296,7 @@ void main() {
       Device d, {
       required Finder start,
       Future<void> Function()? beforeResume,
+      bool shortRun = true,
     }) async {
       await tester.tap(start);
       await tester.pumpAndSettle();
@@ -312,6 +315,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(key('run_finish_confirm'));
       await tester.pumpAndSettle();
+      // Ohne vorgerückte Uhr bleibt die Gesamtzeit unter einer Minute.
+      if (shortRun) await keepShortRun(tester);
       expect(key('sum_trimp'), findsOneWidget);
       return key('sum_from_plan').evaluate().isNotEmpty;
     }
@@ -343,6 +348,7 @@ void main() {
         tester,
         d,
         start: key('home_start_run'),
+        shortRun: false,
         beforeResume: () async {
           // Ein Merker, der jünger ist als der offene Lauf (z. B. weil das
           // Löschen bei „Frei laufen“ scheiterte und später neu gemerkt wurde).
