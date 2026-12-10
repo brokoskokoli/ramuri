@@ -280,6 +280,8 @@ class LiveRunView extends StatelessWidget {
     final clock = this.clock;
     final waiting = [_title(context, l10n), ..._banners(context, l10n)];
     if (id == null || clock == null) return [...waiting, ..._metrics(l10n)];
+    // Frage nach einem kurzen Lauf offen (PAR-255): nur Kopf und Hinweis.
+    if (controller.summaryHeld) return waiting;
     if (!controller.calculationSettled) {
       return [
         ...waiting,

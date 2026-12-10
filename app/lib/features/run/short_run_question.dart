@@ -31,6 +31,9 @@ Future<bool> askDeleteShortRun(
     return false;
   }
   final texts = AppLocalizations.of(navigator.context);
+  // Die Zusammenfassung baut erst nach der Antwort auf (sie fragt sonst
+  // womöglich schon selbst, etwa nach der Karte).
+  controller.summaryHeld = true;
   final delete = await showDialog<bool>(
     context: navigator.context,
     barrierDismissible: false,
@@ -56,7 +59,10 @@ Future<bool> askDeleteShortRun(
       );
     },
   );
-  if (delete != true) return false;
+  if (delete != true) {
+    controller.summaryHeld = false;
+    return false;
+  }
   // Erst die Werte des Laufs fertig rechnen, dann löschen: sonst schriebe die
   // Berechnung nach dem Löschen Werte zu einem Lauf, den es nicht mehr gibt.
   // Mit [RunController.serialize] reiht sich das Löschen hinter sie ein (in
@@ -88,6 +94,9 @@ Future<bool> askDeleteShortRun(
       }),
     ),
   );
-  return result == DeletionResult.deleted ||
+  final deleted =
+      result == DeletionResult.deleted ||
       result == DeletionResult.deletedNotErased;
+  if (!deleted) controller.summaryHeld = false;
+  return deleted;
 }

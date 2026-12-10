@@ -376,6 +376,17 @@ class RunController extends ChangeNotifier {
   /// Ende.
   Future<void>? get calculation => _calculation;
 
+  /// Die Abschlussansicht zeigt noch keine Zusammenfassung, solange die
+  /// Frage nach einem kurzen Lauf offen ist (PAR-255).
+  bool get summaryHeld => _summaryHeld;
+  bool _summaryHeld = false;
+
+  set summaryHeld(bool held) {
+    if (_summaryHeld == held) return;
+    _summaryHeld = held;
+    _update();
+  }
+
   /// Art des letzten Speicherfehlers (nie Inhalte), `null` ohne Fehler.
   StorageFailure? get writeFailure => _recorder.lastWriteFailure;
 

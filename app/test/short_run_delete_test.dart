@@ -117,8 +117,11 @@ void main() {
         );
         expect(key('short_run_dialog'), asked ? findsOneWidget : findsNothing);
         if (asked) {
-          // Die Frage steht vor der Zusammenfassung: noch nichts antippbar.
-          expect(key('run_done_close').hitTestable(), findsNothing);
+          // Die Frage steht vor der Zusammenfassung: Sie baut erst nach der
+          // Antwort auf, obwohl die Berechnung schon durch ist.
+          expect(_controller(tester).calculationSettled, isTrue);
+          expect(key('sum_header'), findsNothing);
+          expect(key('run_done_title'), findsOneWidget);
           await tester.tap(key('short_run_keep'));
           await tester.pumpAndSettle();
         }

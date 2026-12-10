@@ -21,6 +21,7 @@ import '../app_harness.dart';
 import '../history_summary_test.dart' show ReadFailStorage, openHistory, text;
 import '../run_detail_page_test.dart' show pumpDetail;
 import '../helpers/fake_recording_service_port.dart';
+import '../helpers/short_run.dart';
 
 bool goEnabled(WidgetTester tester) =>
     tester.widget<RamuriStartButton>(key('run_start_ready')).onPressed != null;
@@ -406,6 +407,7 @@ void main() {
       await go(tester);
       await beat(d, tester, 30);
       await finish(tester);
+      await keepShortRun(tester);
       expect(key('sum_fallback'), findsOneWidget);
       expect(text('run_time'), '0:30');
       expect(key('run_moving_time'), findsOneWidget);
