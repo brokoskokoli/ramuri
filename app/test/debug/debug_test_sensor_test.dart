@@ -126,6 +126,64 @@ void main() {
     });
   });
 
+  group('Suche (FR-0227)', () {
+    testWidgets('meldet nur erreichbare Geräte, bleibt offen und meldet ein '
+        'Gerät, das währenddessen erreichbar wird', (tester) async {
+      final sensor = DebugTestSensor(FakeClock(DateTime.utc(2030)))
+        ..unreachable.add('fake-gurt-2');
+      final seen = <String>[];
+      var done = false;
+      final sub = sensor.scan().listen(
+        (d) => seen.add(d.id),
+        onDone: () => done = true,
+      );
+      await tester.pump();
+      expect(seen, ['fake-gurt-1']);
+      await tester.pump(const Duration(minutes: 1));
+      expect(seen, ['fake-gurt-1'], reason: 'jedes Gerät nur einmal');
+      expect(done, isFalse, reason: 'bleibt offen');
+      sensor.unreachable.remove('fake-gurt-2');
+      await tester.pump(DebugTestSensor.scanPoll);
+      expect(seen, ['fake-gurt-1', 'fake-gurt-2']);
+      unawaited(sub.cancel());
+      await tester.pump(const Duration(seconds: 5));
+      expect(seen, hasLength(2));
+    });
+
+    testWidgets('Bluetooth aus: meldet nichts; eingeschaltet: meldet die '
+        'erreichbaren', (tester) async {
+      final sensor = DebugTestSensor(FakeClock(DateTime.utc(2030)))
+        ..bluetoothOn = false;
+      final seen = <String>[];
+      final sub = sensor.scan().listen((d) => seen.add(d.id));
+      await tester.pump(const Duration(seconds: 5));
+      expect(seen, isEmpty);
+      sensor.bluetoothOn = true;
+      await tester.pump();
+      expect(seen, ['fake-gurt-1', 'fake-gurt-2']);
+      unawaited(sub.cancel());
+      await tester.pump();
+    });
+
+    testWidgets('Sensorverwaltung: Suche von Hand listet die Geräte', (
+      tester,
+    ) async {
+      final sensor = DebugTestSensor(FakeClock(DateTime.utc(2030)));
+      final deps = AppDependencies.create(heartRateSensor: sensor);
+      await deps.sensors.startScan();
+      await tester.pump();
+      expect(deps.sensors.foundEntries.map((e) => e.id), [
+        'fake-gurt-1',
+        'fake-gurt-2',
+      ]);
+      expect(deps.sensors.scanning, isTrue);
+      deps.sensors.stopScan();
+      await tester.pump();
+      expect(deps.sensors.scanning, isFalse);
+      deps.sensors.dispose();
+    });
+  });
+
   testWidgets('rohes Paket läuft durch den Parser, ungültiges nicht', (
     tester,
   ) async {

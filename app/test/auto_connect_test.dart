@@ -41,7 +41,8 @@ void main() {
       await d.stop(tester);
     });
 
-    testWidgets('mit Rechten: bekannte Geräte verbunden, bevorzugtes Quelle', (
+    testWidgets('mit Rechten: nur das bevorzugte Gerät verbunden und Quelle '
+        '(FR-0227)', (
       tester,
     ) async {
       // Lauf wartet (Standort fehlt): kein Laufstart, der Selector bleibt offen.
@@ -52,8 +53,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(key('run_start_ready'));
       await tester.pumpAndSettle();
-      expect(d.sensorFake.connectedIds, {'h1', 'h2'});
-      // Das bevorzugte h2 verbindet zuerst und ist Quelle.
+      // „Automatisch“ findet beide und verbindet nur das bevorzugte h2.
+      expect(d.sensorFake.connectedIds, {'h2'});
+      expect(d.sensorFake.count('h1'), 1, reason: 'nur das Koppeln vorher');
       expect(d.sensors.selector.activeId, 'h2');
       expect(d.sensorPermissionRequests, asked, reason: 'keine Rechteabfrage');
       expect(find.byType(AlertDialog), findsNothing);
@@ -84,12 +86,12 @@ void main() {
       tester,
     ) async {
       final d = await knownAndDisconnected(tester);
-      // Der Lauf startet sofort; h2 (bevorzugt) verbindet zuerst, h1 danach.
+      // Der Lauf startet sofort; nur h2 (bevorzugt) verbindet (FR-0227).
       await tester.tap(key('home_start_run'));
       await tester.pumpAndSettle();
       await tester.tap(key('run_start_ready'));
       await tester.pumpAndSettle();
-      expect(d.sensorFake.connectedIds, {'h1', 'h2'});
+      expect(d.sensorFake.connectedIds, {'h2'});
       expect(d.lastRun!.activeId, 'h2');
       expect(d.lastRun!.switches, isEmpty);
       await d.stop(tester);
