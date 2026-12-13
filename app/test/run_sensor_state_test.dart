@@ -150,7 +150,10 @@ void main() {
       ) async {
         final d = await _stored(tester, unreachable: true);
         await _open(tester, mode);
-        expect(d.sensorFake.count('h1'), 1);
+        // „Automatisch“ sucht (FR-0227); ein Gerät außer Reichweite wird
+        // nicht verbunden.
+        expect(d.sensorFake.scans, 1);
+        expect(d.sensorFake.count('h1'), 0);
         expect(_subtitle(tester), 'Verbinde …');
         expect(_button(tester), 'start_sensor_pair');
         // Die Grenzen der Frist prüft der Sensordienst; hier nur ihr Ende.
@@ -165,10 +168,12 @@ void main() {
         );
         expect(_goEnabled(tester), mode != _Mode.sport);
         await _tap(tester, 'start_sensor_retry');
-        expect(d.sensorFake.count('h1'), 2);
+        expect(d.sensorFake.scans, 2);
+        expect(d.sensorFake.count('h1'), 0);
         expect(_subtitle(tester), 'Verbinde …');
         d.sensorFake.reach('h1');
         await _frames(tester);
+        expect(d.sensorFake.count('h1'), 1);
         expect(_subtitle(tester), 'Verbunden');
         expect(_goEnabled(tester), isTrue);
         await d.stop(tester);

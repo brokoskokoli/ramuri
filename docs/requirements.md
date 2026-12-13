@@ -22,7 +22,7 @@ Durchsuchbare Übersicht. Maßgeblich ist immer die verlinkte Detailstelle. Die 
 | FR-0011 | Geräte suchen | functional | Approved | 1 | [sensors](specs/sensors.md#fr-0011--geräte-suchen) | FR-0008 |
 | FR-0012 | Gerät verbinden und trennen | functional | Approved | 1 | [sensors](specs/sensors.md#fr-0012--gerät-verbinden-und-trennen) | ACC-02 |
 | FR-0013 | Mehrere bekannte Geräte speichern | functional | Approved | 1 | [sensors](specs/sensors.md#fr-0013--mehrere-bekannte-geräte-speichern) | — |
-| FR-0014 | Bevorzugtes Gerät festlegen | functional | Approved | 1 | [sensors](specs/sensors.md#fr-0014--bevorzugtes-gerät-festlegen) | FR-0019 |
+| FR-0014 | Bevorzugtes Gerät festlegen | functional | Approved | 1 | [sensors](specs/sensors.md#fr-0014--bevorzugtes-gerät-festlegen) | FR-0019, FR-0227 |
 | FR-0015 | Aktuelle Herzfrequenz anzeigen | functional | Approved | 1 | [sensors](specs/sensors.md#fr-0015--aktuelle-herzfrequenz-anzeigen) | — |
 | FR-0016 | Batteriestand anzeigen, sofern bereitgestellt | functional | Approved | 1 | [sensors](specs/sensors.md#fr-0016--batteriestand-anzeigen-sofern-bereitgestellt) | — |
 | FR-0017 | Verbindungsabbrüche erkennen | functional | Approved | 1 | [sensors](specs/sensors.md#fr-0017--verbindungsabbrüche-erkennen) | FR-0036, FR-0056, ACC-03, FR-0226, PAR-250, OQ-0064 |
@@ -234,7 +234,8 @@ Durchsuchbare Übersicht. Maßgeblich ist immer die verlinkte Detailstelle. Die 
 | FR-0223 | Diagnose-Export ohne Werte | functional | Approved | 1 | [export-sync](specs/export-sync.md#fr-0223--diagnose-export-ohne-werte) | FR-0217, FR-0201, SEC-0004, SEC-0008 |
 | FR-0224 | Harte Läufe nach Beintraining | functional | Approved | 2, 3 (Lockerung bei „adaptiv“) | [training-plan](specs/training-plan.md#fr-0224--harte-läufe-nach-beintraining) | FR-0152, FR-0199, FR-0216, PAR-238, PAR-239, PAR-240, PAR-241, PAR-242, OQ-0058 |
 | FR-0225 | Morgenfrage „Beine“ | functional | Approved | 3 | [plan-adaptation](specs/plan-adaptation.md#fr-0225--morgenfrage-beine) | FR-0216, FR-0203, FR-0163, PAR-243, PAR-244, DEC-0074, OQ-0006 |
-| FR-0226 | Bluetooth-Zustand prüfen und Verbindungsversuch begrenzen | functional | Approved | 1 | [sensors](specs/sensors.md#fr-0226--bluetooth-zustand-prüfen-und-verbindungsversuch-begrenzen) | FR-0011, FR-0012, FR-0017, FR-0210, FR-0221, PAR-250, OQ-0064 |
+| FR-0226 | Bluetooth-Zustand prüfen und Verbindungsversuch begrenzen | functional | Approved | 1 | [sensors](specs/sensors.md#fr-0226--bluetooth-zustand-prüfen-und-verbindungsversuch-begrenzen) | FR-0011, FR-0012, FR-0017, FR-0210, FR-0221, FR-0227, PAR-250, OQ-0064 |
+| FR-0227 | Pulssensor für den Lauf wählen | functional | Approved | 1 | [sensors](specs/sensors.md#fr-0227--pulssensor-für-den-lauf-wählen) | FR-0013, FR-0014, FR-0019, FR-0210, FR-0226, PAR-250, PAR-256 |
 | NFR-0001 | Algorithmen versionierbar und nachvollziehbar | non-functional | Approved | 1* | [non-functional](quality/non-functional.md#nfr-0001--algorithmen-versionierbar-und-nachvollziehbar) | FR-0053, FR-0058 |
 | NFR-0002 | Einordnung in drei Verfahrenskategorien | non-functional | Approved | 1* | [non-functional](quality/non-functional.md#nfr-0002--einordnung-in-drei-verfahrenskategorien) | — |
 | NFR-0003 | Heuristiken nicht als validiert darstellen | non-functional | Approved | 1* | [non-functional](quality/non-functional.md#nfr-0003--heuristiken-nicht-als-validiert-darstellen) | FR-0054 |

@@ -55,7 +55,7 @@ enum SensorConnectionStatus {
 
 /// Seite, die ein automatisches Verbinden auslöst (FR-0226).
 enum AutoConnectSource {
-  /// „Lauf vorbereiten“ ([SensorManager.connectKnown]).
+  /// „Lauf vorbereiten“ ([SensorManager.connectForRun]).
   runFlow,
 
   /// Einstieg der Tagesmessung ([SensorManager.connectBestKnown]).
@@ -147,6 +147,22 @@ class SensorManager extends ChangeNotifier {
   final _runs = <RunHeartRate>[];
 
   KnownDeviceStore? _store;
+  SettingsStore? _settings;
+
+  /// Gespeicherte Wahl des Pulssensors für den Lauf (FR-0227); `null` =
+  /// „Automatisch“.
+  String? _runDevice;
+
+  /// Laufende Suche von „Automatisch“ (FR-0227).
+  _RunSearch? _search;
+
+  /// „Automatisch“ sucht oder beginnt gerade den einen Versuch.
+  bool _runSearching = false;
+
+  /// Zählt Abbrüche von [connectForRun] (Wahl, Suche von Hand, Verbinden von
+  /// Hand, Schließen der Seite); ein Lauf, der vorher begann, endet still.
+  int _runGen = 0;
+  Future<void>? _runTask;
   List<KnownDevice> _known = const [];
   final _found = <String, String?>{};
   final _conns = <String, _Conn>{};
@@ -226,7 +242,8 @@ class SensorManager extends ChangeNotifier {
       return SensorConnectionStatus.connected;
     }
     if (_bluetoothOff && _hasHold) return SensorConnectionStatus.bluetoothOff;
-    if (states.contains(SensorLinkState.connecting) ||
+    if (_runSearching ||
+        states.contains(SensorLinkState.connecting) ||
         states.contains(SensorLinkState.reconnecting)) {
       return SensorConnectionStatus.connecting;
     }
@@ -275,11 +292,73 @@ class SensorManager extends ChangeNotifier {
     );
   }
 
-  /// Bindet den Speicher an und lädt bekannte Geräte und Bevorzugung. Der
-  /// Sensor bleibt unberührt.
-  Future<void> attachStore(KnownDeviceStore store) async {
+  /// Bindet den Speicher an und lädt bekannte Geräte und Bevorzugung, mit
+  /// [settings] auch die Wahl des Pulssensors für den Lauf (FR-0227). Der
+  /// Sensor bleibt unberührt (ADR-0006 Punkt 3).
+  Future<void> attachStore(
+    KnownDeviceStore store, {
+    SettingsStore? settings,
+  }) async {
     _store = store;
+    if (settings != null) {
+      _settings = settings;
+      String? value;
+      try {
+        value = await settings.get(SettingKeys.runSensorDevice);
+      } catch (_) {
+        // Nicht lesbar: „Automatisch“.
+      }
+      if (_disposed) return;
+      _runDevice = (value == null || value.isEmpty) ? null : value;
+    }
     await reloadKnown();
+  }
+
+  /// Gewählter Pulssensor für den Lauf (FR-0227); `null` = „Automatisch“.
+  /// Gilt nur, solange das Gerät gespeichert ist.
+  String? get runDevice {
+    final id = _runDevice;
+    if (id == null || !_known.any((k) => k.deviceId == id)) return null;
+    return id;
+  }
+
+  /// Speichert die Wahl des Pulssensors für den Lauf (`null` = „Automatisch“)
+  /// und wendet sie sofort an (FR-0227): Ein bestimmtes Gerät wird als
+  /// einziges verbunden, andere werden getrennt; bei „Automatisch“ bleibt ein
+  /// verbundenes gespeichertes Gerät, sonst startet die Suche. Während einer
+  /// offenen Aufzeichnung wird nur gespeichert (FR-0018, FR-0019).
+  Future<void> chooseRunDevice(String? id) async {
+    if (_disposed) return;
+    final value = (id == null || id.isEmpty) ? null : id;
+    _runDevice = value;
+    final apply = _runs.isEmpty;
+    if (apply) _stopRunSearch();
+    _notify();
+    await _writeRunDevice(value);
+    if (!apply || _disposed || _runs.isNotEmpty) return;
+    // Ein laufendes „Automatisch“ endet jetzt (abgebrochen); erst danach
+    // gilt die neue Wahl.
+    manualSelection();
+    final pending = _runTask;
+    if (pending != null) await pending;
+    if (_disposed || _runs.isNotEmpty) return;
+    await connectForRun();
+  }
+
+  /// Schreibt die Wahl; ein Fehler bleibt still (wie [_markUsed]), die Wahl
+  /// gilt dann bis zum Neustart.
+  Future<void> _writeRunDevice(String? id) async {
+    final settings = _settings;
+    if (settings == null) return;
+    try {
+      await settings.set(
+        SettingKeys.runSensorDevice,
+        id ?? '',
+        at: clock.now(),
+      );
+    } catch (_) {
+      // Still, siehe oben.
+    }
   }
 
   Future<void> reloadKnown() async {
@@ -288,6 +367,12 @@ class SensorManager extends ChangeNotifier {
     final list = await store.list();
     if (_disposed) return;
     _known = list;
+    // Gewähltes Gerät gelöscht: wieder „Automatisch“ (FR-0227).
+    final chosen = _runDevice;
+    if (chosen != null && !list.any((k) => k.deviceId == chosen)) {
+      _runDevice = null;
+      unawaited(_writeRunDevice(null));
+    }
     // Gerät ohne Eintrag (Speicher gelöscht): trennen und nicht neu verbinden.
     // Ein Gerät, das gerade erst verbindet (noch ohne Abo), ist ausgenommen.
     for (final id in _conns.keys.toList()) {
@@ -308,6 +393,8 @@ class SensorManager extends ChangeNotifier {
   /// in [problem]), dann liest es Bluetooth: Ist es aus, beginnt keine Suche
   /// und der Stand ist [SensorConnectionStatus.bluetoothOff] (FR-0226).
   Future<void> startScan() async {
+    // Die Suche von Hand hat Vorrang vor „Automatisch“ (eine Suche je App).
+    _stopRunSearch();
     if (_scanning || _scanStarting) return;
     _scanStarting = true;
     _problem = null;
@@ -421,6 +508,7 @@ class SensorManager extends ChangeNotifier {
   /// verfällt deren zurückgehaltener automatischer Versuch.
   void releaseAutoConnect(AutoConnectSource source) {
     if (_runs.isNotEmpty) return;
+    if (source == AutoConnectSource.runFlow) _stopRunSearch();
     if (_heldAuto.remove(source)) _notify();
   }
 
@@ -450,7 +538,7 @@ class SensorManager extends ChangeNotifier {
     _notify();
     for (final a in autos) {
       unawaited(switch (a) {
-        AutoConnectSource.runFlow => connectKnown(),
+        AutoConnectSource.runFlow => connectForRun(),
         AutoConnectSource.morning => connectBestKnown(),
       });
     }
@@ -463,6 +551,11 @@ class SensorManager extends ChangeNotifier {
     if (_scanning) {
       _stopScanState();
       _scanHeld = true;
+    }
+    final search = _search;
+    if (search != null) {
+      _heldAuto.add(AutoConnectSource.runFlow);
+      _endSearch(search, _SearchEnd.bluetoothOff);
     }
     _conns.forEach((id, c) {
       if (c.state == SensorLinkState.idle) return;
@@ -505,6 +598,7 @@ class SensorManager extends ChangeNotifier {
         !_disposed &&
         b != null &&
         (_scanning ||
+            _search != null ||
             _hasHold ||
             _conns.values.any((c) => c.state != SensorLinkState.idle));
     if (need) {
@@ -553,76 +647,223 @@ class SensorManager extends ChangeNotifier {
 
   bool _autoConnecting = false;
 
-  /// Verbindet bekannte, nicht verbundene Geräte, aber nur, wenn die
-  /// Bluetooth-Rechte schon erteilt sind und Bluetooth an ist (Auftrag Teil E,
-  /// beim Öffnen des Lauf-Bildschirms). Das bevorzugte Gerät kommt zuerst; die
-  /// übrigen werden erst verbunden, wenn dessen Versuch endet (verbunden,
-  /// gescheitert oder abgebrochen) oder eine manuelle Quellenwahl ihn
-  /// ablöst ([manualSelection]). So bekommt ein Lauf, der währenddessen
-  /// startet, kein anderes Gerät aus diesem Auto-Verbinden als Quelle und
-  /// wechselt nie (FR-0019). Ohne bevorzugtes Gerät werden alle wie bisher
-  /// nacheinander gestartet. Fragt nie nach Rechten, setzt bei einem
-  /// gescheiterten Erstversuch keinen Hinweis (auch einen bestehenden löscht es
-  /// nicht) und wirft nie: ohne Rechte oder mit Bluetooth aus passiert nichts.
-  /// Die Neuverbinden-Regeln gelten danach wie bei manuellem Verbinden; nach
-  /// einem späteren Abbruch des bevorzugten Geräts werden die übrigen nicht
-  /// nachträglich automatisch verbunden.
-  Future<void> connectKnown() async {
-    if (_autoConnecting || _disposed || _known.isEmpty) return;
+  /// Verbindet beim Öffnen von „Lauf vorbereiten“ und bei „Erneut
+  /// versuchen“ höchstens ein gespeichertes Gerät nach der Wahl [runDevice]
+  /// (FR-0227), aber nur, wenn die Bluetooth-Rechte schon erteilt sind und
+  /// Bluetooth an ist (FR-0226); bei Bluetooth aus wird der Auslöser
+  /// zurückgehalten und nach dem Einschalten nachgeholt.
+  ///
+  /// Bestimmtes Gerät: nur dieses, ohne Suche, still, Frist PAR-250; andere
+  /// Geräte werden ohne offene Aufzeichnung getrennt. „Automatisch“: Ist ein
+  /// gespeichertes Gerät verbunden, bleibt es; sonst sucht es kurz
+  /// ([runSensorSearchDeadline]) und verbindet das erste gefundene der
+  /// Reihenfolge ([runOrder]), wartet dabei höchstens [runSensorSearchWait]
+  /// auf ein früheres. Fragt nie nach Rechten, setzt keinen Hinweis
+  /// ([problem]) und wirft nie. Läuft schon ein Auto-Verbinden, passiert
+  /// nichts.
+  Future<void> connectForRun() {
+    if (_autoConnecting || _disposed || _known.isEmpty) return Future.value();
+    final task = _connectForRun();
+    _runTask = task;
+    return task.whenComplete(() {
+      if (identical(_runTask, task)) _runTask = null;
+    });
+  }
+
+  Future<void> _connectForRun() async {
     _autoConnecting = true;
+    final gen = _runGen;
+    bool stale() => _disposed || gen != _runGen;
     try {
       if (!await _hasPermissions()) return;
-      if (_disposed) return;
+      if (stale()) return;
       // Rechte sind da: connect darf nicht mehr nachfragen.
       _permitted = true;
       const source = AutoConnectSource.runFlow;
       _heldAuto.remove(source);
       if (!await _bluetoothOn()) {
-        _holdAuto(source);
+        if (!stale()) _holdAuto(source);
         return;
       }
-      if (_disposed) return;
-      final all = List.of(_known);
-      for (final k in [
-        ...all.where((k) => k.isPreferred),
-        ...all.where((k) => !k.isPreferred),
-      ]) {
-        // Bluetooth ging währenddessen aus: alles wartet auf das Einschalten.
-        if (_heldAuto.contains(source)) return;
-        final c = _conns[k.deviceId];
-        if (c != null && c.hold != null) continue;
-        if (c != null && c.state != SensorLinkState.idle) {
-          // Das bevorzugte Gerät verbindet gerade (z. B. kurz vorher von Hand):
-          // dessen Versuch abwarten. Ist es schon verbunden oder im
-          // Neuverbinden nach einem Abbruch (Zyklus ohne Ende), warten die
-          // übrigen nicht.
-          if (k.isPreferred && c.state == SensorLinkState.connecting) {
-            await _awaitAttempt(k.deviceId);
-          }
-          continue;
-        }
-        if (_disposed) return;
-        // Währenddessen vergessen (Löschen): nicht wieder anlegen.
-        if (!_known.any((x) => x.deviceId == k.deviceId)) continue;
-        // Je Gerät abgesichert: ein werfendes Gerät stoppt die übrigen nicht.
-        try {
-          await _connect(
-            k.deviceId,
-            name: k.displayName,
-            silent: true,
-            source: source,
-            bluetoothChecked: true,
-          );
-          if (k.isPreferred) await _awaitAttempt(k.deviceId);
-        } catch (_) {
-          // Stilles Verbinden: Fehler zeigt höchstens die Verwaltung.
-        }
-      }
+      if (stale()) return;
+      final fixed = runDevice;
+      if (fixed != null) return await _connectFixed(fixed);
+      await _connectAutomatic(gen);
     } catch (_) {
       // Stilles Verbinden: Fehler zeigt höchstens die Verwaltung.
     } finally {
       _autoConnecting = false;
+      if (_runSearching) {
+        _runSearching = false;
+        _notify();
+      }
     }
+  }
+
+  /// Feste Wahl (FR-0227): andere Geräte ohne offene Aufzeichnung trennen,
+  /// dann nur [id] verbinden, falls es nicht schon verbindet.
+  Future<void> _connectFixed(String id) async {
+    if (_runs.isEmpty) {
+      for (final other in _conns.keys.toList()) {
+        if (other != id) disconnect(other);
+      }
+    }
+    final c = _conns[id];
+    if (c != null && (c.state != SensorLinkState.idle || c.starting)) return;
+    final k = _known.firstWhere((x) => x.deviceId == id);
+    await _connect(
+      id,
+      name: k.displayName,
+      silent: true,
+      source: AutoConnectSource.runFlow,
+      bluetoothChecked: true,
+    );
+  }
+
+  /// „Automatisch“ (FR-0227): kurze Suche, dann genau ein Versuch.
+  Future<void> _connectAutomatic(int gen) async {
+    bool stale() => _disposed || gen != _runGen;
+    bool knownLive(Set<SensorLinkState> states) => _known.any((k) {
+      final c = _conns[k.deviceId];
+      return c != null && states.contains(c.state);
+    });
+    // Ein gespeichertes Gerät ist verbunden oder verbindet nach einem
+    // Abbruch neu: Es bleibt.
+    if (knownLive({SensorLinkState.connected, SensorLinkState.reconnecting})) {
+      return;
+    }
+    // Eins verbindet gerade (z. B. von Hand): dessen Versuch abwarten.
+    for (final e in _conns.entries.toList()) {
+      if (e.value.state == SensorLinkState.connecting) {
+        await _awaitAttempt(e.key);
+        if (stale() || _anyLinkActive) return;
+      }
+    }
+    if (stale() || _anyLinkActive) return;
+    // Die Suche der Sensorverwaltung hat Vorrang (eine Suche je App).
+    if (_scanning || _scanStarting) return;
+    final order = runOrder;
+    if (order.isEmpty) return;
+    _notFound = false;
+    _runSearching = true;
+    final search = _RunSearch({
+      for (var i = 0; i < order.length; i++) order[i].deviceId: i,
+    });
+    _search = search;
+    _notify();
+    search.deadline = Timer(runSensorSearchDeadline, () {
+      _endSearch(
+        search,
+        search.best != null ? _SearchEnd.found : _SearchEnd.notFound,
+      );
+    });
+    try {
+      search.sub = sensor.scan().listen(
+        (d) => _onSearchFound(search, d.id),
+        onError: (Object _) => _endSearch(search, _searchStopped(search)),
+        onDone: () => _endSearch(search, _searchStopped(search)),
+      );
+    } catch (_) {
+      _endSearch(search, _SearchEnd.failed);
+    }
+    final (end, best) = await search.done.future;
+    if (stale()) return;
+    String? target;
+    switch (end) {
+      case _SearchEnd.found:
+        target = best;
+      case _SearchEnd.notFound:
+        _notFound = true;
+        _runSearching = false;
+        _notify();
+        return;
+      case _SearchEnd.failed:
+        // Keine Suche möglich: direkt das erste Gerät, wenn Bluetooth an ist.
+        if (!await _bluetoothOn()) {
+          if (!stale()) _holdAuto(AutoConnectSource.runFlow);
+          return;
+        }
+        if (stale()) return;
+        target = order.first.deviceId;
+      case _SearchEnd.stopped:
+      case _SearchEnd.bluetoothOff:
+        return;
+    }
+    if (target == null) return;
+    // Währenddessen vergessen (Löschen): nicht wieder anlegen.
+    final k = _known.where((x) => x.deviceId == target).firstOrNull;
+    if (k == null) return;
+    await _connect(
+      k.deviceId,
+      name: k.displayName,
+      silent: true,
+      exclusive: true,
+      source: AutoConnectSource.runFlow,
+      bluetoothChecked: true,
+    );
+  }
+
+  /// Ende des Stroms der Suche (Fehler oder vorzeitig): mit Fund verbinden,
+  /// sonst ist keine Suche möglich.
+  _SearchEnd _searchStopped(_RunSearch s) =>
+      s.best != null ? _SearchEnd.found : _SearchEnd.failed;
+
+  void _onSearchFound(_RunSearch s, String id) {
+    if (s.done.isCompleted) return;
+    final rank = s.rank[id];
+    // Nicht gespeichert: ignorieren.
+    if (rank == null) return;
+    final best = s.best;
+    if (best == null || rank < s.rank[best]!) s.best = id;
+    if (rank == 0) return _endSearch(s, _SearchEnd.found);
+    // Ein späteres Gerät: höchstens PAR-256 auf ein früheres warten.
+    s.wait ??= Timer(
+      runSensorSearchWait,
+      () => _endSearch(s, _SearchEnd.found),
+    );
+  }
+
+  void _endSearch(_RunSearch s, _SearchEnd end) {
+    if (s.done.isCompleted) return;
+    s.deadline?.cancel();
+    s.wait?.cancel();
+    unawaited(s.sub?.cancel());
+    s.sub = null;
+    if (identical(_search, s)) _search = null;
+    if (end != _SearchEnd.found && end != _SearchEnd.failed) {
+      _runSearching = false;
+    }
+    s.done.complete((end, s.best));
+    _notify();
+  }
+
+  /// Beendet ein laufendes „Automatisch“ still (kein „nicht gefunden“).
+  void _stopRunSearch() {
+    _runGen++;
+    final s = _search;
+    if (s != null) _endSearch(s, _SearchEnd.stopped);
+    if (_runSearching) {
+      _runSearching = false;
+      _notify();
+    }
+  }
+
+  /// Reihenfolge von „Automatisch“ (FR-0227): das bevorzugte Gerät
+  /// (FR-0014), dann die übrigen nach der letzten erfolgreichen Verbindung
+  /// (jüngste zuerst), dann Geräte ohne Verbindung nach dem Hinzufügen
+  /// (neueste zuerst).
+  @visibleForTesting
+  List<KnownDevice> get runOrder {
+    final rest = _known.where((k) => !k.isPreferred).toList()
+      ..sort((a, b) {
+        final ta = a.lastUsedAt;
+        final tb = b.lastUsedAt;
+        if (ta != null && tb != null) return tb.compareTo(ta);
+        if (ta != null) return -1;
+        if (tb != null) return 1;
+        return b.addedAt.compareTo(a.addedAt);
+      });
+    return [..._known.where((k) => k.isPreferred), ...rest];
   }
 
   /// Verbindet beim Öffnen der Morgenmessung genau ein bekanntes Gerät, ohne
@@ -752,9 +993,12 @@ class SensorManager extends ChangeNotifier {
     }
   }
 
-  /// Merkt das Gerät als bekannt (FR-0013) und verbindet es.
-  Future<void> connect(String id, {String? name}) =>
-      _connect(id, name: name, silent: false);
+  /// Merkt das Gerät als bekannt (FR-0013) und verbindet es. Eine laufende
+  /// Suche von „Automatisch“ endet still (FR-0227).
+  Future<void> connect(String id, {String? name}) {
+    _stopRunSearch();
+    return _connect(id, name: name, silent: false);
+  }
 
   /// Reihenfolge: Rechte, Speicher, Bluetooth (FR-0226), erst dann
   /// „verbindet“ und Frist PAR-250. Bei ausgeschaltetem Bluetooth wartet der
@@ -1041,6 +1285,8 @@ class SensorManager extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     manualSelection();
+    final search = _search;
+    if (search != null) _endSearch(search, _SearchEnd.stopped);
     _scanSub?.cancel();
     _bluetoothSub?.cancel();
     _bluetoothSub = null;
@@ -1090,3 +1336,38 @@ class _Conn {
 
 /// Art eines auf Bluetooth wartenden Versuchs.
 enum _Hold { manual, reconnect }
+
+/// Wie die Suche von „Automatisch“ endete.
+enum _SearchEnd {
+  /// Ein gespeichertes Gerät gefunden ([_RunSearch.best]).
+  found,
+
+  /// Frist PAR-250 ohne gespeichertes Gerät.
+  notFound,
+
+  /// Fehler oder vorzeitiges Ende des Stroms ohne Fund.
+  failed,
+
+  /// Still beendet (Wahl, Suche oder Verbinden von Hand, Seite geschlossen).
+  stopped,
+
+  /// Bluetooth ging aus; der Auslöser ist zurückgehalten.
+  bluetoothOff,
+}
+
+/// Laufende Suche von „Automatisch“ (FR-0227).
+class _RunSearch {
+  _RunSearch(this.rank);
+
+  /// Platz jedes gespeicherten Geräts in der Reihenfolge, 0 = erstes.
+  final Map<String, int> rank;
+  final done = Completer<(_SearchEnd, String?)>();
+  StreamSubscription<HeartRateDevice>? sub;
+  Timer? deadline;
+
+  /// Wartezeit PAR-256 ab dem ersten Fund eines späteren Geräts.
+  Timer? wait;
+
+  /// Frühestes gefundenes Gerät der Reihenfolge.
+  String? best;
+}

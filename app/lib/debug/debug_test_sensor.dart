@@ -89,12 +89,40 @@ class DebugTestSensor implements HeartRateSensor, BluetoothSwitch {
   /// Pulsverlauf je Gerät; einfacher Anstieg und Abfall um [base].
   final _base = <String, int>{'fake-gurt-1': 120, 'fake-gurt-2': 135};
 
+  /// Takt, in dem eine offene Suche nach neu erreichbaren Geräten schaut.
+  static const scanPoll = Duration(milliseconds: 200);
+
+  /// Meldet jedes erreichbare Gerät (nicht in [unreachable], Bluetooth an)
+  /// einmal und bleibt offen, bis die Suche beendet wird; ein Gerät, das
+  /// währenddessen erreichbar wird, meldet sie dann (wie die Suche des
+  /// Adapters nach Werbepaketen).
   @override
-  Stream<HeartRateDevice> scan() async* {
-    for (final e in devices.entries) {
-      yield HeartRateDevice(id: e.key, name: e.value);
-      await Future<void>.delayed(const Duration(milliseconds: 200));
+  Stream<HeartRateDevice> scan() {
+    final reported = <String>{};
+    Timer? poll;
+    StreamSubscription<bool>? power;
+    late final StreamController<HeartRateDevice> c;
+    void report() {
+      if (!_bluetoothOn || c.isClosed) return;
+      for (final e in devices.entries) {
+        if (unreachable.contains(e.key) || reported.contains(e.key)) continue;
+        reported.add(e.key);
+        c.add(HeartRateDevice(id: e.key, name: e.value));
+      }
     }
+
+    c = StreamController<HeartRateDevice>(
+      onListen: () {
+        report();
+        poll = Timer.periodic(scanPoll, (_) => report());
+        power = _power.stream.listen((_) => report());
+      },
+      onCancel: () async {
+        poll?.cancel();
+        await power?.cancel();
+      },
+    );
+    return c.stream;
   }
 
   @override

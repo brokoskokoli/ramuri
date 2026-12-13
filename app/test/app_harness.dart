@@ -36,9 +36,42 @@ class HarnessHeartRateSensor extends FakeHeartRateSensor {
 
   final _waiting = <String, StreamController<HeartRateEvent>>{};
 
+  /// Geräte in der Nähe: Jedes einmal verbundene Gerät sendet weiter; die
+  /// Suche ([scan]) meldet sie, solange sie nicht in [unreachable] stehen.
+  final nearby = <String>{};
+
+  /// Wie oft gesucht wurde.
+  int scans = 0;
+
+  final _scans = <StreamController<HeartRateDevice>>[];
+
+  /// Meldet die erreichbaren Geräte aus [nearby] und bleibt offen; [reach]
+  /// meldet ein Gerät nach, Funde über [discover] kommen dazu.
+  @override
+  Stream<HeartRateDevice> scan() {
+    scans++;
+    late final StreamController<HeartRateDevice> c;
+    StreamSubscription<HeartRateDevice>? found;
+    c = StreamController<HeartRateDevice>(
+      onListen: () {
+        for (final id in nearby) {
+          if (!unreachable.contains(id)) c.add(HeartRateDevice(id: id));
+        }
+        found = super.scan().listen(c.add);
+        _scans.add(c);
+      },
+      onCancel: () async {
+        _scans.remove(c);
+        await found?.cancel();
+      },
+    );
+    return c.stream;
+  }
+
   @override
   Stream<HeartRateEvent> connect(String deviceId) {
     connects.add(deviceId);
+    nearby.add(deviceId);
     if (!unreachable.contains(deviceId)) return super.connect(deviceId);
     final c = StreamController<HeartRateEvent>();
     _waiting[deviceId] = c;
@@ -48,6 +81,11 @@ class HarnessHeartRateSensor extends FakeHeartRateSensor {
   /// Das Gerät wird erreichbar; ein wartender Versuch verbindet jetzt.
   void reach(String deviceId) {
     unreachable.remove(deviceId);
+    if (nearby.contains(deviceId)) {
+      for (final c in List.of(_scans)) {
+        c.add(HeartRateDevice(id: deviceId));
+      }
+    }
     final c = _waiting.remove(deviceId);
     if (c == null || !c.hasListener) return;
     final real = super.connect(deviceId);
@@ -238,7 +276,7 @@ class Device {
               }
               return lastRun = run;
             },
-            connectSensors: sensors.connectKnown,
+            connectSensors: sensors.connectForRun,
             recordingService: recordingService,
             requestNotifications: requestNotifications,
             cadence: cadence,

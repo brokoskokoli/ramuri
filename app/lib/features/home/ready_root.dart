@@ -139,9 +139,10 @@ class _ReadyRootState extends State<ReadyRoot> {
       ),
       onChanged: _changes.changed,
     );
-    // Nur der Speicher wird angebunden; der Sensor bleibt unberührt.
+    // Nur Speicher und Wahl des Pulssensors (FR-0227) werden angebunden; der
+    // Sensor bleibt unberührt (ADR-0006 Punkt 3).
     widget.sensors
-        .attachStore(widget.session.devices)
+        .attachStore(widget.session.devices, settings: widget.session.settings)
         .catchError((Object _) {});
     _recovery = RunRecovery(
       clock: widget.clock,

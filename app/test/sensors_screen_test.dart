@@ -306,7 +306,7 @@ void main() {
     ) async {
       final s = _Screen(bluetoothOn: false);
       await s.open(t, known: ['g1']);
-      await s.manager.connectKnown();
+      await s.manager.connectForRun();
       await t.pump();
       expect(find.text(_btOff), findsOneWidget);
       expect(find.byKey(_enable), findsOneWidget);
