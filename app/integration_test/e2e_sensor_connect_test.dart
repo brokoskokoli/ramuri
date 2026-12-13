@@ -10,10 +10,11 @@
 //   4. Gurt 1 verbunden, Abbruch ohne Lauf und nicht erreichbar: nach der Frist
 //      „Nicht verbunden“ mit „nicht gefunden“.
 //   5. Lauf vorbereiten mit gespeicherten Gurten und Bluetooth aus: Zeile
-//      „Pulssensor“ „Bluetooth aus“, start_sensor_bluetooth → „Verbunden“.
+//      „Pulssensor“ „Bluetooth aus“, start_sensor_bluetooth → „Automatisch“
+//      sucht kurz und verbindet genau einen Gurt, „Verbunden“ (FR-0227).
 //   6. Lauf vorbereiten, Gurte nicht erreichbar: „Verbinde …“, nach der Frist
-//      „Nicht gefunden“; start_sensor_retry bei erreichbaren Gurten →
-//      „Verbunden“.
+//      der Suche „Nicht gefunden“; start_sensor_retry bei erreichbaren Gurten
+//      → „Verbunden“ mit genau einem Gurt.
 //   7. Laufender Lauf, Bluetooth aus: Chip „Bluetooth aus“ und
 //      run_bluetooth_enable; einschalten → wieder Pulswerte; Lauf beenden und
 //      speichern (FR-0210, FR-0036).
@@ -152,8 +153,9 @@ Future<void> _flow(WidgetTester t) async {
   await back(t);
 
   step('SENSOR S5 lauf vorbereiten bluetooth aus');
-  // Beide Gurte sind gespeichert und getrennt; das Öffnen verbindet sie
-  // (connectKnown), bei ausgeschaltetem Bluetooth wird zurückgehalten.
+  // Beide Gurte sind gespeichert und getrennt; das Öffnen sucht bei
+  // „Automatisch“ und verbindet genau einen (connectForRun, FR-0227), bei
+  // ausgeschaltetem Bluetooth wird zurückgehalten.
   expect(w.deps.sensors.connectedIds, isEmpty);
   w.sensor.bluetoothOn = false;
   await openStartPage(t);
@@ -173,6 +175,7 @@ Future<void> _flow(WidgetTester t) async {
   );
   expect(w.sensor.bluetoothOn, isTrue);
   expect(has('start_sensor_pair'), isTrue);
+  expect(w.deps.sensors.connectedIds, hasLength(1));
   await back(t);
 
   step('SENSOR S6 lauf vorbereiten nicht gefunden');
@@ -202,6 +205,7 @@ Future<void> _flow(WidgetTester t) async {
     () => _sensorRowSays(l10n, l10n.startSensorConnected),
     'Pulssensor: Verbunden nach Erneut versuchen',
   );
+  expect(w.deps.sensors.connectedIds, hasLength(1));
   await back(t);
 
   step('SENSOR S7 lauf bluetooth aus');
