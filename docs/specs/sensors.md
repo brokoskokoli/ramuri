@@ -4,7 +4,7 @@ title: Sensoren und Fitnessgeräte
 status: Teilweise Approved
 owner: TBD
 source_refs: [SRC-001]
-related_requirements: [FR-0007, FR-0008, FR-0009, FR-0010, FR-0011, FR-0012, FR-0013, FR-0014, FR-0015, FR-0016, FR-0017, FR-0018, FR-0019, FR-0020, FR-0021, FR-0213, FR-0226]
+related_requirements: [FR-0007, FR-0008, FR-0009, FR-0010, FR-0011, FR-0012, FR-0013, FR-0014, FR-0015, FR-0016, FR-0017, FR-0018, FR-0019, FR-0020, FR-0021, FR-0213, FR-0226, FR-0227]
 ---
 
 # Sensoren und Fitnessgeräte
@@ -92,7 +92,7 @@ Der Nutzer kann mehrere bekannte Geräte speichern.
 ### FR-0014 — Bevorzugtes Gerät festlegen
 - **Status:** Approved | **Phase:** 1
 - **Quelle:** SRC-001 §3.2, Z. 89
-- **Verwandt:** FR-0019
+- **Verwandt:** FR-0019, FR-0227
 
 Der Nutzer kann ein bevorzugtes Gerät festlegen.
 
@@ -165,9 +165,9 @@ Die App dokumentiert, von welchem Gerät die Messwerte stammen.
 ### FR-0226 — Bluetooth-Zustand prüfen und Verbindungsversuch begrenzen
 - **Status:** Approved | **Phase:** 1
 - **Quelle:** SRC-003 (Maintainer 2026-12-04)
-- **Verwandt:** FR-0011, FR-0012, FR-0017, FR-0210, FR-0221, PAR-250, OQ-0064
+- **Verwandt:** FR-0011, FR-0012, FR-0017, FR-0210, FR-0221, FR-0227, PAR-250, OQ-0064
 
-Vor jeder Gerätesuche und vor jedem Verbindungsversuch prüft die App, ob Bluetooth eingeschaltet ist. Das gilt für das Verbinden und Suchen von Hand in der Sensorverwaltung, für das automatische Verbinden bekannter Geräte beim Öffnen von „Lauf vorbereiten“ und der Tagesmessung und für das Neuverbinden nach einem Abbruch. Ist Bluetooth ausgeschaltet, beginnt die App weder Suche noch Versuch und zeigt statt „Verbindung wird aufgebaut“ den Hinweis „Bluetooth ist ausgeschaltet. Schalte Bluetooth ein, um den Pulssensor zu verbinden.“ mit dem Knopf „Bluetooth einschalten“. Ein Verbindungsversuch endet spätestens nach der Frist PAR-250; danach zeigt die App „Der Pulssensor wurde nicht gefunden. Prüfe, ob er angelegt und in der Nähe ist, und versuche es erneut.“
+Vor jeder Gerätesuche und vor jedem Verbindungsversuch prüft die App, ob Bluetooth eingeschaltet ist. Das gilt für das Verbinden und Suchen von Hand in der Sensorverwaltung, für das automatische Verbinden beim Öffnen von „Lauf vorbereiten“ (FR-0227) und der Tagesmessung und für das Neuverbinden nach einem Abbruch. Ist Bluetooth ausgeschaltet, beginnt die App weder Suche noch Versuch und zeigt statt „Verbindung wird aufgebaut“ den Hinweis „Bluetooth ist ausgeschaltet. Schalte Bluetooth ein, um den Pulssensor zu verbinden.“ mit dem Knopf „Bluetooth einschalten“. Ein Verbindungsversuch endet spätestens nach der Frist PAR-250; danach zeigt die App „Der Pulssensor wurde nicht gefunden. Prüfe, ob er angelegt und in der Nähe ist, und versuche es erneut.“
 
 **Festlegungen:**
 - Von Hand kommt zuerst die Bluetooth-Berechtigung (ADR-0006 Punkt 3), dann die Prüfung. Automatisch wird nur geprüft und verbunden, wenn ein Gerät gespeichert und die Berechtigung schon erteilt ist; sonst bleibt die Anzeige unverändert.
@@ -177,6 +177,7 @@ Vor jeder Gerätesuche und vor jedem Verbindungsversuch prüft die App, ob Bluet
 - Der zurückgehaltene Versuch verfällt, wenn der Nutzer das Gerät trennt oder löscht, beim automatischen Verbinden außerdem, wenn die auslösende Seite ohne laufende Aufzeichnung geschlossen wird.
 - Nach „nicht gefunden“ bleibt das Gerät gespeichert. Einen neuen Versuch gibt es erst durch den Nutzer oder beim nächsten Öffnen von „Lauf vorbereiten“ bzw. der Tagesmessung.
 - Scheitert ein Versuch vor der Frist aus anderem Grund, bleibt es beim bisherigen Hinweis.
+- Die Suche von „Automatisch“ (FR-0227) zählt als Versuch: Sie endet spätestens nach PAR-250 und zeigt bis dahin „verbindet“.
 
 **Anzeige:** Den Stand des Verbindens – verbunden, Bluetooth aus, verbindet, nicht gefunden – zeigen außer der Sensorverwaltung auch die Gurtzeile der Tagesmessung, die Zeile „Pulssensor“ auf „Lauf vorbereiten“ (FR-0210) und der Sensorstatus im laufenden Lauf. Bei „Bluetooth aus“ steht dort „Bluetooth einschalten“, bei „nicht gefunden“ in der Tagesmessung und auf „Lauf vorbereiten“ „Erneut versuchen“; das startet denselben Versuch wie das Öffnen der Seite. Im laufenden Lauf gibt es „nicht gefunden“ nicht, weil die App dort ohne Frist neu verbindet (FR-0017). Tagesmessung und Lauf sind in jedem Stand ohne Sensor möglich (FR-0035); nur die andere Sportart bleibt ohne verbundenen Sensor gesperrt (FR-0221).
 
@@ -188,6 +189,27 @@ Vor jeder Gerätesuche und vor jedem Verbindungsversuch prüft die App, ob Bluet
 - [ ] Bei ausgeschaltetem Bluetooth zeigen Tagesmessung und „Lauf vorbereiten“ mit gespeichertem Gerät „Bluetooth aus“ mit „Bluetooth einschalten“ statt „verbinde …“; nach dem Einschalten verbindet die App von selbst.
 - [ ] Ist das Gerät nicht erreichbar, zeigen beide nach der Frist PAR-250 „nicht gefunden“ mit „Erneut versuchen“.
 - [ ] Wird Bluetooth während eines Laufs ausgeschaltet, zeigt der Sensorstatus „Bluetooth aus“; nach dem Einschalten liefert derselbe Sensor wieder Werte für diesen Lauf.
+
+### FR-0227 — Pulssensor für den Lauf wählen
+- **Status:** Approved | **Phase:** 1
+- **Quelle:** SRC-003 (Maintainer 2026-12-13)
+- **Verwandt:** FR-0013, FR-0014, FR-0019, FR-0210, FR-0226, PAR-250, PAR-256
+
+Für den Lauf gilt eine Wahl des Pulssensors: „Automatisch“ oder ein bestimmtes gespeichertes Gerät. Gewählt wird auf „Lauf vorbereiten“ (FR-0210). Die Wahl bleibt gespeichert, bis der Nutzer sie ändert; ohne Wahl gilt „Automatisch“. Beim Öffnen von „Lauf vorbereiten“ und bei „Erneut versuchen“ verbindet die App höchstens ein Gerät.
+
+**Festlegungen:**
+- „Automatisch“: Ist schon ein gespeichertes Gerät verbunden, bleibt es. Sonst sucht die App kurz nach gespeicherten Pulssensoren in der Nähe und verbindet das erste gefundene in dieser Reihenfolge: das bevorzugte Gerät (FR-0014), dann die übrigen nach der letzten erfolgreichen Verbindung, die jüngste zuerst, dann Geräte ohne Verbindung, das zuletzt hinzugefügte zuerst. Wird zuerst ein Gerät gefunden, das nicht an erster Stelle steht, wartet die App höchstens PAR-256 auf ein früheres. Geräte außer Reichweite verzögern das Verbinden nicht.
+- Findet die Suche innerhalb der Frist PAR-250 kein gespeichertes Gerät, zeigt die App „nicht gefunden“ (FR-0226). Ist keine Suche möglich, versucht die App direkt das erste Gerät der Reihenfolge.
+- Bestimmtes Gerät: Die App verbindet nur dieses Gerät, ohne Suche, auch wenn andere gespeicherte Geräte erreichbar sind, und trennt ein anderes verbundenes Gerät. Erreicht sie es nicht innerhalb PAR-250, zeigt sie „nicht gefunden“; ein anderes Gerät verbindet sie nicht.
+- Eine Änderung der Wahl wirkt sofort. Wird „Automatisch“ gewählt, bleibt ein verbundenes gespeichertes Gerät verbunden. Während einer Aufzeichnung wird nur die Wahl gespeichert; im Lauf gelten FR-0017 bis FR-0019.
+- Wird das gewählte Gerät gelöscht, gilt wieder „Automatisch“.
+- Bluetooth-Prüfung, Berechtigung und Zurückhalten bei ausgeschaltetem Bluetooth wie FR-0226. Die Tagesmessung verbindet weiter das zuletzt genutzte Gerät (FR-0226).
+
+**Akzeptanzkriterien:**
+- [ ] Mit zwei erreichbaren gespeicherten Geräten und „Automatisch“ verbindet die App nur eines, das bevorzugte bzw. zuletzt genutzte.
+- [ ] Ist nur ein späteres Gerät der Reihenfolge erreichbar, verbindet die App es spätestens PAR-256 nach seinem Fund, ohne auf die Frist der übrigen zu warten.
+- [ ] Mit einem gewählten Gerät verbindet die App nur dieses, auch wenn ein anderes gespeichertes erreichbar ist; ist es nicht erreichbar, zeigt sie nach PAR-250 „nicht gefunden“.
+- [ ] Die Wahl bleibt nach einem Neustart erhalten.
 
 ### FR-0021 — Erweiterte Sensordaten aufzeichnen
 - **Status:** Draft | **Phase:** 4
