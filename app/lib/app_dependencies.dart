@@ -250,7 +250,7 @@ class AppDependencies {
         access: MethodChannelLocationAccess(),
         location: MethodChannelLocationSource(),
         heartRateRun: sensors.beginRun,
-        connectSensors: sensors.connectKnown,
+        connectSensors: sensors.connectForRun,
         recordingService: MethodChannelRecordingService(),
         requestNotifications: requestNotificationPermission,
         cadence: MethodChannelCadenceSensor(),

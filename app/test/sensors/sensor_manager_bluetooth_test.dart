@@ -20,12 +20,20 @@ class _Sensor extends FakeHeartRateSensor {
   Duration? failAfter;
   int scans = 0;
 
+  /// Geräte in der Nähe: Jede Suche meldet sie zu Beginn, außer denen in
+  /// [unreachable].
+  final nearby = <String>{};
+
   StreamController<HeartRateDevice>? _scan;
 
   @override
   Stream<HeartRateDevice> scan() {
     scans++;
-    return (_scan = StreamController<HeartRateDevice>()).stream;
+    final c = _scan = StreamController<HeartRateDevice>();
+    for (final id in nearby) {
+      if (!unreachable.contains(id)) c.add(HeartRateDevice(id: id));
+    }
+    return c.stream;
   }
 
   /// Die laufende Suche scheitert am Adapter.
@@ -97,6 +105,7 @@ class _Rig {
     String? lastUsed,
   }) async {
     session = await storage.open(Uint8List(32));
+    sensor.nearby.addAll(known);
     for (final id in known) {
       await session.devices.upsert(
         id,
@@ -197,9 +206,9 @@ void main() {
     });
 
     for (final best in [false, true]) {
-      final name = best ? 'connectBestKnown' : 'connectKnown';
+      final name = best ? 'connectBestKnown' : 'connectForRun';
       Future<void> auto(_Rig r) =>
-          best ? r.manager.connectBestKnown() : r.manager.connectKnown();
+          best ? r.manager.connectBestKnown() : r.manager.connectForRun();
 
       testWidgets('$name, Gerät gespeichert, Recht da, Bluetooth aus: kein '
           'connect, Stand Bluetooth aus', (t) async {
@@ -357,31 +366,33 @@ void main() {
       r.manager.dispose();
     });
 
-    testWidgets('während des stillen Versuchs von connectKnown: Stand '
-        'Bluetooth aus, kein weiteres Gerät, nach dem Einschalten bevorzugtes '
-        'Gerät zuerst', (t) async {
+    testWidgets('während der Suche von „Automatisch“: Suche endet, Stand '
+        'Bluetooth aus, kein connect; nach dem Einschalten neue Suche, '
+        'bevorzugtes Gerät', (t) async {
       final bt = FakeBluetoothSwitch();
       final r = _Rig(bluetooth: bt);
       await r.open(known: ['g1', 'g2'], preferred: 'g1');
-      r.sensor.unreachable.add('g1');
-      unawaited(r.manager.connectKnown());
+      r.sensor.unreachable.addAll(['g1', 'g2']);
+      unawaited(r.manager.connectForRun());
       await t.pump(const Duration(seconds: 10));
-      expect(r.state('g1'), SensorLinkState.connecting);
-      expect(r.sensor.connects, ['g1']);
+      expect(r.sensor.scans, 1);
+      r.expectNotified(SensorConnectionStatus.connecting);
       bt.on = false;
       await t.pump();
-      expect(r.state('g1'), SensorLinkState.idle);
+      expect(r.sensor._scan!.hasListener, isFalse, reason: 'Suche beendet');
       r.expectNotified(SensorConnectionStatus.bluetoothOff);
       await t.pump(const Duration(minutes: 10));
-      expect(r.sensor.connects, ['g1'], reason: 'kein connect bei aus');
-      expect(r.state('g2'), SensorLinkState.idle);
+      expect(r.sensor.connects, isEmpty, reason: 'kein connect bei aus');
+      expect(r.sensor.scans, 1);
       r.expectNotified(SensorConnectionStatus.bluetoothOff);
-      r.sensor.unreachable.remove('g1');
+      r.sensor.unreachable.clear();
       bt.on = true;
       await t.pump();
       await t.pump();
-      expect(r.sensor.connects, ['g1', 'g1', 'g2']);
+      expect(r.sensor.scans, 2);
+      expect(r.sensor.connects, ['g1']);
       expect(r.state('g1'), SensorLinkState.connected);
+      expect(r.state('g2'), SensorLinkState.idle);
       r.expectNotified(SensorConnectionStatus.connected);
       r.manager.dispose();
     });
@@ -414,7 +425,38 @@ void main() {
       r.manager.dispose();
     });
 
-    for (final source in AutoConnectSource.values) {
+    testWidgets('runFlow: Suche scheitert vor dem Wechsel, Lesen ergibt aus: '
+        'Stand Bluetooth aus, kein connect, nach dem Einschalten neue Suche', (
+      t,
+    ) async {
+      final bt = FakeBluetoothSwitch();
+      final r = _Rig(bluetooth: bt);
+      await r.open(known: ['g1']);
+      r.sensor.unreachable.add('g1');
+      unawaited(r.manager.connectForRun());
+      await t.pump(const Duration(seconds: 5));
+      bt.setQuietly(false);
+      r.sensor.failScan();
+      await t.pump();
+      await t.pump();
+      expect(r.sensor.connects, isEmpty);
+      expect(r.manager.problem, isNull);
+      r.expectNotified(SensorConnectionStatus.bluetoothOff);
+      bt.on = false;
+      await t.pump(const Duration(minutes: 10));
+      expect(r.sensor.connects, isEmpty);
+      r.expectNotified(SensorConnectionStatus.bluetoothOff);
+      r.sensor.unreachable.remove('g1');
+      bt.on = true;
+      await t.pump();
+      await t.pump();
+      expect(r.sensor.scans, 2);
+      expect(r.sensor.connects, ['g1']);
+      r.expectNotified(SensorConnectionStatus.connected);
+      r.manager.dispose();
+    });
+
+    for (final source in [AutoConnectSource.morning]) {
       testWidgets('${source.name}: Adapter scheitert vor dem Wechsel, Lesen '
           'ergibt aus: Stand Bluetooth aus, nach dem Einschalten neuer '
           'Versuch', (t) async {
@@ -425,7 +467,7 @@ void main() {
           ..unreachable.add('g1')
           ..failAfter = const Duration(seconds: 10);
         unawaited(switch (source) {
-          AutoConnectSource.runFlow => r.manager.connectKnown(),
+          AutoConnectSource.runFlow => r.manager.connectForRun(),
           AutoConnectSource.morning => r.manager.connectBestKnown(),
         });
         await t.pump(const Duration(seconds: 5));
@@ -504,17 +546,22 @@ void main() {
       expect(bt.watched, isFalse, reason: 'nichts mehr zu beobachten');
     });
 
-    testWidgets('connectKnown: bevorzugtes Gerät zuerst', (t) async {
+    testWidgets('connectForRun: keine Suche bei aus, nach dem Einschalten '
+        'sucht „Automatisch“ von selbst und verbindet nur das bevorzugte', (
+      t,
+    ) async {
       final bt = FakeBluetoothSwitch(false);
       final r = _Rig(bluetooth: bt);
       await r.open(known: ['g1', 'g2'], preferred: 'g2');
-      await r.manager.connectKnown();
+      await r.manager.connectForRun();
       await t.pump();
+      expect(r.sensor.scans, 0);
       r.expectNotified(SensorConnectionStatus.bluetoothOff);
       bt.on = true;
       await t.pump();
       await t.pump();
-      expect(r.sensor.connects, ['g2', 'g1']);
+      expect(r.sensor.scans, 1);
+      expect(r.sensor.connects, ['g2']);
       r.expectNotified(SensorConnectionStatus.connected);
       r.manager.dispose();
     });
@@ -570,7 +617,7 @@ void main() {
 
     for (final source in AutoConnectSource.values) {
       Future<void> auto(_Rig r) => source == AutoConnectSource.runFlow
-          ? r.manager.connectKnown()
+          ? r.manager.connectForRun()
           : r.manager.connectBestKnown();
 
       testWidgets('${source.name}: Seite ohne Aufzeichnung geschlossen, kein '
@@ -625,7 +672,7 @@ void main() {
   });
 
   group('Frist PAR-250', () {
-    for (final trigger in ['connect', 'connectKnown', 'connectBestKnown']) {
+    for (final trigger in ['connect', 'connectBestKnown']) {
       testWidgets('$trigger: 29 s verbindet, 30 s „nicht gefunden“, danach '
           '10 min kein Versuch (Strom schweigt)', (t) async {
         final r = _Rig();
@@ -633,7 +680,6 @@ void main() {
         await r.open(known: ['g1']);
         final started = switch (trigger) {
           'connect' => r.manager.connect('g1'),
-          'connectKnown' => r.manager.connectKnown(),
           _ => r.manager.connectBestKnown(),
         };
         await t.pump();
@@ -654,23 +700,6 @@ void main() {
       });
     }
 
-    testWidgets('connectKnown: bevorzugtes Gerät unerreichbar, das zweite '
-        'verbindet nach spätestens 30 s', (t) async {
-      final r = _Rig();
-      r.sensor.unreachable.add('g2');
-      await r.open(known: ['g1', 'g2'], preferred: 'g2');
-      final done = r.manager.connectKnown();
-      await t.pump(_justBefore);
-      expect(r.sensor.connects, ['g2']);
-      await t.pump(_rest);
-      await done;
-      await t.pump();
-      expect(r.sensor.connects, ['g2', 'g1']);
-      expect(r.state('g1'), SensorLinkState.connected);
-      r.expectNotified(SensorConnectionStatus.connected);
-      r.manager.dispose();
-    });
-
     testWidgets('Scheitern am Adapter vor der Frist: Hinweis „fehlgeschlagen“, '
         'nicht „nicht gefunden“', (t) async {
       final r = _Rig();
@@ -687,8 +716,8 @@ void main() {
       expect(r.sensor.connects, ['g1']);
     });
 
-    testWidgets('nach „nicht gefunden“ beginnen connectBestKnown und '
-        'connectKnown einen neuen Versuch', (t) async {
+    testWidgets('nach „nicht gefunden“ beginnen connectBestKnown einen neuen '
+        'Versuch und connectForRun eine neue Suche', (t) async {
       final r = _Rig();
       r.sensor.unreachable.add('g1');
       await r.open(known: ['g1']);
@@ -702,11 +731,14 @@ void main() {
       await t.pump(_deadline);
       await best;
       r.expectNotified(SensorConnectionStatus.notFound);
-      final known = r.manager.connectKnown();
+      final known = r.manager.connectForRun();
       await t.pump();
-      expect(r.sensor.connects, ['g1', 'g1', 'g1']);
+      expect(r.sensor.scans, 1);
+      expect(r.sensor.connects, ['g1', 'g1']);
+      r.expectNotified(SensorConnectionStatus.connecting);
       await t.pump(_deadline);
       await known;
+      r.expectNotified(SensorConnectionStatus.notFound);
       r.manager.dispose();
     });
   });
