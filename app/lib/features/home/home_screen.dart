@@ -782,27 +782,35 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ],
             ),
             const SizedBox(height: 16),
-            _cards(context),
-            // Morgenmessung (FR-0215): nur wenn erreichbar (Entwicklermodus
-            // oder bestandene Validierung); sonst baut die Karte nichts.
-            MorningCard(
-              key: ValueKey('morning_card_$_morningEpoch'),
-              session: widget.session,
-              clock: widget.clock,
-              beltFactory: () => MorningBelt.of(
-                widget.sensors,
-                widget.session.settings,
-                widget.clock,
-              ),
-              // Nach Messung oder Umwahl alle Karten neu laden (Erholung,
-              // Hinweise, Plan), wie nach [_push].
-              onChanged: widget.changes.changed,
+            // Als Gruppe halten: Beim Aufheben einer Warnung schrumpft der
+            // obere Teil und die Battery erscheint weiter unten. Die Liste
+            // darf die Erholungskarte dabei nicht einzeln ausbauen.
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _cards(context),
+                // Morgenmessung (FR-0215): nur wenn erreichbar (Entwicklermodus
+                // oder bestandene Validierung); sonst baut die Karte nichts.
+                MorningCard(
+                  key: ValueKey('morning_card_$_morningEpoch'),
+                  session: widget.session,
+                  clock: widget.clock,
+                  beltFactory: () => MorningBelt.of(
+                    widget.sensors,
+                    widget.session.settings,
+                    widget.clock,
+                  ),
+                  // Nach Messung oder Umwahl alle Karten neu laden (Erholung,
+                  // Hinweise, Plan), wie nach [_push].
+                  onChanged: widget.changes.changed,
+                ),
+                // Der Zugang ist ohne Profil und ohne Freigaben offen (FR-0001,
+                // CON-0007); nur der Standort wird geprüft (FR-0195).
+                _startCard(context, l10n),
+                _legsCard(context),
+                _batteryCard(),
+              ],
             ),
-            // Der Zugang ist ohne Profil und ohne Freigaben offen (FR-0001,
-            // CON-0007); nur der Standort wird geprüft (FR-0195).
-            _startCard(context, l10n),
-            _legsCard(context),
-            _batteryCard(),
             const SizedBox(height: 16),
             FutureBuilder<_Data>(
               future: _future,
