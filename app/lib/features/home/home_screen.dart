@@ -527,19 +527,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ? () => _newStart(s.goal!)
           : null,
     );
-    final battery = shown.battery;
     final children = <Widget>[
-      if (ready &&
-          !warning &&
-          s.warning == null &&
-          battery != null &&
-          (battery.history.isNotEmpty || battery.result.factors.isNotEmpty))
-        BatteryCard(
-          data: battery,
-          restDay:
-              s.hasPlan &&
-              (unit?.kind == PlanUnitKind.rest || unit == null && _inPlan(s)),
-        ),
       if (card != null && (warning || !extended)) hintCard(!extended),
       if (extended)
         ReadinessCard(
@@ -716,6 +704,31 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return null;
   }
 
+  /// Der Laufstart bleibt auch auf kleinen Geräten direkt erreichbar.
+  Widget _batteryCard() {
+    final shown = _shownCards;
+    final battery = shown?.battery;
+    if (shown == null ||
+        battery == null ||
+        shown.plan.phase != PlanLoadPhase.ready ||
+        shown.plan.warning != null ||
+        shown.hints.card?.code == HintCode.warning ||
+        (battery.history.isEmpty && battery.result.factors.isEmpty)) {
+      return const SizedBox.shrink();
+    }
+    final plan = shown.plan;
+    final unit = plan.hasPlan ? _unitToday(plan) : null;
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: BatteryCard(
+        data: battery,
+        restDay:
+            plan.hasPlan &&
+            (unit?.kind == PlanUnitKind.rest || unit == null && _inPlan(plan)),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -789,6 +802,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             // CON-0007); nur der Standort wird geprüft (FR-0195).
             _startCard(context, l10n),
             _legsCard(context),
+            _batteryCard(),
             const SizedBox(height: 16),
             FutureBuilder<_Data>(
               future: _future,
