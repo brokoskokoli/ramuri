@@ -13,6 +13,14 @@ void main() {
       BatterySession(hoursAgo: 96.0 * i, minutes: 40, km: 6, effort: 3),
   ];
 
+  test('Abstandstag verhindert Tempo, ohne den Wert zu ändern', () {
+    final normal = estimateBattery(good, regular)!;
+    final easy = estimateBattery(good, regular, easyToday: true)!;
+    expect(normal.advice, RunAdvice.steady);
+    expect(easy.advice, RunAdvice.easy);
+    expect(easy.value, normal.value);
+  });
+
   test('Keine Schätzung ohne verwertbare Daten im Zeitfenster', () {
     expect(estimateBattery(empty, []), isNull);
     expect(

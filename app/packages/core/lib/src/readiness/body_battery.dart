@@ -47,8 +47,10 @@ class BodyBattery {
 /// sich nur auf das Abklingen dieses Abzugs, nicht auf körperliche Genesung.
 BodyBattery? estimateBattery(
   ReadinessResult day,
-  List<BatterySession> history,
-) {
+  List<BatterySession> history, {
+  bool easyToday = false,
+  bool easyTomorrow = false,
+}) {
   final recent = history
       .where((s) => s.hoursAgo >= 0 && s.hoursAgo < 28 * 24 && s.minutes > 0)
       .toList();
@@ -97,6 +99,7 @@ BodyBattery? estimateBattery(
       return RunAdvice.rest;
     }
     if (value >= 70 &&
+        !(ahead == 0 ? easyToday : easyTomorrow) &&
         regular &&
         !partial &&
         !low &&

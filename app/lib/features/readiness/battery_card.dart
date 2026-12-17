@@ -22,7 +22,9 @@ double? _zoneEffort(RunOverview run, double minutes) {
 }
 
 class BatteryData {
-  BatteryData(this.result, this.history);
+  BatteryData(this.result, this.history, this.easyToday, this.easyTomorrow);
+  final bool easyToday;
+  final bool easyTomorrow;
   final ReadinessResult result;
   final List<BatterySession> history;
 
@@ -47,16 +49,20 @@ class BatteryData {
       history.add(
         BatterySession(
           hoursAgo: age,
+          isRun: r.run.mode.isRunning,
           minutes: minutes,
           today: dayOfRun(r.run) == isoDay(today),
-          km: r.distanceMeters == null ? null : r.distanceMeters! / 1000,
+          km: !r.run.mode.isRunning || r.distanceMeters == null
+              ? null
+              : r.distanceMeters! / 1000,
           effort:
               ratings[r.run.id]?.subjective.rpe?.toDouble() ??
               _zoneEffort(r, minutes),
         ),
       );
     }
-    for (final entry in await session.manualTrainings.list()) {
+    final manual = await session.manualTrainings.list();
+    for (final entry in manual) {
       final t = entry.training;
       final days = today.difference(t.day).inDays;
       if (days < 0 || days >= 28) continue;
@@ -71,7 +77,17 @@ class BatteryData {
         ),
       );
     }
-    return BatteryData(snapshot.result, history);
+    final rest = legRestDays([for (final m in manual) m.training]);
+    final legs = session is LegFeelingStorage
+        ? await (session as LegFeelingStorage).legFeelings.legFeeling(today)
+        : null;
+    return BatteryData(
+      snapshot.result,
+      history,
+      rest.containsKey(today) ||
+          (legs != null && legs.level >= legFeelingHintLevel),
+      rest.containsKey(today.add(const Duration(days: 1))),
+    );
   }
 }
 
@@ -90,7 +106,12 @@ class BatteryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final text = Theme.of(context).textTheme;
-    final b = estimateBattery(data.result, data.history);
+    final b = estimateBattery(
+      data.result,
+      data.history,
+      easyToday: data.easyToday,
+      easyTomorrow: data.easyTomorrow,
+    );
     if (b == null && !preview) return const SizedBox.shrink();
     final factors = data.result.factors
         .map((f) => readinessFactorName(l, f.id))

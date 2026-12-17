@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:running_app/features/home/home_recovery.dart';
 import 'package:running_app/features/home/home_screen.dart';
 import 'package:running_app/features/measure/morning_trend_screen.dart';
+import 'package:running_app/features/readiness/battery_card.dart';
 import 'package:running_app/features/readiness/readiness_service.dart';
 import 'package:running_app/features/readiness/readiness_texts.dart';
 import 'package:running_app/l10n/app_localizations_de.dart';
@@ -304,6 +305,30 @@ Future<void> _seedCamera(StorageSession s, {SleepBand? todayBand}) async {
 }
 
 void main() {
+  testWidgets('Radtraining zählt zur Last, aber nicht als Lauf', (
+    tester,
+  ) async {
+    final d = Device();
+    final s = await _preopen(d);
+    final snapshot = await _service(d, s).load();
+    final ride = RunOverview(
+      run: StoredRun(
+        id: 1,
+        state: RunState.finished,
+        startedAt: _now.subtract(const Duration(minutes: 40)),
+        endedAt: _now,
+        mode: RunMode.sport,
+        sport: OtherSport.cycling,
+      ),
+      distanceMeters: 15000,
+    );
+    final data = await BatteryData.load(s, d.clock, [ride], snapshot);
+    expect(data.history.single.km, isNull);
+    final battery = estimateBattery(data.result, data.history)!;
+    expect(battery.runCount, 0);
+    expect(battery.debit, greaterThan(0));
+  });
+
   group('Dienst: Eingaben aus den Ports', () {
     testWidgets('ohne Einwilligung keine Health-Connect-Daten (SEC-0001)', (
       tester,
