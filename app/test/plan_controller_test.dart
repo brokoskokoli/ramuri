@@ -158,6 +158,58 @@ Future<void> _downgradeLast(_Env e) async {
 }
 
 void main() {
+  test(
+    'Freier Modus bleibt nach Neustart bestehen und erhält Ziel und Warnsignal',
+    () async {
+      final e = await _Env.open();
+      final plan = e.controller;
+      expect(await plan.saveGoal(_goal()), PlanActionResult.done);
+      final unit = plan.state.weekUnits.firstWhere(
+        (u) => u.kind != PlanUnitKind.rest,
+      );
+      final day = _dayText(unit.day);
+      expect(await openPlanUnitOn(e.session, day), isNotNull);
+      expect(await plan.setPaused(true), PlanActionResult.done);
+      expect(plan.paused, isTrue);
+      expect(plan.state.hasPlan, isFalse);
+      expect(plan.state.weekUnits, isEmpty);
+      expect(plan.state.goal, isNotNull);
+      expect(await openPlanUnitOn(e.session, day), isNull);
+      final run = await _finishedRun(e.session, 0);
+      expect(
+        await plan.assignRun(unit.id!, run, expectedRunId: null),
+        PlanActionResult.rejected,
+      );
+      expect(await plan.reportWarning(), PlanActionResult.done);
+      final next = _Env(e.session);
+      next.clock.set(localAt(_day(14), 12));
+      await next.controller.open();
+      expect(next.controller.paused, isTrue);
+      expect(next.controller.state.warning, isNotNull);
+      expect(next.controller.state.warningReminderDue, isTrue);
+      expect(await e.plans.history(), hasLength(1));
+      expect(await next.controller.liftWarning(), PlanActionResult.done);
+      expect(
+        await HintService(
+          session: e.session,
+          clock: next.clock,
+        ).pauseQuestion(),
+        isNull,
+      );
+      expect(await next.controller.setPaused(false), PlanActionResult.done);
+      expect(next.controller.paused, isFalse);
+      expect(next.controller.state.hasPlan, isTrue);
+      expect(next.controller.state.warning, isNull);
+      expect(
+        await HintService(
+          session: e.session,
+          clock: next.clock,
+        ).pauseQuestion(),
+        isNotNull,
+      );
+    },
+  );
+
   group('today geht an die Schreiber', () {
     test('saveGoal prüft das Zieldatum gegen heute, nicht createdAt', () async {
       final e = await _Env.open();

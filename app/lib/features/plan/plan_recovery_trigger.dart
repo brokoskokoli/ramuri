@@ -44,10 +44,10 @@ class PlanRecoveryTrigger {
     );
     bool written;
     try {
-      written = await PlanWriteQueue.of(session).run(
-        () async =>
-            (await workflow.recheckRecoveryToday())?.wasWritten ?? false,
-      );
+      written = await PlanWriteQueue.of(session).run(() async {
+        if (await isPlanPaused(session.settings)) return false;
+        return (await workflow.recheckRecoveryToday())?.wasWritten ?? false;
+      });
     } on Object {
       written = false;
     }

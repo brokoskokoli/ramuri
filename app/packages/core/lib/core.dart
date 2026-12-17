@@ -198,6 +198,7 @@ export 'src/sensors/heart_rate_parser.dart';
 export 'src/sensors/heart_rate_source_selector.dart';
 export 'src/sensors/heart_rate_sources.dart';
 export 'src/reminders/morning_reminder.dart';
+export 'src/readiness/body_battery.dart';
 export 'src/readiness/readiness_deviation.dart';
 export 'src/readiness/readiness_explanation.dart';
 export 'src/readiness/readiness_level.dart';

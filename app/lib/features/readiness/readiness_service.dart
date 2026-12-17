@@ -223,7 +223,7 @@ class ReadinessService {
         rhrOn ||
         sleepOn ||
         (release.cameraValuesAllowed && hasMorning);
-    final loadDay = extended ? await _loadDay() : null;
+    final loadDay = await _loadDay();
     final inputs = ReadinessInputs(
       today: today,
       now: now,
@@ -234,12 +234,12 @@ class ReadinessService {
       release: release,
       sleepSessions: sessions,
       sleepBand: band,
-      // Die Basisstufe braucht weder Belastung noch Befinden (kein Rechnen).
+      // Die vorläufige Body Battery berücksichtigt Training und Befinden.
       tsbPercent: readinessTsbPercent(loadDay),
-      wellbeing: extended ? await _wellbeing() : null,
+      wellbeing: await _wellbeing(),
       processing: processing,
       morningMeasurements: all,
-      loadRequested: extended,
+      loadRequested: true,
       loadDay: loadDay,
     );
     return ReadinessSnapshot(

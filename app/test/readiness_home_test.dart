@@ -541,38 +541,38 @@ void main() {
         );
       });
 
-      testWidgets('Basis: ohne Gesundheitsdaten nur Text, Stufe erkennbar', (
-        tester,
-      ) async {
-        final d = Device();
-        final s = await _preopen(d);
-        // Daten da, aber keine Einwilligung: es gibt keine Zahl.
-        await _seedHealth(s);
-        final id = await seedRun(s, _now.subtract(const Duration(days: 1)));
-        await s.subjective.save(id, RunSubjective(wellbeing: 1));
-        await _start(
-          tester,
-          d,
-          locale: locale,
-          dark: dark,
-          width: width,
-          scale: scale,
-        );
-        expect(_key('readiness_card'), findsNothing);
-        expect(_key('home_recovery_card'), findsOneWidget);
-        expect(
-          find.text(de ? 'ERHOLUNG · BASIS' : 'RECOVERY · BASIC'),
-          findsOneWidget,
-        );
-        expect(
-          _text('readiness_basis_note'),
-          de
-              ? 'Ohne Gesundheitsdaten zeigt ramuri nur Hinweise, keine Zahl '
-                    'und keinen Zustand.'
-              : 'Without health data, ramuri only shows notes, no number and '
-                    'no state.',
-        );
-      });
+      testWidgets(
+        'Basis: Trainingsschätzung ohne freigegebene Gesundheitsdaten',
+        (tester) async {
+          final d = Device();
+          final s = await _preopen(d);
+          // Keine Einwilligung: nur Training und Befinden zählen.
+          await _seedHealth(s);
+          final id = await seedRun(s, _now.subtract(const Duration(days: 1)));
+          await s.subjective.save(id, RunSubjective(wellbeing: 1));
+          await _start(
+            tester,
+            d,
+            locale: locale,
+            dark: dark,
+            width: width,
+            scale: scale,
+          );
+          expect(_key('readiness_card'), findsNothing);
+          expect(_key('home_recovery_card'), findsOneWidget);
+          expect(
+            find.text(de ? 'ERHOLUNG · BASIS' : 'RECOVERY · BASIC'),
+            findsOneWidget,
+          );
+          expect(
+            _text('readiness_basis_note'),
+            de
+                ? 'Ohne Gesundheitsdaten stützt sich die Schätzung auf dein Training.'
+                : 'Without health data, the estimate relies on training history.',
+          );
+          expect(_key('body_battery'), findsOneWidget);
+        },
+      );
     });
   }
 

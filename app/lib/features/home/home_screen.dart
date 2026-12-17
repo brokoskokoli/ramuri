@@ -29,6 +29,7 @@ import '../settings/app_settings.dart';
 import '../../ui/format/unit_format.dart';
 import '../../data_changes.dart';
 import '../readiness/readiness_card.dart';
+import '../readiness/battery_card.dart';
 import '../readiness/readiness_detail_screen.dart' show ReadinessActions;
 import '../measure/resting_measure_launcher.dart' show PpgCameraScope;
 import '../readiness/readiness_service.dart';
@@ -109,7 +110,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// der Planstand, zu dem sie gehören. Im State gehalten und erst ersetzt,
   /// wenn ein neuer Stand vollständig geladen ist ([_renewCards]); bis dahin
   /// bleiben die bisherigen Karten stehen. `null` nur vor dem ersten Laden.
-  ({HomeHints hints, ReadinessSnapshot? readiness, PlanViewState plan})?
+  ({
+    HomeHints hints,
+    ReadinessSnapshot? readiness,
+    BatteryData? battery,
+    PlanViewState plan,
+  })?
   _shownCards;
 
   /// Lauf von [_renewCards]; nur der neueste darf [_shownCards] setzen.
@@ -124,12 +130,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (hints) _hints = _loadHints();
     if (readiness) _readiness = _loadReadiness();
     final run = ++_cardsRun;
-    Future.wait<Object?>([_hints, _readiness]).then((v) {
+    Future.wait<Object?>([_hints, _readiness, _battery()]).then((v) {
       if (!mounted || run != _cardsRun) return;
       setState(() {
         _shownCards = (
           hints: v[0]! as HomeHints,
           readiness: v[1] as ReadinessSnapshot?,
+          battery: v[2] as BatteryData?,
           plan: _plan.state,
         );
       });
@@ -223,7 +230,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// lädt die Seite neu (FR-0209).
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _today != _shownDay) _reload();
+    if (state != AppLifecycleState.resumed) return;
+    if (_today != _shownDay) {
+      _reload();
+    } else {
+      setState(() => _renewCards(readiness: true));
+    }
   }
 
   Future<_Data> _load() async => _Data(
@@ -259,6 +271,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   /// Gezählte Ladeläufe der Erholung (nur für [HomeScreen.debugWrapReadiness]).
   int _readinessCalls = 0;
+
+  Future<BatteryData?> _battery() async {
+    final runs = _future;
+    try {
+      final snapshot = await _readiness;
+      if (snapshot == null) return null;
+      return await BatteryData.load(
+        widget.session,
+        widget.clock,
+        (await runs).overviews,
+        snapshot,
+      );
+    } on Object {
+      return null;
+    }
+  }
 
   Future<ReadinessSnapshot?> _loadReadiness() {
     final load = loadReadinessToday(
@@ -475,7 +503,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         unit.kind != PlanUnitKind.easy &&
         unit.runId == null;
     final card = hints.card;
-    final pause = hints.pause;
+    final pause = _plan.paused ? null : hints.pause;
     final notice = ready ? s.changeNotice : null;
     final reminder = ready && s.warning != null && s.warningReminderDue
         ? planDay(_date(_today))
@@ -491,11 +519,27 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       onEasyRun: card.action == HintAction.easyRun && canEasy && !_busy
           ? () => _easyRun(unit)
           : null,
-      onNewStart: card.action == HintAction.newStart && s.goal != null && !_busy
+      onNewStart:
+          !_plan.paused &&
+              card.action == HintAction.newStart &&
+              s.goal != null &&
+              !_busy
           ? () => _newStart(s.goal!)
           : null,
     );
+    final battery = shown.battery;
     final children = <Widget>[
+      if (ready &&
+          !warning &&
+          s.warning == null &&
+          battery != null &&
+          (battery.history.isNotEmpty || battery.result.factors.isNotEmpty))
+        BatteryCard(
+          data: battery,
+          restDay:
+              s.hasPlan &&
+              (unit?.kind == PlanUnitKind.rest || unit == null && _inPlan(s)),
+        ),
       if (card != null && (warning || !extended)) hintCard(!extended),
       if (extended)
         ReadinessCard(

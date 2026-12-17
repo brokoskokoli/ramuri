@@ -99,6 +99,42 @@ class PlanController extends ChangeNotifier {
   /// angestoßenen Aktionen jedes Plan-Controllers der Sitzung, nie parallel.
   Future<T> _serial<T>(Future<T> Function() action) => _writes.run(action);
 
+  bool _paused = false;
+  bool get paused => _paused;
+
+  /// Ein Moduswechsel löscht weder Ziel noch Einheiten. Beim Fortsetzen
+  /// prüft die App den Plan wie beim Öffnen, einschließlich Warnsignal.
+  Future<PlanActionResult> setPaused(bool value) => _act(() async {
+    final settings = session.settings;
+    if (await isPlanPaused(settings) == value) return;
+    final now = clock.now().toUtc();
+    if (value) {
+      await settings.set(SettingKeys.planStartedUnit, '', at: now);
+    } else {
+      await settings.set(
+        SettingKeys.planResumedAt,
+        now.toIso8601String(),
+        at: now,
+      );
+    }
+    await settings.set(SettingKeys.planPaused, value ? '1' : '0', at: now);
+    _lastChange = null;
+    _fresh = null;
+    if (!value) await _checkActivePlan();
+    onChanged?.call();
+  });
+
+  Future<void> _checkActivePlan() async {
+    try {
+      // Pause hat Vorrang (PAR-202): ihre Fassung gilt für diese Woche und
+      // setzt den Prüftag, die Wochenprüfung schreibt danach keine zweite.
+      await _workflow.restartIfDue(events: _events);
+      await _checkDue();
+    } on Object {
+      // Die Prüfung holt der nächste Start nach.
+    }
+  }
+
   /// Öffnen der Plan-Seite: wöchentliche Prüfung (FR-0158), falls fällig,
   /// dann laden. Fällig ist sie, wenn `plan.last_check_day` fehlt oder in
   /// einer früheren Kalenderwoche (ab Montag) liegt. Stammt die neueste
@@ -119,15 +155,11 @@ class PlanController extends ChangeNotifier {
     final lock = exclusive;
     await _serial(() async {
       _fresh = null;
-      try {
-        // Pause hat Vorrang (PAR-202): ihre Fassung gilt für diese Woche und
-        // setzt den Prüftag, die Wochenprüfung schreibt danach keine zweite.
-        await _workflow.restartIfDue(events: _events);
-        await _checkDue();
-      } on Object {
-        // Die Prüfung holt der nächste Start nach; die Seite zeigt den
-        // gespeicherten Plan.
+      if (!await _planActive()) {
+        await _load();
+        return;
       }
+      await _checkActivePlan();
       // Erst zuordnen, dann das Muster prüfen (PAR-236): Ein Lauf, dessen
       // Zuordnung erst dieses Öffnen nachholt, zählt schon jetzt.
       if (lock == null) {
@@ -136,13 +168,14 @@ class PlanController extends ChangeNotifier {
       }
       await _load();
     });
-    if (lock == null) return;
+    if (lock == null || _paused) return;
     // Sperre zuerst, dann die Schreibreihe (wie nach dem Lauf-Ende), nie
     // umgekehrt: sonst warteten beide aufeinander.
     var advanced = false;
     try {
       await lock(
         () => _serial(() async {
+          if (!await _planActive()) return;
           await _workflow.autoAssignQuietly(events: _events);
           await _workflow.advanceUnderloadQuietly();
           advanced = true;
@@ -156,9 +189,19 @@ class PlanController extends ChangeNotifier {
     // Sperre prüft das Öffnen das Muster trotzdem mit den schon zugeordneten
     // Läufen.
     await _serial(() async {
-      if (!advanced) await _workflow.advanceUnderloadQuietly();
+      if (!advanced && await _planActive()) {
+        await _workflow.advanceUnderloadQuietly();
+      }
       await _load();
     });
+  }
+
+  Future<bool> _planActive() async {
+    try {
+      return !await isPlanPaused(session.settings);
+    } on Object {
+      return false;
+    }
   }
 
   /// Lädt den Stand neu (ohne Prüfung).
@@ -216,6 +259,21 @@ class PlanController extends ChangeNotifier {
   Future<PlanViewState> _compute() async {
     final today = _today();
     final goal = await _goals.goal();
+    _paused = await isPlanPaused(session.settings);
+    if (_paused) {
+      final warning = await _warning?.read();
+      return PlanViewState.ready(
+        goal: goal,
+        version: null,
+        hints: null,
+        lastChange: null,
+        weekUnits: const [],
+        warning: warning,
+        warningReminderDue:
+            warning != null &&
+            warningReminderDue(reportedOn: warning.reportedOn, today: today),
+      );
+    }
     final history = await _plans.history();
     final version = history.isEmpty ? null : history.last;
     final units = version == null

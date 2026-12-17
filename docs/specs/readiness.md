@@ -40,6 +40,12 @@ Beispiel: „Deine Trainingsbelastung lag in den letzten sieben Tagen deutlich �
 **Akzeptanzkriterien:**
 - [ ] Ohne Wearable und ohne Gesundheitsdaten kann ein Hinweis erzeugt werden, sofern die Trainingsdaten dafür ausreichen. Auslöser und Texte folgen PAR-174 bis PAR-183.
 
+**Ergänzende Trainingsschätzung im lokalen Testbuild (Vorschlag, Body Battery v1)**
+
+Der separate Wert für die Laufentscheidung nutzt die Tagesform und einen kurzfristigen Abzug für Training. Die Regeln für die Anzeige der eigentlichen Readiness-Zahl bleiben erhalten. Ohne vollständige Tagesform nutzt die App den gewichteten Mittelwert der verfügbaren Faktoren bis maximal 65 Punkte. Liegt ausschließlich Training vor, beginnt die Rechnung bei 60 Punkten. In beiden Fällen ist die Schätzung als grob markiert und zügige Abschnitte entfallen.
+
+Für die letzten 28 Tage vergleicht die App Bewegungszeit und Strecke mit den persönlichen Medianen. Die Anstrengung folgt der eigenen Bewertung, ersatzweise den Pulszonen bei mindestens halber Abdeckung oder dem Richtwert 4 von 10. Nachgetragenes Training zählt zur Last, nur Läufe bestimmen die typische Laufdauer. Der Abzug sinkt mit einer angenommenen Halbwertszeit von 18 Stunden. Die Zeitangabe schätzt, wann höchstens acht Punkte Abzug verbleiben. Das Modell ist nicht individuell kalibriert.
+
 ### FR-0107 — Kein Anspruch auf vollständige Bestimmung
 - **Status:** Approved | **Phase:** 2
 - **Quelle:** SRC-001 §11.1, Z. 670

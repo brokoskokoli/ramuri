@@ -22,6 +22,9 @@ extension PlanAssignWorkflow on PlanWorkflowService {
     required int? expectedRunId,
     PlanWorkflowEvents events = PlanWorkflowEvents.none,
   }) async {
+    if (await session.settings.get(SettingKeys.planPaused) == '1') {
+      throw const StorageException(StorageFailure.rejected);
+    }
     final unit = await _unitById(unitId);
     if (unit == null) throw const StorageException(StorageFailure.notFound);
     if (await _assignAndRecalculate(
@@ -79,6 +82,10 @@ extension PlanAssignWorkflow on PlanWorkflowService {
     PlanWorkflowEvents events = PlanWorkflowEvents.none,
   }) async {
     final today = _today();
+    if (await session.settings.get(SettingKeys.planPaused) == '1') return 0;
+    final resumedAt = DateTime.tryParse(
+      await session.settings.get(SettingKeys.planResumedAt) ?? '',
+    );
     final from = planAutoAssignFrom(today, since: since);
     // Jede Zuordnung rechnet neu und kann Einheiten ab heute ersetzen (neue
     // Kennung): darum nach jeder Zuordnung neu lesen. Jede Runde füllt eine
@@ -100,7 +107,8 @@ extension PlanAssignWorkflow on PlanWorkflowService {
       );
       final runs = [
         for (final r in await session.runs.list())
-          if (started == null || r.startedAt.isBefore(started.since))
+          if ((resumedAt == null || !r.startedAt.isBefore(resumedAt)) &&
+              (started == null || r.startedAt.isBefore(started.since)))
             ?PlanRunCandidate.of(
               r,
               movingTime: overviews[r.id]?.summary.movingTime,
