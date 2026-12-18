@@ -42,6 +42,9 @@ class ReadinessCard extends StatelessWidget {
     final t = Theme.of(context).textTheme;
     final c = RamuriColors.of(context);
     final r = snapshot.result;
+    final stack =
+        MediaQuery.sizeOf(context).width < 380 &&
+        MediaQuery.textScalerOf(context).scale(14) > 20;
     final number = r.state == ReadinessState.number && r.value != null;
     final title = switch (r.state) {
       ReadinessState.number =>
@@ -55,7 +58,8 @@ class ReadinessCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Flex(
+            direction: stack ? Axis.vertical : Axis.horizontal,
             children: [
               Semantics(
                 label: number
@@ -67,8 +71,9 @@ class ReadinessCard extends StatelessWidget {
                   child: ReadinessRing(value: number ? r.value : null),
                 ),
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 16, height: 12),
               Expanded(
+                flex: stack ? 0 : 1,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

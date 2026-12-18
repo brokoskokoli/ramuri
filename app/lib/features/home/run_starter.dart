@@ -264,7 +264,9 @@ class RunStarter {
   /// Hat der Plan am Ortstag [day] eine Einheit (auch erledigt oder
   /// Ruhetag)? Ohne sagt die App nach einer freien Sporteinheit nichts.
   Future<bool> _hasPlanUnitOn(String day) async {
-    if (session is! PlanStorage) return false;
+    if (session is! PlanStorage || await isPlanPaused(session.settings)) {
+      return false;
+    }
     final unit = await (session as PlanStorage).plans.unitOn(
       DateTime.parse('${day}T00:00:00Z'),
     );

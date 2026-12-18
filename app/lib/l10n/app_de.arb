@@ -1,5 +1,127 @@
 {
   "@@locale": "de",
+  "batteryTitle": "Body Battery",
+  "@batteryTitle": {
+    "description": "Body Battery · Title"
+  },
+  "batteryEmpty": "Erfasse einen Lauf oder eine Tagesmessung für deinen ersten Vorschlag.",
+  "@batteryEmpty": {
+    "description": "Body Battery · Empty"
+  },
+  "batteryRestPlan": "Heute den Ruhetag beibehalten.",
+  "@batteryRestPlan": {
+    "description": "Body Battery · RestPlan"
+  },
+  "batteryRest": "Heute pausieren.",
+  "@batteryRest": {
+    "description": "Body Battery · Rest"
+  },
+  "batteryEasy": "Heute {minutes} Min. locker im Gesprächstempo, bei Bedarf mit Gehpausen.",
+  "@batteryEasy": {
+    "description": "Body Battery · Easy",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "batterySteady": "Heute {minutes} Min. laufen, davon 5 Min. zügig in der Mitte.",
+  "@batterySteady": {
+    "description": "Body Battery · Steady",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "batteryTomorrowRest": "Morgen Pause einplanen und neu einschätzen.",
+  "@batteryTomorrowRest": {
+    "description": "Body Battery · TomorrowRest"
+  },
+  "batteryTomorrowEasy": "Morgen bei ähnlicher Tagesform {minutes} Min. locker laufen.",
+  "@batteryTomorrowEasy": {
+    "description": "Body Battery · TomorrowEasy",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "batteryTomorrowSteady": "Morgen bei guter Tagesform {minutes} Min. mit 5 Min. zügig in der Mitte.",
+  "@batteryTomorrowSteady": {
+    "description": "Body Battery · TomorrowSteady",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "batteryPartial": "Grobe Schätzung · Tagesdaten unvollständig",
+  "@batteryPartial": {
+    "description": "Body Battery · Partial"
+  },
+  "batteryEstimated": "Schätzung aus Tagesform und letzter Belastung",
+  "@batteryEstimated": {
+    "description": "Body Battery · Estimated"
+  },
+  "batteryHours": "Trainingsbelastung klingt in etwa {hours} Std. weitgehend ab.",
+  "@batteryHours": {
+    "description": "Body Battery · Hours",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "batteryWhy": "Wie entsteht der Wert?",
+  "@batteryWhy": {
+    "description": "Body Battery · Why"
+  },
+  "batteryFactors": "Tageswerte aus {factors}.",
+  "@batteryFactors": {
+    "description": "Body Battery · Factors",
+    "placeholders": {
+      "factors": {
+        "type": "String"
+      }
+    }
+  },
+  "batteryHistory": "Läufe in 28 Tagen ‒ {count}. Aktueller Abzug durch Training ‒ {points} Punkte.",
+  "@batteryHistory": {
+    "description": "Body Battery · History",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "points": {
+        "type": "int"
+      }
+    }
+  },
+  "batteryMethod": "Dauer und Strecke zählen im Vergleich zu deinen üblichen Läufen. Die Anstrengung stammt aus deiner Bewertung, sonst aus Pulszonen oder einem mittleren Richtwert. Auch nachgetragenes Training zählt. Der Abzug halbiert sich im Modell alle 18 Stunden. Die Zeit bis höchstens 8 Punkte verbleiben ist eine Orientierung. Achte auf dein Befinden.",
+  "@batteryMethod": {
+    "description": "Body Battery · Method"
+  },
+  "batteryPause": "Ohne Trainingsplan laufen",
+  "@batteryPause": {
+    "description": "Body Battery · Pause"
+  },
+  "batteryResume": "Trainingsplan fortsetzen",
+  "@batteryResume": {
+    "description": "Body Battery · Resume"
+  },
+  "batteryPaused": "Dein Plan pausiert. Ziel und bisherige Einheiten bleiben gespeichert. Die Termine laufen weiter.",
+  "@batteryPaused": {
+    "description": "Body Battery · Paused"
+  },
+  "batteryIdeas": "Laufvorschläge",
+  "@batteryIdeas": {
+    "description": "Body Battery · Ideas"
+  },
+  "batteryFailed": "Vorschläge konnten nicht geladen werden.",
+  "@batteryFailed": {
+    "description": "Body Battery · Failed"
+  },
   "appTitle": "ramuri",
   "@appTitle": {
     "description": "Titel der App"
@@ -3685,7 +3807,7 @@
   "@readinessStageBasis": {"description": "WP34 Teil D1, Erholung (Karte auf Heute und Detailseite)"},
   "readinessBasisTitle": "Hinweis aus deinen Läufen",
   "@readinessBasisTitle": {"description": "WP34 Teil D1, Erholung (Karte auf Heute und Detailseite)"},
-  "readinessBasisNote": "Ohne Gesundheitsdaten zeigt ramuri nur Hinweise, keine Zahl und keinen Zustand.",
+  "readinessBasisNote": "Ohne Gesundheitsdaten stützt sich die Schätzung auf dein Training.",
   "@readinessBasisNote": {"description": "WP34 Teil D1, Erholung (Karte auf Heute und Detailseite)"},
   "readinessWhereFrom": "Woher kommt das?",
   "@readinessWhereFrom": {"description": "WP34 Teil D1, Erholung (Karte auf Heute und Detailseite)"},

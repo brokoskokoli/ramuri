@@ -2,6 +2,7 @@ import '../../ports/storage_plan.dart';
 import '../../ports/storage_settings.dart';
 import '../../ports/storage_warning.dart';
 import '../goals/training_goal.dart';
+import '../settings/display_settings.dart';
 import '../subjective/leg_feeling.dart' show LegFeeling;
 import '../subjective/manual_training.dart' show ManualTraining;
 import 'build_plan_inputs.dart' show refreshMeasuredInputs;
@@ -130,6 +131,7 @@ class WarningService {
     DateTime now,
     String reason,
   ) async {
+    if (await isPlanPaused(settings)) return const PlanRecalculation.noGoal();
     PlanInputs? inputs;
     final measure = measuredInputs;
     final goal = measure == null ? null : await plans.currentGoal();

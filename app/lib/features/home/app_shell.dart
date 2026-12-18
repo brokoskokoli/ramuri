@@ -9,6 +9,7 @@ import '../history/history_view_state.dart';
 import '../plan/plan_page_view_state.dart';
 import '../plan/plan_screen.dart';
 import '../readiness/readiness_today.dart';
+import '../readiness/battery_card.dart';
 import '../recalculation/recalculation_controller.dart';
 import '../run/run_ports.dart';
 import '../sensors/sensor_manager.dart';
@@ -116,6 +117,12 @@ class _AppShellState extends State<AppShell> {
           clock: widget.clock,
           viewState: _planState,
           recalculation: widget.recalculation,
+          loadSuggestions: (offload) => loadBatteryPreview(
+            widget.session,
+            widget.clock,
+            offload,
+            widget.recalculation.service,
+          ),
           readinessToday: planReadinessSource(
             () => loadReadinessToday(
               session: widget.session,

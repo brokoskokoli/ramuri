@@ -213,7 +213,7 @@ Future<ReminderSyncResult> syncTrainingReminders({
   required ReminderTexts texts,
 }) async {
   final s = await ReminderSettings.load(settings);
-  if (!s.enabled) {
+  if (!s.enabled || await isPlanPaused(settings)) {
     await scheduler.cancelAll();
     return ReminderSyncResult.off;
   }

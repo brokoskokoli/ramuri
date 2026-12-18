@@ -10,6 +10,7 @@ import '../plan/plan_pause.dart';
 import '../plan/plan_recovery.dart' show SettingsPlanAdaptationStore;
 import '../plan/plan_unit.dart';
 import '../calendar/run_day.dart' show dayOfRun;
+import '../settings/display_settings.dart';
 import '../settings/load_settings.dart';
 import 'hint_selection.dart';
 import 'recovery_card.dart';
@@ -43,6 +44,11 @@ class HintService implements PlanPauseSource {
     final today = DateTime.utc(local.year, local.month, local.day);
     final input = await _inputs(today);
     final selection = selectHint(input);
+    if ((selection.hint?.code == HintCode.pause ||
+            selection.hint?.code == HintCode.longPause) &&
+        await isPlanPaused(session.settings)) {
+      return const HintSelection();
+    }
     await _remember(today, selection, input.shown, now);
     return selection;
   }
@@ -55,6 +61,7 @@ class HintService implements PlanPauseSource {
   /// (PAR-202); `null`, wenn keiner fällig ist.
   @override
   Future<PauseQuestion?> pauseRestartDue() async {
+    if (await isPlanPaused(session.settings)) return null;
     final now = clock.now();
     final local = now.add(clock.utcOffsetAt(now));
     final today = DateTime.utc(local.year, local.month, local.day);
@@ -65,6 +72,7 @@ class HintService implements PlanPauseSource {
   /// `null`, wenn keine ansteht.
   @override
   Future<PauseQuestion?> newStartDue() async {
+    if (await isPlanPaused(session.settings)) return null;
     final now = clock.now();
     final local = now.add(clock.utcOffsetAt(now));
     final today = DateTime.utc(local.year, local.month, local.day);
@@ -74,6 +82,7 @@ class HintService implements PlanPauseSource {
   /// Die Pausenfrage von heute (PAR-202); `null`, wenn keine zu stellen ist.
   @override
   Future<PauseQuestion?> pauseQuestion() async {
+    if (await isPlanPaused(session.settings)) return null;
     final now = clock.now();
     final local = now.add(clock.utcOffsetAt(now));
     final today = DateTime.utc(local.year, local.month, local.day);
@@ -136,7 +145,7 @@ class HintService implements PlanPauseSource {
 
     PlanUnit? plannedToday;
     final easy = <EasyPlanFeedback>[];
-    if (s is PlanStorage) {
+    if (s is PlanStorage && !await isPlanPaused(settings)) {
       plannedToday = await (s as PlanStorage).plans.unitOn(today);
       final from = today.subtract(const Duration(days: 90));
       for (final u in await (s as PlanStorage).plans.unitsBetween(

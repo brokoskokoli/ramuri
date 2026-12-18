@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:running_app/features/home/home_recovery.dart';
 import 'package:running_app/features/home/home_screen.dart';
 import 'package:running_app/features/measure/morning_trend_screen.dart';
+import 'package:running_app/features/readiness/battery_card.dart';
 import 'package:running_app/features/readiness/readiness_service.dart';
 import 'package:running_app/features/readiness/readiness_texts.dart';
 import 'package:running_app/l10n/app_localizations_de.dart';
@@ -304,6 +305,30 @@ Future<void> _seedCamera(StorageSession s, {SleepBand? todayBand}) async {
 }
 
 void main() {
+  testWidgets('Radtraining zählt zur Last, aber nicht als Lauf', (
+    tester,
+  ) async {
+    final d = Device();
+    final s = await _preopen(d);
+    final snapshot = await _service(d, s).load();
+    final ride = RunOverview(
+      run: StoredRun(
+        id: 1,
+        state: RunState.finished,
+        startedAt: _now.subtract(const Duration(minutes: 40)),
+        endedAt: _now,
+        mode: RunMode.sport,
+        sport: OtherSport.cycling,
+      ),
+      distanceMeters: 15000,
+    );
+    final data = await BatteryData.load(s, d.clock, [ride], snapshot);
+    expect(data.history.single.km, isNull);
+    final battery = estimateBattery(data.result, data.history)!;
+    expect(battery.runCount, 0);
+    expect(battery.debit, greaterThan(0));
+  });
+
   group('Dienst: Eingaben aus den Ports', () {
     testWidgets('ohne Einwilligung keine Health-Connect-Daten (SEC-0001)', (
       tester,
@@ -541,38 +566,38 @@ void main() {
         );
       });
 
-      testWidgets('Basis: ohne Gesundheitsdaten nur Text, Stufe erkennbar', (
-        tester,
-      ) async {
-        final d = Device();
-        final s = await _preopen(d);
-        // Daten da, aber keine Einwilligung: es gibt keine Zahl.
-        await _seedHealth(s);
-        final id = await seedRun(s, _now.subtract(const Duration(days: 1)));
-        await s.subjective.save(id, RunSubjective(wellbeing: 1));
-        await _start(
-          tester,
-          d,
-          locale: locale,
-          dark: dark,
-          width: width,
-          scale: scale,
-        );
-        expect(_key('readiness_card'), findsNothing);
-        expect(_key('home_recovery_card'), findsOneWidget);
-        expect(
-          find.text(de ? 'ERHOLUNG · BASIS' : 'RECOVERY · BASIC'),
-          findsOneWidget,
-        );
-        expect(
-          _text('readiness_basis_note'),
-          de
-              ? 'Ohne Gesundheitsdaten zeigt ramuri nur Hinweise, keine Zahl '
-                    'und keinen Zustand.'
-              : 'Without health data, ramuri only shows notes, no number and '
-                    'no state.',
-        );
-      });
+      testWidgets(
+        'Basis: Trainingsschätzung ohne freigegebene Gesundheitsdaten',
+        (tester) async {
+          final d = Device();
+          final s = await _preopen(d);
+          // Keine Einwilligung: nur Training und Befinden zählen.
+          await _seedHealth(s);
+          final id = await seedRun(s, _now.subtract(const Duration(days: 1)));
+          await s.subjective.save(id, RunSubjective(wellbeing: 1));
+          await _start(
+            tester,
+            d,
+            locale: locale,
+            dark: dark,
+            width: width,
+            scale: scale,
+          );
+          expect(_key('readiness_card'), findsNothing);
+          expect(_key('home_recovery_card'), findsOneWidget);
+          expect(
+            find.text(de ? 'ERHOLUNG · BASIS' : 'RECOVERY · BASIC'),
+            findsOneWidget,
+          );
+          expect(
+            _text('readiness_basis_note'),
+            de
+                ? 'Ohne Gesundheitsdaten stützt sich die Schätzung auf dein Training.'
+                : 'Without health data, the estimate relies on training history.',
+          );
+          expect(_key('body_battery'), findsOneWidget);
+        },
+      );
     });
   }
 
