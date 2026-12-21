@@ -122,6 +122,38 @@
   "@batteryFailed": {
     "description": "Body Battery · Failed"
   },
+  "zonesGuideTitle": "Was bedeuten die Zonen?",
+  "@zonesGuideTitle": {
+    "description": "Erläuterung der Pulszonen"
+  },
+  "zonesGuideIntro": "Die Herzfrequenzreserve ist die Differenz zwischen deinem maximalen Puls und deinem Ruhepuls. Die eingestellten Grenzen teilen diese Reserve ein. Sie sind persönliche Einstellwerte und eine Näherung.",
+  "@zonesGuideIntro": {
+    "description": "Erläuterung der Pulszonen"
+  },
+  "zonesGuide1": "Zone 1 · Sehr locker. Für Aufwärmen, Auslaufen oder ruhige Bewegung.",
+  "@zonesGuide1": {
+    "description": "Erläuterung der Pulszonen"
+  },
+  "zonesGuide2": "Zone 2 · Locker. Für ruhige, längere Läufe. Ein Gespräch ist meist gut möglich.",
+  "@zonesGuide2": {
+    "description": "Erläuterung der Pulszonen"
+  },
+  "zonesGuide3": "Zone 3 · Mittel. Spürbar anstrengender, für gleichmäßige zügige Abschnitte.",
+  "@zonesGuide3": {
+    "description": "Erläuterung der Pulszonen"
+  },
+  "zonesGuide4": "Zone 4 · Hart. Für kürzere anstrengende Tempobelastungen.",
+  "@zonesGuide4": {
+    "description": "Erläuterung der Pulszonen"
+  },
+  "zonesGuide5": "Zone 5 · Sehr hart. Für kurze intensive Abschnitte.",
+  "@zonesGuide5": {
+    "description": "Erläuterung der Pulszonen"
+  },
+  "zonesGuideTalk": "Der Gesprächstest ergänzt die Pulsanzeige: Bei lockerer Anstrengung kannst du meist in ganzen Sätzen sprechen. Tagesform und Medikamente können den Puls beeinflussen.",
+  "@zonesGuideTalk": {
+    "description": "Erläuterung der Pulszonen"
+  },
   "appTitle": "ramuri",
   "@appTitle": {
     "description": "Titel der App"

@@ -32,7 +32,7 @@ Die Herzfrequenzreserve bildet eine Grundlage für die individualisierte Belastu
 - **Status:** Approved | **Phase:** 1
 - **Quelle:** SRC-001 §7.2, Z. 303
 
-Die App bietet fünf konfigurierbare Trainingszonen.
+Die App bietet fünf konfigurierbare Trainingszonen. Die Zonenseite erläutert jeden der fünf Intensitätsbereiche mit Beispielen und erklärt die Berechnung über die Herzfrequenzreserve.
 
 **Festlegung (OQ-0065):** Zonen sind lückenlos und aufsteigend. Alte Läufe behalten ihre Zonenzeiten.
 
@@ -73,7 +73,7 @@ Bereiche unterhalb von Zone 1 werden separat ausgewiesen.
 - **Quelle:** SRC-001 §7.2, Z. 317
 - **Verwandt:** CON-0009
 
-Diese Einteilung ist eine konfigurierbare Näherung. Sie ersetzt keine individuell bestimmten ventilatorischen oder Laktatschwellen.
+Diese Einteilung ist eine konfigurierbare Näherung. Sie ersetzt keine individuell bestimmten ventilatorischen oder Laktatschwellen. Die Zonenseite erläutert die Herzfrequenzreserve, alle fünf Intensitätsbereiche mit Beispielen und den Gesprächstest als ergänzende Orientierung. Sie weist darauf hin, dass Tagesform und Medikamente den Puls beeinflussen können.
 
 **Akzeptanzkriterien:**
 - [ ] Die App stellt die Zonen nicht als gemessene physiologische Schwellen dar.

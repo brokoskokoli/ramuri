@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
 import 'e2e_archive_test.dart' as archive;
+import 'e2e_zones_test.dart' as zones;
 import 'e2e_morning_legs_test.dart' as morning_legs;
 import 'e2e_morning_test.dart' as morning;
 import 'e2e_other_sport_test.dart' as other_sport;
@@ -52,5 +53,6 @@ void main() {
   group('Health Connect', health.main);
   // Englisch und Meilen ganz zuletzt: setzt die Sprache nur fuer diesen Test
   // und stellt am Ende wieder Kilometer ein.
+  group('Zonen', zones.main);
   group('Englisch und Meilen', locale.main);
 }
