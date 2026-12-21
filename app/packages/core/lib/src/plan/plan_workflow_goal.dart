@@ -278,6 +278,80 @@ extension PlanGoalWorkflow on PlanWorkflowService {
     );
   }
 
+  /// Vorschau der Bestätigung „30 min am Stück möglich“ (PAR-065) für die
+  /// Fassung [version] mit ihren Einheiten [units] am Ortstag [today]
+  /// ([walkRunEndPreview]); ohne Ziel, Fassung, Abfolge oder offene
+  /// Geh-Lauf-Einheit und unter Warnsignal [warning] (FR-0203: der Plan zeigt
+  /// nur Ruhetage) `null`. Speichert nichts.
+  Future<WalkRunEndPreview?> walkRunEnd(
+    PlanVersionRecord? version,
+    List<PlanUnit> units,
+    WarningSignal? warning,
+    DateTime today,
+  ) async {
+    if (version == null || warning != null) return null;
+    final goal = await _goals.goal();
+    if (goal == null) return null;
+    return walkRunEndPreview(
+      inputs: version.inputs,
+      units: units,
+      goal: goal,
+      today: today,
+      parameters: parameters,
+    );
+  }
+
+  /// Bestätigung „30 min am Stück möglich“ (PAR-065): Die Geh-Lauf-Abfolge
+  /// endet, ab heute plant eine neue Fassung (`manual`, Grund
+  /// [walkRunEndedReason]) durchgehende Läufe ([applyWalkRunEnd]). Wie jede
+  /// Neuberechnung bleiben vergangene und erledigte Einheiten, Termine mit
+  /// festem Tag und festgelegte Arten, das Warnsignal und „keine harte
+  /// Einheit bis“ ([recalculatePlan]). Bewertet die Woche nicht (Prüftag
+  /// bleibt).
+  ///
+  /// Ohne Ziel, Plan oder aktive Abfolge mit offener Einheit (etwa nach einer
+  /// schon gespeicherten Bestätigung): `notFound`; unter Warnsignal
+  /// (FR-0203): `rejected`; beides ohne Schreiben. Lesen
+  /// oder Schreiben scheitert: die Ausnahme, der Plan bleibt. Entsteht keine
+  /// neue Fassung: `rejected`, die Abfolge läuft weiter.
+  Future<void> endWalkRun({
+    PlanWorkflowEvents events = PlanWorkflowEvents.none,
+  }) async {
+    final goal = await _goals.goal();
+    final history = await _plans.history();
+    if (goal == null || history.isEmpty) {
+      throw const StorageException(StorageFailure.notFound);
+    }
+    if (await _warning?.read() != null) {
+      throw const StorageException(StorageFailure.rejected);
+    }
+    final last = history.last;
+    final today = _today();
+    final preview = walkRunEndPreview(
+      inputs: last.inputs,
+      units: await _plans.unitsBetween(last.inputs.anchor, planFarFuture),
+      goal: goal,
+      today: today,
+      parameters: parameters,
+    );
+    if (preview == null) throw const StorageException(StorageFailure.notFound);
+    final built = await reader.read(goal: goal, today: today);
+    final inputs = applyWalkRunEnd(
+      refreshMeasuredInputs(last.inputs, built.inputs),
+      from: preview.from,
+      startWeeklyMinutes: preview.startWeeklyMinutes,
+    ).copyWith(today: today);
+    final r = await write(
+      trigger: PlanTrigger.manual,
+      reason: walkRunEndedReason,
+      markChecked: false, // bewertet die Woche nicht
+      today: today,
+      inputs: inputs,
+    );
+    events.result(r);
+    if (!r.wasWritten) throw const StorageException(StorageFailure.rejected);
+  }
+
   /// Lehnt „Woche wiederholen“ für die Programmwoche von [proposal] ab;
   /// nichts ändert sich am Plan. Ohne Vorschlag geschieht nichts.
   Future<void> declineWalkRunRepeat(WalkRunWeekProposal? proposal) async {

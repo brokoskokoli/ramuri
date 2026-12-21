@@ -135,6 +135,7 @@ export 'src/plan/warning_service.dart';
 export 'src/plan/target_intensity.dart';
 export 'src/plan/walk_run_program.dart';
 export 'src/plan/walk_run_schedule.dart';
+export 'src/plan/walk_run_end.dart';
 export 'src/plan/walk_run_units.dart';
 export 'src/plan/week_units.dart';
 export 'src/plan/weekly_time.dart';

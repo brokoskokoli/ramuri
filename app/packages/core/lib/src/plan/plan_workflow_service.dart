@@ -38,6 +38,7 @@ import 'plan_underload.dart';
 import 'plan_unit.dart';
 import 'plan_warning.dart';
 import 'recalculate_plan.dart';
+import 'walk_run_end.dart';
 import 'warning_service.dart';
 import 'weekly_time.dart' show planDay;
 
