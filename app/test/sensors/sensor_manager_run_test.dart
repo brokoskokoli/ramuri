@@ -164,6 +164,17 @@ class _Rig {
   Future<String?> stored() => session.settings.get(SettingKeys.runSensorDevice);
 }
 
+/// Lässt [f] in der gestellten Zeit ohne Vorlauf der Uhr enden; endet er
+/// nicht, scheitert der Test an einer Prüfung, statt zu hängen.
+Future<void> _settled(WidgetTester t, Future<void> f) async {
+  var finished = false;
+  unawaited(f.whenComplete(() => finished = true));
+  for (var i = 0; i < 10 && !finished; i++) {
+    await t.pump();
+  }
+  expect(finished, isTrue, reason: 'endet ohne Wartezeit');
+}
+
 const _justBefore = Duration(milliseconds: 29900);
 const _rest = Duration(milliseconds: 100);
 
@@ -184,7 +195,7 @@ void main() {
       expect(r.sensor.scans, 1);
       r.sensor.see('a');
       r.sensor.see('b');
-      await done;
+      await _settled(t, done);
       await t.pump(const Duration(minutes: 1));
       expect(r.sensor.connects, ['b']);
       expect(r.state('b'), SensorLinkState.connected);
@@ -302,7 +313,7 @@ void main() {
       expect(r.sensor.scanOpen, isTrue);
       expect(r.sensor.connects, isEmpty);
       await t.pump(_rest);
-      await done;
+      await _settled(t, done);
       r.expectNotified(SensorConnectionStatus.notFound);
       expect(r.sensor.scanOpen, isFalse);
       expect(r.sensor.connects, isEmpty);
@@ -376,7 +387,7 @@ void main() {
         await t.pump();
         r.sensor.see('fremd');
         stop(r.sensor);
-        await done;
+        await _settled(t, done);
         await t.pump();
         expect(r.sensor.connects, ['a']);
         expect(r.manager.problem, isNull);
@@ -507,7 +518,7 @@ void main() {
         final before = r.sensor._scan!;
         await act(r);
         await t.pump();
-        await done;
+        await _settled(t, done);
         expect(before.hasListener, isFalse, reason: 'Suche beendet');
         await t.pump(const Duration(minutes: 1));
         expect(r.sensor.connects, isNot(contains('b')));
@@ -768,6 +779,10 @@ void main() {
       await t.pump();
       expect(r.manager.runDevice, isNull);
       expect(await r.stored(), isEmpty);
+      // Wieder angelegt: die alte Wahl lebt nicht wieder auf.
+      store.hidden.clear();
+      await r.manager.reloadKnown();
+      expect(r.manager.runDevice, isNull);
       final r2 = _Rig(storage: r.storage);
       await r2.open();
       expect(r2.manager.runDevice, isNull);
