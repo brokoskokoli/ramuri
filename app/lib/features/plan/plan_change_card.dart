@@ -114,6 +114,8 @@ String _codeReason(AppLocalizations l, Explanation e, PlanVersionRecord v) {
       return l.planChangeReasonRuleVersion;
     case walkRunRepeatReason:
       return l.planChangeReasonWalkRepeat;
+    case walkRunEndedReason:
+      return l.planChangeReasonWalkEnd;
     case 'create':
       return l.planChangeReasonCreate;
     default:

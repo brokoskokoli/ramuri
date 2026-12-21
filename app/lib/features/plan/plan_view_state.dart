@@ -63,6 +63,7 @@ class PlanViewState {
       feedbackDue = false,
       changeNotice = null,
       walkRunProposal = null,
+      walkRunEnd = null,
       underloadPrompt = null,
       adaptation = PlanAdaptationMode.fixed;
 
@@ -79,6 +80,7 @@ class PlanViewState {
       feedbackDue = false,
       changeNotice = null,
       walkRunProposal = null,
+      walkRunEnd = null,
       underloadPrompt = null,
       adaptation = PlanAdaptationMode.fixed;
 
@@ -94,6 +96,7 @@ class PlanViewState {
     this.feedbackDue = false,
     this.changeNotice,
     this.walkRunProposal,
+    this.walkRunEnd,
     this.underloadPrompt,
     this.adaptation = PlanAdaptationMode.fixed,
   }) : phase = PlanLoadPhase.ready;
@@ -154,6 +157,11 @@ class PlanViewState {
   /// Vorschlag „Woche wiederholen“ in der Geh-Lauf-Phase (PAR-140); die App
   /// fragt, der Nutzer entscheidet. Nicht unter Warnsignal.
   final WalkRunWeekProposal? walkRunProposal;
+
+  /// Vorschau der Bestätigung „30 min am Stück möglich“ (PAR-065): gesetzt,
+  /// solange die Geh-Lauf-Abfolge offene Einheiten ab heute hat; dann bietet
+  /// das Menü die Aktion an. Nicht unter Warnsignal.
+  final WalkRunEndPreview? walkRunEnd;
 
   /// Offener Hinweis bzw. offene Frage der Unterforderung (PAR-236): nur bei
   /// „adaptiv“, ohne Warnsignal, ohne Korrektur nach unten in dieser Woche

@@ -21,6 +21,7 @@ import 'plan_page_view_state.dart';
 import '../../ui/format/plan_texts.dart';
 import 'plan_underload_card.dart';
 import 'plan_unit_screen.dart';
+import 'plan_walk_run_end.dart';
 import 'plan_done_texts.dart';
 
 part 'plan_screen_goal.dart';
@@ -480,6 +481,30 @@ class _PlanScreenState extends State<PlanScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// Bestätigung „30 min am Stück möglich“ (PAR-065): erst die Vorschau,
+  /// nur nach Bestätigung die neue Fassung. Abbrechen ändert nichts; die
+  /// Meldung nennt Erfolg nur bei gespeicherter Fassung.
+  Future<void> _endWalkRun() async {
+    final preview = _controller.state.walkRunEnd;
+    if (_busy || preview == null) return;
+    final l = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _busy = true);
+    final ok = await confirmWalkRunEnd(context, preview);
+    if (!mounted) return;
+    if (!ok) {
+      setState(() => _busy = false);
+      return;
+    }
+    final result = await _controller.endWalkRun();
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _view.weekOffset = 0;
+    });
+    _snack(messenger, 'plan_walk_end_result', walkRunEndResultText(l, result));
+  }
+
   /// Eine Einheit wird gerade geöffnet: weitere Tipps öffnen keine zweite
   /// Seite, bis die erste wieder geschlossen ist.
   bool _opening = false;
@@ -742,6 +767,7 @@ class _PlanScreenState extends State<PlanScreen> with WidgetsBindingObserver {
                   if (v == 'report') _reportWarning();
                   if (v == 'feedback') _showFeedbackSheet();
                   if (v == 'history') _openHistory();
+                  if (v == 'walkEnd') _endWalkRun();
                 },
                 itemBuilder: (context) => [
                   PopupMenuItem(
@@ -750,6 +776,13 @@ class _PlanScreenState extends State<PlanScreen> with WidgetsBindingObserver {
                     enabled: !_recalculating,
                     child: Text(l.batteryPause),
                   ),
+                  if (s.walkRunEnd != null)
+                    PopupMenuItem(
+                      key: const Key('plan_menu_walk_end'),
+                      value: 'walkEnd',
+                      height: RamuriTheme.minTarget,
+                      child: Text(l.planWalkEndMenu),
+                    ),
                   if (s.warning == null)
                     PopupMenuItem(
                       key: const Key('plan_menu_report'),
