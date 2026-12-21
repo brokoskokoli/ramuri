@@ -417,8 +417,10 @@ void main() {
         preferred: 'h2',
         bpm: {'h1': 99, 'h2': 150},
       );
-      final after = await resumeAndRecord(d, tester, id, {'h1': 98, 'h2': 151});
-      expect(d.sensorFake.connectedIds, containsAll(['h2']));
+      // Nach dem Fortsetzen verbindet „Automatisch“ genau einen Gurt, den
+      // bevorzugten (FR-0227); nur er sendet.
+      final after = await resumeAndRecord(d, tester, id, {'h2': 151});
+      expect(d.sensorFake.connectedIds, {'h2'});
       expect(after, isNotEmpty);
       expect(after.map((s) => s.source).toSet(), {'h2'});
       expect(after.map((s) => s.bpm).toSet(), {151});
