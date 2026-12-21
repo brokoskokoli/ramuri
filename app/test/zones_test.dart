@@ -18,6 +18,76 @@ Future<void> _enter(WidgetTester tester, List<String> v) async {
 }
 
 void main() {
+  testWidgets('Zonenhilfe bleibt bei großer Schrift zugänglich', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final d = Device();
+    await d.start(tester, const Locale('de'));
+    await _open(d, tester);
+    tester.view.physicalSize = const Size(320, 900);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('zones_guide_title')),
+      250,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const Key('zones_list')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.ensureVisible(find.byKey(const Key('zones_guide_title')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('zones_guide_title')));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Was bedeuten die Zonen?'), findsWidgets);
+    for (
+      var i = 0;
+      i < 10 && find.byKey(const Key('zones_guide_talk')).evaluate().isEmpty;
+      i++
+    ) {
+      await tester.drag(
+        find.byKey(const Key('zones_list')),
+        const Offset(0, -250),
+      );
+      await tester.pumpAndSettle();
+    }
+    expect(find.byKey(const Key('zones_guide_talk')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    semantics.dispose();
+  });
+  for (final locale in [const Locale('de'), const Locale('en')]) {
+    testWidgets('Zonen erklären und Einstellungen bleiben nutzbar: $locale', (
+      tester,
+    ) async {
+      final d = Device();
+      await d.start(tester, locale);
+      await _open(d, tester);
+      await tester.ensureVisible(find.byKey(const Key('zones_guide')));
+      await tester.tap(find.byKey(const Key('zones_guide')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('zones_guide_intro')), findsOneWidget);
+      for (var i = 1; i <= 5; i++) {
+        expect(find.byKey(Key('zones_guide_$i')), findsOneWidget);
+      }
+      expect(find.byKey(const Key('zones_guide_talk')), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('zone_bound_1')));
+      await _enter(tester, ['40', '50', '60', '70', '80']);
+      await tester.ensureVisible(find.byKey(const Key('zones_save')));
+      await tester.tap(find.byKey(const Key('zones_save')));
+      await tester.pumpAndSettle();
+      expect(
+        await d.session.settings.get(SettingKeys.reserveZoneBounds),
+        '40,50,60,70,80,100',
+      );
+    });
+  }
+
   testWidgets('Zoneneditor: Standard, Näherungshinweis, speichern (FR-0061)', (
     tester,
   ) async {

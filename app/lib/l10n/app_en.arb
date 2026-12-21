@@ -122,6 +122,38 @@
   "@batteryFailed": {
     "description": "Body Battery · Failed"
   },
+  "zonesGuideTitle": "What do the zones mean?",
+  "@zonesGuideTitle": {
+    "description": "Erläuterung der Pulszonen"
+  },
+  "zonesGuideIntro": "Heart rate reserve is the difference between your maximum and resting heart rates. The configured limits divide this reserve. They are adjustable estimates.",
+  "@zonesGuideIntro": {
+    "description": "Erläuterung der Pulszonen"
+  },
+  "zonesGuide1": "Zone 1 · Very easy. For warming up, cooling down or gentle movement.",
+  "@zonesGuide1": {
+    "description": "Erläuterung der Pulszonen"
+  },
+  "zonesGuide2": "Zone 2 · Easy. For relaxed, longer runs. Conversation is usually comfortable.",
+  "@zonesGuide2": {
+    "description": "Erläuterung der Pulszonen"
+  },
+  "zonesGuide3": "Zone 3 · Moderate. Noticeably harder, for steady brisk sections.",
+  "@zonesGuide3": {
+    "description": "Erläuterung der Pulszonen"
+  },
+  "zonesGuide4": "Zone 4 · Hard. For shorter demanding tempo efforts.",
+  "@zonesGuide4": {
+    "description": "Erläuterung der Pulszonen"
+  },
+  "zonesGuide5": "Zone 5 · Very hard. For short intense efforts.",
+  "@zonesGuide5": {
+    "description": "Erläuterung der Pulszonen"
+  },
+  "zonesGuideTalk": "The talk test complements heart rate: at an easy effort you can usually speak in full sentences. Daily condition and medication can affect heart rate.",
+  "@zonesGuideTalk": {
+    "description": "Erläuterung der Pulszonen"
+  },
   "appTitle": "ramuri",
   "deleteRunTitle": "Delete run?",
   "deleteRunBody": "The run is permanently deleted from the app's storage together with all its measurements, sections and calculated values. Daily values that include this run are deleted as well and calculated again later. This cannot be undone.",
