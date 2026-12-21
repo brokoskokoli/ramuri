@@ -332,6 +332,11 @@ void main() {
     test('unter Warnsignal keine Aktion und nichts geschrieben; nach dem '
         'Aufheben wieder', () async {
       final e = await walkPlan();
+      final before = (await e.plans.history()).last;
+      final walkUnits = await e.plans.unitsBetween(
+        before.inputs.anchor,
+        planFarFuture,
+      );
       await e.reportWarning();
       final n = (await e.plans.history()).length;
       final warning = await e.warning.read();
@@ -347,6 +352,16 @@ void main() {
       }
 
       expect(await preview(warning), isNull);
+      // Auch mit noch offenen Geh-Lauf-Einheiten: das Warnsignal allein
+      // verhindert die Aktion.
+      expect(
+        await e.service.walkRunEnd(before, walkUnits, null, today),
+        isNotNull,
+      );
+      expect(
+        await e.service.walkRunEnd(before, walkUnits, warning, today),
+        isNull,
+      );
       await expectLater(
         e.service.endWalkRun(),
         _storageFailure(StorageFailure.rejected),
