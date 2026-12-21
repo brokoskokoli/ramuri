@@ -311,6 +311,37 @@ void main() {
       },
     );
 
+    test('spätere Zieländerung mit weiter „nein“ im Ziel: Abfolge bleibt '
+        'beendet, kein Hinweis auf Geh-Lauf (PAR-115)', () async {
+      final e = await walkPlan();
+      await e.service.endWalkRun();
+      final changed = TrainingGoal(
+        type: GoalType.distance,
+        distance: GoalDistance.fiveKilometers,
+        targetDate: DateTime.utc(2027, 6, 1),
+        runDays: const {1, 3, 5, 6},
+        maxSessionSeconds: 7200,
+        weeklyCapSeconds: 240 * 60.0,
+        createdAt: DateTime.utc(2026, 11, 1),
+        hardSessionEnabled: true,
+        canRun30: ContinuousRun30.no,
+      );
+      final check = await e.service.checkGoal(changed);
+      expect(check.walkRun, isFalse);
+      final n = (await e.plans.history()).length;
+
+      await e.service.saveGoal(changed);
+
+      final h = await e.plans.history();
+      expect(h, hasLength(n + 1));
+      expect(h.last.trigger, PlanTrigger.goalChange);
+      expect(h.last.inputs.walkRunStart, isNull);
+      expect(h.last.inputs.walkRunWeeks, 0);
+      final future = await e.plans.unitsBetween(today, planFarFuture);
+      expect(future.where((u) => u.kind == PlanUnitKind.walkRun), isEmpty);
+      expect(future.where((u) => u.kind != PlanUnitKind.rest), isNotEmpty);
+    });
+
     test('erneutes Bestätigen und neues Öffnen: nichts geschrieben, '
         'Abfolge bleibt beendet', () async {
       final e = await walkPlan();
