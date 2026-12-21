@@ -10,6 +10,7 @@ import 'app_harness.dart';
 Future<Device> knownAndDisconnected(
   WidgetTester tester, {
   bool bluetoothGranted = true,
+  String? runDevice,
 }) async {
   final d = Device();
   d.runViaSensors = true;
@@ -18,6 +19,7 @@ Future<Device> knownAndDisconnected(
   await d.sensors.connect('h1', name: 'Gurt h1');
   await d.sensors.connect('h2', name: 'Gurt h2');
   await d.sensors.setPreferred('h2');
+  if (runDevice != null) await d.sensors.chooseRunDevice(runDevice);
   await tester.pump();
   d.sensors.disconnect('h1');
   d.sensors.disconnect('h2');
@@ -41,9 +43,8 @@ void main() {
       await d.stop(tester);
     });
 
-    testWidgets('mit Rechten: bekannte Geräte verbunden, bevorzugtes Quelle', (
-      tester,
-    ) async {
+    testWidgets('mit Rechten: nur das bevorzugte Gerät verbunden und Quelle '
+        '(FR-0227)', (tester) async {
       // Lauf wartet (Standort fehlt): kein Laufstart, der Selector bleibt offen.
       final d = await knownAndDisconnected(tester);
       d.locationAccess.current = LocationAccess.denied;
@@ -52,11 +53,26 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(key('run_start_ready'));
       await tester.pumpAndSettle();
-      expect(d.sensorFake.connectedIds, {'h1', 'h2'});
-      // Das bevorzugte h2 verbindet zuerst und ist Quelle.
+      // „Automatisch“ findet beide und verbindet nur das bevorzugte h2.
+      expect(d.sensorFake.connectedIds, {'h2'});
+      expect(d.sensorFake.count('h1'), 1, reason: 'nur das Koppeln vorher');
       expect(d.sensors.selector.activeId, 'h2');
       expect(d.sensorPermissionRequests, asked, reason: 'keine Rechteabfrage');
       expect(find.byType(AlertDialog), findsNothing);
+      await d.stop(tester);
+    });
+
+    testWidgets('feste Wahl überlebt den Neustart: nur h1, ohne Suche '
+        '(FR-0227)', (tester) async {
+      // Die App bindet die Einstellungen an den Sensordienst an; ohne das
+      // ginge die Wahl beim Neustart verloren und h2 (bevorzugt) verbände.
+      final d = await knownAndDisconnected(tester, runDevice: 'h1');
+      expect(d.sensors.runDevice, 'h1');
+      final scans = d.sensorFake.scans;
+      await tester.tap(key('home_start_run'));
+      await tester.pumpAndSettle();
+      expect(d.sensorFake.connectedIds, {'h1'});
+      expect(d.sensorFake.scans, scans, reason: 'feste Wahl sucht nicht');
       await d.stop(tester);
     });
 
@@ -84,12 +100,12 @@ void main() {
       tester,
     ) async {
       final d = await knownAndDisconnected(tester);
-      // Der Lauf startet sofort; h2 (bevorzugt) verbindet zuerst, h1 danach.
+      // Der Lauf startet sofort; nur h2 (bevorzugt) verbindet (FR-0227).
       await tester.tap(key('home_start_run'));
       await tester.pumpAndSettle();
       await tester.tap(key('run_start_ready'));
       await tester.pumpAndSettle();
-      expect(d.sensorFake.connectedIds, {'h1', 'h2'});
+      expect(d.sensorFake.connectedIds, {'h2'});
       expect(d.lastRun!.activeId, 'h2');
       expect(d.lastRun!.switches, isEmpty);
       await d.stop(tester);

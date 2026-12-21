@@ -195,4 +195,9 @@ abstract final class SettingKeys {
   /// Werte, SEC-0009). Gerätezustand, nicht im Archiv (Vertrag 4.3); „Alles
   /// löschen“ leert die Tabelle und damit auch die Zähler.
   static const String errorCounts = 'diagnostics.error_counts';
+
+  /// Pulssensor für den Lauf (FR-0227): `deviceId` des gewählten gespeicherten
+  /// Geräts; fehlt der Eintrag oder ist er leer, gilt „Automatisch“.
+  /// Nutzereinstellung, kommt ins Archiv.
+  static const String runSensorDevice = 'sensors.run_device';
 }

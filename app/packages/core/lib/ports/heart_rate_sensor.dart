@@ -7,6 +7,17 @@ import '../src/preprocessing/measurement.dart' show SensorContact;
 /// durch, der Bluetooth-Adapter wartet nicht länger (FR-0226).
 const heartRateConnectDeadline = Duration(seconds: 30);
 
+/// Frist der Suche von „Automatisch“ auf „Lauf vorbereiten“ (FR-0227,
+/// PAR-250): Findet sie bis dahin kein gespeichertes Gerät, endet sie mit
+/// „nicht gefunden“ (FR-0226).
+const runSensorSearchDeadline = heartRateConnectDeadline;
+
+/// Wartezeit auf ein früheres Gerät bei „Automatisch“ (PAR-256): Findet die
+/// Suche zuerst ein gespeichertes Gerät, das nicht an erster Stelle der
+/// Reihenfolge steht, sucht sie ab diesem Fund höchstens so lange weiter
+/// (FR-0227).
+const runSensorSearchWait = Duration(seconds: 3);
+
 /// Ein gefundener Herzfrequenzsensor.
 class HeartRateDevice {
   const HeartRateDevice({required this.id, this.name});
