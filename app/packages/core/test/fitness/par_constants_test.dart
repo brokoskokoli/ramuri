@@ -414,6 +414,10 @@ final Map<String, List<Object>> parCodeValues = {
     _both(walkRunProgram.warmUpSeconds, walkRunProgram.coolDownSeconds) / 60,
     walkRunProgram.weeks.length,
     walkRunProgram.weeks.last.sessions.first.single.seconds / 60,
+    // Vorzeitig beenden: „30 min am Stück“ und 30 min je Lauftag danach
+    // (walkRunEndStartMinutes, PAR-192).
+    _plan.continuousRunMinutes,
+    _plan.continuousRunMinutes,
   ],
   'PAR-081': [_int.vo2maxLastRunMaxDays / 7],
   'PAR-082': [

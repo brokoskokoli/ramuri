@@ -404,7 +404,17 @@ void main() {
     final future = (await t.runAsync(
       () => plans.unitsBetween(today, planFarFuture),
     ))!;
-    expect(future.where((u) => u.kind == PlanUnitKind.walkRun), isEmpty);
+    // Keine offene Geh-Lauf-Einheit mehr. Eine heute schon erledigte bleibt
+    // (die Lauf-Tests der Sammlung zeichnen heute auf; ist heute Lauftag
+    // eines frueheren Ziels, traegt die Einheit einen Lauf).
+    expect(
+      future.where((u) => u.kind == PlanUnitKind.walkRun && u.runId == null),
+      isEmpty,
+    );
+    expect(
+      future.where((u) => u.kind == PlanUnitKind.walkRun),
+      everyElement(predicate<PlanUnit>((u) => u.day == today)),
+    );
     final kept = future.where((u) => u.day == pinnedDay).single;
     expect(kept.pinned, isTrue, reason: 'fester Termin bleibt');
     expect(kept.kind, isNot(PlanUnitKind.rest));

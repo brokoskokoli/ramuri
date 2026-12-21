@@ -342,6 +342,47 @@ void main() {
       expect(future.where((u) => u.kind != PlanUnitKind.rest), isNotEmpty);
     });
 
+    test('heute erledigte Geh-Lauf-Einheit bleibt, zählt nicht in der '
+        'Vorschau; die übrigen ab heute werden Läufe', () async {
+      final e = await WorkflowEnv.open();
+      e.clock.set(workflowLocalAt(day(-9)));
+      await e.saveGoal(_walkGoal());
+      // Heute ist Dienstag (day(-1)), der Lauf des Tages ist schon erledigt.
+      final tuesday = day(-1);
+      e.clock.set(workflowLocalAt(tuesday, 18));
+      final runId = (await e.session.runs.create(
+        startedAt: workflowLocalAt(tuesday, 8),
+      )).id;
+      final unit = (await e.plans.unitsBetween(tuesday, tuesday)).single;
+      expect(unit.kind, PlanUnitKind.walkRun);
+      await e.plans.assignRun(unit.id!, runId, expectedRunId: null);
+      final last = (await e.plans.history()).last;
+      final units = await e.plans.unitsBetween(
+        last.inputs.anchor,
+        planFarFuture,
+      );
+      final preview = await e.service.walkRunEnd(last, units, null, tuesday);
+      final open = units.where(
+        (u) =>
+            u.kind == PlanUnitKind.walkRun &&
+            u.runId == null &&
+            !u.day.isBefore(tuesday),
+      );
+      expect(preview!.openUnits, open.length);
+
+      await e.service.endWalkRun();
+
+      final future = await e.plans.unitsBetween(tuesday, planFarFuture);
+      final done = future.where((u) => u.day == tuesday).single;
+      expect(done.kind, PlanUnitKind.walkRun, reason: 'erledigt, bleibt');
+      expect(done.runId, runId);
+      expect(
+        future.where((u) => u.kind == PlanUnitKind.walkRun && u.runId == null),
+        isEmpty,
+      );
+      expect(future.where((u) => u.kind == PlanUnitKind.easy), isNotEmpty);
+    });
+
     test('erneutes Bestätigen und neues Öffnen: nichts geschrieben, '
         'Abfolge bleibt beendet', () async {
       final e = await walkPlan();
