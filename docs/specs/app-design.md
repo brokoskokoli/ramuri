@@ -97,6 +97,14 @@ Die App hat unten eine Navigation mit den Bereichen Heute, Verlauf und Fortschri
 - [ ] Ohne Läufe zeigt die Seite einen Hinweis statt leerer Werte.
 - [ ] Die Wochensumme entspricht der Wochenstatistik (FR-0044).
 
+**Ergänzung für den lokalen Testbuild (Vorschlag, 2026-12-17)**
+
+„Heute“ zeigt zusätzlich zur Karte „Erholung“ eine Body Battery als Schätzung für den nächsten Lauf. Die Trainingsschätzung ist auch bei unvollständiger Tagesmessung möglich (FR-0106). Ohne verwertbare Daten bleibt die Karte auf „Heute“ verborgen. Bei gemeldeten Beschwerden entfallen die Laufvorschläge und ein geplanter Ruhetag bleibt ein Ruhetag.
+
+Über das Menü im Bereich „Plan“ lässt sich der Trainingsplan aussetzen. Die App merkt sich die Auswahl über Neustarts, behält Ziel und Termine und setzt Planprüfungen, Trainingserinnerungen und automatische Zuordnungen aus. Beim Fortsetzen gelten wieder die Prüfungen beim Öffnen. Die Termine laufen kalendarisch weiter. Läufe aus der Pause ordnet die App nachträglich nicht automatisch zu.
+
+Ohne aktiven Plan zeigt „Plan“ einen Vorschlag für heute und einen bedingten Ausblick auf morgen. Zur Auswahl stehen Pause, ein lockerer Lauf oder ein Lauf mit fünf zügigen Minuten in der Mitte. Die Vorschläge erzeugen keine Planeinträge.
+
 ## Offene Fragen
 <!-- BEGIN OQ -->
 - OQ-0075

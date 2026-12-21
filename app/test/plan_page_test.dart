@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:running_app/features/plan/plan_controller.dart';
 import 'package:running_app/features/plan/plan_data_reader.dart';
 import 'package:running_app/features/plan/plan_screen.dart';
+import 'package:running_app/features/readiness/battery_card.dart';
 import 'package:running_app/ui/format/plan_texts.dart';
 import 'package:running_app/features/settings/app_settings.dart';
 import 'package:running_app/l10n/app_localizations.dart';
@@ -91,6 +92,20 @@ Future<void> _pump(
           locale: Locale(locale),
           brightness: brightness,
           home: PlanScreen(
+            loadSuggestions: (offload) => loadBatteryPreview(
+              session,
+              clock,
+              offload,
+              RecalculationService(
+                session: session,
+                clock: clock,
+                calculation: ValueCalculationService(
+                  session: session,
+                  clock: clock,
+                  algorithms: AlgorithmRegistry.standard(),
+                ),
+              ),
+            ),
             session: session,
             clock: clock,
             controller: controller,
@@ -221,6 +236,34 @@ PlanViewState _state({
 }
 
 void main() {
+  testWidgets('Plan pausieren, Vorschläge öffnen und Ziel fortsetzen', (
+    tester,
+  ) async {
+    final (session, clock) = await tester.runAsync(
+      () => _withPlan(_goal()),
+    ) as (StorageSession, FakeClock);
+    await session.manualTrainings.add(
+      ManualTraining(
+        day: _today,
+        kind: ManualTrainingKind.run,
+        duration: const Duration(minutes: 40),
+        rpe: 7,
+      ),
+    );
+    await _pump(tester, session: session, clock: clock);
+    await tester.tap(key('plan_menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('plan_pause'));
+    await tester.pumpAndSettle();
+    expect(key('body_battery'), findsOneWidget);
+    expect(find.text('Heute pausieren.'), findsOneWidget);
+    expect(key('plan_list'), findsNothing);
+    await tester.tap(key('plan_resume'));
+    await tester.pumpAndSettle();
+    expect(key('plan_list'), findsOneWidget);
+    expect(key('body_battery'), findsNothing);
+  });
+
   group('Navigation (FR-0208)', () {
     testWidgets('fünf Bereiche, Plan an zweiter Stelle, Profil rechts', (
       tester,

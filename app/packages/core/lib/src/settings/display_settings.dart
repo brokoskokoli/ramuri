@@ -1,3 +1,9 @@
+import '../../ports/storage_settings.dart';
+
+/// Ohne Einstellung bleibt ein bestehender Trainingsplan aktiv.
+Future<bool> isPlanPaused(SettingsStore settings) async =>
+    await settings.get(SettingKeys.planPaused) == '1';
+
 /// Anzeigeeinheit für Strecken (NFR-0006). Reine Anzeige: gespeichert und
 /// berechnet wird immer in Metern beziehungsweise Sekunden je Kilometer.
 enum DistanceUnit {
@@ -105,6 +111,12 @@ abstract final class SettingKeys {
 
   /// Quelle des Ruhepulses: `camera`. Kommt ins Archiv.
   static const String restingHrSource = 'resting_hr.source';
+
+  /// Freier Modus, Ziel und bisherige Einheiten bleiben gespeichert.
+  static const String planPaused = 'plan.paused';
+
+  /// Erst ab hier wieder automatisch Läufe zuordnen, auch beim Nachholen.
+  static const String planResumedAt = 'plan.resumed_at';
 
   /// Technischer Merker (WP22): die über „Einheit starten“ gestartete
   /// Plan-Einheit, bis ihr Lauf zugeordnet ist, `einheit;JJJJ-MM-TT;sekunden`

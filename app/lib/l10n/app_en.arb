@@ -1,5 +1,127 @@
 {
   "@@locale": "en",
+  "batteryTitle": "Body Battery",
+  "@batteryTitle": {
+    "description": "Body Battery · Title"
+  },
+  "batteryEmpty": "Record a run or take a daily measurement for your first suggestion.",
+  "@batteryEmpty": {
+    "description": "Body Battery · Empty"
+  },
+  "batteryRestPlan": "Keep today as a rest day.",
+  "@batteryRestPlan": {
+    "description": "Body Battery · RestPlan"
+  },
+  "batteryRest": "Rest today.",
+  "@batteryRest": {
+    "description": "Body Battery · Rest"
+  },
+  "batteryEasy": "Today, run easy for {minutes} min at conversational pace. Walk as needed.",
+  "@batteryEasy": {
+    "description": "Body Battery · Easy",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "batterySteady": "Today, run for {minutes} min with 5 brisk minutes in the middle.",
+  "@batterySteady": {
+    "description": "Body Battery · Steady",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "batteryTomorrowRest": "Plan to rest tomorrow and reassess.",
+  "@batteryTomorrowRest": {
+    "description": "Body Battery · TomorrowRest"
+  },
+  "batteryTomorrowEasy": "Tomorrow, try {minutes} easy minutes if you feel similar.",
+  "@batteryTomorrowEasy": {
+    "description": "Body Battery · TomorrowEasy",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "batteryTomorrowSteady": "Tomorrow, if feeling good, try {minutes} min with 5 brisk minutes in the middle.",
+  "@batteryTomorrowSteady": {
+    "description": "Body Battery · TomorrowSteady",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "batteryPartial": "Rough estimate · incomplete daily data",
+  "@batteryPartial": {
+    "description": "Body Battery · Partial"
+  },
+  "batteryEstimated": "Estimated from daily readings and recent effort",
+  "@batteryEstimated": {
+    "description": "Body Battery · Estimated"
+  },
+  "batteryHours": "Most of the training effect on this score should fade in about {hours} h.",
+  "@batteryHours": {
+    "description": "Body Battery · Hours",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "batteryWhy": "How is this calculated?",
+  "@batteryWhy": {
+    "description": "Body Battery · Why"
+  },
+  "batteryFactors": "Daily inputs include {factors}.",
+  "@batteryFactors": {
+    "description": "Body Battery · Factors",
+    "placeholders": {
+      "factors": {
+        "type": "String"
+      }
+    }
+  },
+  "batteryHistory": "Runs in 28 days ‒ {count}. Current training deduction ‒ {points} points.",
+  "@batteryHistory": {
+    "description": "Body Battery · History",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "points": {
+        "type": "int"
+      }
+    }
+  },
+  "batteryMethod": "Time and distance are compared with your usual runs. Effort comes from your rating, heart rate zones or a moderate default. Manual workouts count too. The deduction halves every 18 hours in this model. Time until at most 8 points remain is a rough guide. Listen to your body.",
+  "@batteryMethod": {
+    "description": "Body Battery · Method"
+  },
+  "batteryPause": "Run without a training plan",
+  "@batteryPause": {
+    "description": "Body Battery · Pause"
+  },
+  "batteryResume": "Resume training plan",
+  "@batteryResume": {
+    "description": "Body Battery · Resume"
+  },
+  "batteryPaused": "Your plan is paused. Your goal and past sessions are saved. Calendar dates keep progressing.",
+  "@batteryPaused": {
+    "description": "Body Battery · Paused"
+  },
+  "batteryIdeas": "Suggested runs",
+  "@batteryIdeas": {
+    "description": "Body Battery · Ideas"
+  },
+  "batteryFailed": "Could not load suggestions.",
+  "@batteryFailed": {
+    "description": "Body Battery · Failed"
+  },
   "appTitle": "ramuri",
   "deleteRunTitle": "Delete run?",
   "deleteRunBody": "The run is permanently deleted from the app's storage together with all its measurements, sections and calculated values. Daily values that include this run are deleted as well and calculated again later. This cannot be undone.",
@@ -2888,7 +3010,7 @@
   "@readinessStageBasis": {"description": "WP34 Teil D1, Erholung (Karte auf Heute und Detailseite)"},
   "readinessBasisTitle": "Note from your runs",
   "@readinessBasisTitle": {"description": "WP34 Teil D1, Erholung (Karte auf Heute und Detailseite)"},
-  "readinessBasisNote": "Without health data, ramuri only shows notes, no number and no state.",
+  "readinessBasisNote": "Without health data, the estimate relies on training history.",
   "@readinessBasisNote": {"description": "WP34 Teil D1, Erholung (Karte auf Heute und Detailseite)"},
   "readinessWhereFrom": "Where does this come from?",
   "@readinessWhereFrom": {"description": "WP34 Teil D1, Erholung (Karte auf Heute und Detailseite)"},

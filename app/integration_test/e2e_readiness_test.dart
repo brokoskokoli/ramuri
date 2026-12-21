@@ -560,6 +560,7 @@ void main() {
       reason: 'S5 genug Daten mit HC (28 Tage)',
     );
     await shotHellDunkel(t, 's5_heute', 'readiness_card');
+    await t.ensureVisible(find.byKey(const Key('readiness_where_from')));
     log(
       'S5 overlay dialogs=${find.byType(AlertDialog).evaluate().length} snack=${find.byType(SnackBar).evaluate().length} sheet=${find.byType(BottomSheet).evaluate().length} barrier=${find.byType(ModalBarrier).evaluate().length} hittable=${hittable(t, find.byKey(const Key('readiness_where_from')))}',
     );

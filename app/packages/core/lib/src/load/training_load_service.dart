@@ -10,6 +10,7 @@ import '../recalculation/run_load_values.dart';
 import '../calendar/run_day.dart' show dayOfRun;
 import '../recalculation/value_calculation_service.dart';
 import '../plan/plan_unit.dart';
+import '../settings/display_settings.dart';
 import '../settings/load_settings.dart';
 import 'pause_days.dart';
 import 'training_load.dart';
@@ -251,7 +252,9 @@ class TrainingLoadService {
     DateTime today,
   ) async {
     final s = session;
-    if (s is! PlanStorage || units.isEmpty) return null;
+    if (s is! PlanStorage || units.isEmpty || await isPlanPaused(s.settings)) {
+      return null;
+    }
     var first = units.first.day;
     for (final u in units) {
       if (u.day.isBefore(first)) first = u.day;

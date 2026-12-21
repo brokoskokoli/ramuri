@@ -100,7 +100,9 @@ Future<PlanActionResult> assignRunToUnit({
 /// Die offene Einheit am Ortstag [day] (nicht Ruhetag, ohne Lauf), sonst
 /// `null` (auch ohne Plan).
 Future<PlanUnit?> openPlanUnitOn(StorageSession session, String day) async {
-  if (session is! PlanStorage) return null;
+  if (session is! PlanStorage || await isPlanPaused(session.settings)) {
+    return null;
+  }
   final unit = await (session as PlanStorage).plans.unitOn(
     DateTime.parse('${day}T00:00:00Z'),
   );
@@ -120,6 +122,7 @@ Future<PlanUnit?> startedPlanUnit(
   StorageSession session,
   PlanStartedUnit started,
 ) async {
+  if (await isPlanPaused(session.settings)) return null;
   if (session is PlanStorage) {
     final all = await (session as PlanStorage).plans.unitsBetween(
       DateTime.utc(2000),

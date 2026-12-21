@@ -3,6 +3,7 @@ import '../../ports/storage_plan.dart';
 import '../../ports/storage_settings.dart';
 import '../../ports/storage_warning.dart';
 import '../goals/training_goal.dart';
+import '../settings/display_settings.dart';
 import '../subjective/leg_feeling.dart' show LegFeeling;
 import '../subjective/manual_training.dart' show ManualTraining;
 import 'generate_plan.dart';
@@ -181,6 +182,7 @@ Future<PlanRecalculation> _recalculateOnce({
   LegFeeling? legFeeling,
 }) async {
   final todayDay = planDay(today);
+  if (await isPlanPaused(settings)) return const PlanRecalculation.noGoal();
   final goal = await plans.currentGoal();
   if (goal == null) return const PlanRecalculation.noGoal();
 

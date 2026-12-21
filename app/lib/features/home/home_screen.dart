@@ -29,6 +29,7 @@ import '../settings/app_settings.dart';
 import '../../ui/format/unit_format.dart';
 import '../../data_changes.dart';
 import '../readiness/readiness_card.dart';
+import '../readiness/battery_card.dart';
 import '../readiness/readiness_detail_screen.dart' show ReadinessActions;
 import '../measure/resting_measure_launcher.dart' show PpgCameraScope;
 import '../readiness/readiness_service.dart';
@@ -109,7 +110,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// der Planstand, zu dem sie gehören. Im State gehalten und erst ersetzt,
   /// wenn ein neuer Stand vollständig geladen ist ([_renewCards]); bis dahin
   /// bleiben die bisherigen Karten stehen. `null` nur vor dem ersten Laden.
-  ({HomeHints hints, ReadinessSnapshot? readiness, PlanViewState plan})?
+  ({
+    HomeHints hints,
+    ReadinessSnapshot? readiness,
+    BatteryData? battery,
+    PlanViewState plan,
+  })?
   _shownCards;
 
   /// Lauf von [_renewCards]; nur der neueste darf [_shownCards] setzen.
@@ -124,12 +130,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (hints) _hints = _loadHints();
     if (readiness) _readiness = _loadReadiness();
     final run = ++_cardsRun;
-    Future.wait<Object?>([_hints, _readiness]).then((v) {
+    Future.wait<Object?>([_hints, _readiness, _battery()]).then((v) {
       if (!mounted || run != _cardsRun) return;
       setState(() {
         _shownCards = (
           hints: v[0]! as HomeHints,
           readiness: v[1] as ReadinessSnapshot?,
+          battery: v[2] as BatteryData?,
           plan: _plan.state,
         );
       });
@@ -223,7 +230,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// lädt die Seite neu (FR-0209).
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _today != _shownDay) _reload();
+    if (state != AppLifecycleState.resumed) return;
+    if (_today != _shownDay) {
+      _reload();
+    } else {
+      setState(() => _renewCards(readiness: true));
+    }
   }
 
   Future<_Data> _load() async => _Data(
@@ -259,6 +271,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   /// Gezählte Ladeläufe der Erholung (nur für [HomeScreen.debugWrapReadiness]).
   int _readinessCalls = 0;
+
+  Future<BatteryData?> _battery() async {
+    final runs = _future;
+    try {
+      final snapshot = await _readiness;
+      if (snapshot == null) return null;
+      return await BatteryData.load(
+        widget.session,
+        widget.clock,
+        (await runs).overviews,
+        snapshot,
+      );
+    } on Object {
+      return null;
+    }
+  }
 
   Future<ReadinessSnapshot?> _loadReadiness() {
     final load = loadReadinessToday(
@@ -475,7 +503,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         unit.kind != PlanUnitKind.easy &&
         unit.runId == null;
     final card = hints.card;
-    final pause = hints.pause;
+    final pause = _plan.paused ? null : hints.pause;
     final notice = ready ? s.changeNotice : null;
     final reminder = ready && s.warning != null && s.warningReminderDue
         ? planDay(_date(_today))
@@ -491,7 +519,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       onEasyRun: card.action == HintAction.easyRun && canEasy && !_busy
           ? () => _easyRun(unit)
           : null,
-      onNewStart: card.action == HintAction.newStart && s.goal != null && !_busy
+      onNewStart:
+          !_plan.paused &&
+              card.action == HintAction.newStart &&
+              s.goal != null &&
+              !_busy
           ? () => _newStart(s.goal!)
           : null,
     );
@@ -672,6 +704,31 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return null;
   }
 
+  /// Der Laufstart bleibt auch auf kleinen Geräten direkt erreichbar.
+  Widget _batteryCard() {
+    final shown = _shownCards;
+    final battery = shown?.battery;
+    if (shown == null ||
+        battery == null ||
+        shown.plan.phase != PlanLoadPhase.ready ||
+        shown.plan.warning != null ||
+        shown.hints.card?.code == HintCode.warning ||
+        (battery.history.isEmpty && battery.result.factors.isEmpty)) {
+      return const SizedBox.shrink();
+    }
+    final plan = shown.plan;
+    final unit = plan.hasPlan ? _unitToday(plan) : null;
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: BatteryCard(
+        data: battery,
+        restDay:
+            plan.hasPlan &&
+            (unit?.kind == PlanUnitKind.rest || unit == null && _inPlan(plan)),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -725,26 +782,35 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ],
             ),
             const SizedBox(height: 16),
-            _cards(context),
-            // Morgenmessung (FR-0215): nur wenn erreichbar (Entwicklermodus
-            // oder bestandene Validierung); sonst baut die Karte nichts.
-            MorningCard(
-              key: ValueKey('morning_card_$_morningEpoch'),
-              session: widget.session,
-              clock: widget.clock,
-              beltFactory: () => MorningBelt.of(
-                widget.sensors,
-                widget.session.settings,
-                widget.clock,
-              ),
-              // Nach Messung oder Umwahl alle Karten neu laden (Erholung,
-              // Hinweise, Plan), wie nach [_push].
-              onChanged: widget.changes.changed,
+            // Als Gruppe halten: Beim Aufheben einer Warnung schrumpft der
+            // obere Teil und die Battery erscheint weiter unten. Die Liste
+            // darf die Erholungskarte dabei nicht einzeln ausbauen.
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _cards(context),
+                // Morgenmessung (FR-0215): nur wenn erreichbar (Entwicklermodus
+                // oder bestandene Validierung); sonst baut die Karte nichts.
+                MorningCard(
+                  key: ValueKey('morning_card_$_morningEpoch'),
+                  session: widget.session,
+                  clock: widget.clock,
+                  beltFactory: () => MorningBelt.of(
+                    widget.sensors,
+                    widget.session.settings,
+                    widget.clock,
+                  ),
+                  // Nach Messung oder Umwahl alle Karten neu laden (Erholung,
+                  // Hinweise, Plan), wie nach [_push].
+                  onChanged: widget.changes.changed,
+                ),
+                // Der Zugang ist ohne Profil und ohne Freigaben offen (FR-0001,
+                // CON-0007); nur der Standort wird geprüft (FR-0195).
+                _startCard(context, l10n),
+                _legsCard(context),
+                _batteryCard(),
+              ],
             ),
-            // Der Zugang ist ohne Profil und ohne Freigaben offen (FR-0001,
-            // CON-0007); nur der Standort wird geprüft (FR-0195).
-            _startCard(context, l10n),
-            _legsCard(context),
             const SizedBox(height: 16),
             FutureBuilder<_Data>(
               future: _future,

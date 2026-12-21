@@ -47,6 +47,7 @@ class PlanScreen extends StatefulWidget {
     this.controller,
     this.onStartUnit,
     this.readinessToday,
+    this.loadSuggestions,
     this.recalculation,
   });
 
@@ -72,6 +73,8 @@ class PlanScreen extends StatefulWidget {
 
   /// Readiness von heute für die Plananpassung an Erholung (FR-0216); ohne
   /// Angabe keine Lockerung.
+  final Future<Widget> Function(Offload)? loadSuggestions;
+
   final Future<PlanReadinessDay?> Function(DateTime day)? readinessToday;
 
   /// Für das Laufdetail einer erledigten Einheit („Lauf öffnen“, FR-0171);
@@ -82,7 +85,7 @@ class PlanScreen extends StatefulWidget {
   State<PlanScreen> createState() => _PlanScreenState();
 }
 
-class _PlanScreenState extends State<PlanScreen> {
+class _PlanScreenState extends State<PlanScreen> with WidgetsBindingObserver {
   late final PlanController _controller =
       widget.controller ??
       PlanController(
@@ -118,6 +121,7 @@ class _PlanScreenState extends State<PlanScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _restoreTarget = _view.scrollOffset;
     _controller.addListener(_onState);
     _controller.open();
@@ -125,16 +129,25 @@ class _PlanScreenState extends State<PlanScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _controller.removeListener(_onState);
     if (widget.controller == null) _controller.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_controller.state.hasPlan) {
+      _controller.reload();
+    }
+  }
+
   void _onState() {
     if (!mounted) return;
     setState(() {
       _weekFuture = null;
+      _suggestions = null;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => _restoreScroll());
   }
@@ -584,6 +597,27 @@ class _PlanScreenState extends State<PlanScreen> {
     ),
   );
 
+  Future<Widget>? _suggestions;
+
+  Future<void> _togglePlan() async {
+    if (_busy || _recalculating) return;
+    setState(() => _busy = true);
+    final result = await _controller.setPaused(!_controller.paused);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _view.weekOffset = 0;
+      _view.calendarOpen = false;
+    });
+    if (result != PlanActionResult.done) {
+      _snack(
+        ScaffoldMessenger.of(context),
+        'plan_mode_failed',
+        AppLocalizations.of(context).planLoadFailed,
+      );
+    }
+  }
+
   Widget _empty(AppLocalizations l) {
     final text = Theme.of(context).textTheme;
     return ListView(
@@ -592,23 +626,58 @@ class _PlanScreenState extends State<PlanScreen> {
       children: [
         _title(l),
         const SizedBox(height: 14),
-        RamuriCard(
-          tone: RamuriCardTone.accent,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(l.planEmptyTitle, style: text.headlineSmall),
-              const SizedBox(height: 6),
-              Text(l.planEmptyText, style: text.bodyMedium),
-              const SizedBox(height: 14),
-              RamuriPrimaryButton(
-                key: const Key('plan_create_goal'),
-                label: l.planEmptyCreateGoal,
-                onPressed: widget.onCreateGoal ?? _openGoalForm,
-              ),
-            ],
+        if (_controller.state.warning != null)
+          _WarningBanner(
+            state: _controller.state,
+            recalculating: _controller.warningRecalculating,
+            today: _today,
+            onLift: _busy ? null : _liftWarning,
+          )
+        else if (widget.loadSuggestions != null) ...[
+          Text(l.batteryIdeas, style: text.headlineSmall),
+          const SizedBox(height: 10),
+          FutureBuilder<Widget>(
+            future: _suggestions ??= widget.loadSuggestions!(
+              OffloadScope.of(context),
+            ),
+            builder: (context, snapshot) {
+              if (snapshot.hasError) return Text(l.batteryFailed);
+              final data = snapshot.data;
+              if (data == null) return const LinearProgressIndicator();
+              return data;
+            },
           ),
-        ),
+          TextButton(
+            onPressed: _busy ? null : _reportWarning,
+            child: Text(l.planWarnReport),
+          ),
+        ],
+        const SizedBox(height: 14),
+        if (_controller.paused) ...[
+          Text(l.batteryPaused),
+          OutlinedButton(
+            key: const Key('plan_resume'),
+            onPressed: _busy ? null : _togglePlan,
+            child: Text(l.batteryResume),
+          ),
+        ] else
+          RamuriCard(
+            tone: RamuriCardTone.accent,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(l.planEmptyTitle, style: text.headlineSmall),
+                const SizedBox(height: 6),
+                Text(l.planEmptyText, style: text.bodyMedium),
+                const SizedBox(height: 14),
+                RamuriPrimaryButton(
+                  key: const Key('plan_create_goal'),
+                  label: l.planEmptyCreateGoal,
+                  onPressed: widget.onCreateGoal ?? _openGoalForm,
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -669,11 +738,18 @@ class _PlanScreenState extends State<PlanScreen> {
                 tooltip: MaterialLocalizations.of(context).showMenuTooltip,
                 enabled: !_busy,
                 onSelected: (v) {
+                  if (v == 'pause') _togglePlan();
                   if (v == 'report') _reportWarning();
                   if (v == 'feedback') _showFeedbackSheet();
                   if (v == 'history') _openHistory();
                 },
                 itemBuilder: (context) => [
+                  PopupMenuItem(
+                    key: const Key('plan_pause'),
+                    value: 'pause',
+                    enabled: !_recalculating,
+                    child: Text(l.batteryPause),
+                  ),
                   if (s.warning == null)
                     PopupMenuItem(
                       key: const Key('plan_menu_report'),
