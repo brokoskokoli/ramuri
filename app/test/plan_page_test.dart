@@ -1607,6 +1607,129 @@ void main() {
       }
     }
   });
+  group('Geh-Lauf beenden auf der Plan-Seite (PAR-065)', () {
+    Future<void> settle(WidgetTester tester) async {
+      await observeFrames(tester, 5, frame: Duration.zero);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> openMenu(WidgetTester tester) async {
+      await tester.tap(key('plan_menu'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<String> fingerprint(StorageSession session) async =>
+        planUnitsFingerprint(
+          await (session as PlanStorage).plans.unitsBetween(
+            DateTime.utc(2000),
+            planFarFuture,
+          ),
+        );
+
+    testWidgets('ohne Geh-Lauf-Abfolge kein Menüeintrag', (tester) async {
+      final (session, clock) = await tester.runAsync(
+        () => _withPlan(_goal()),
+      ) as (StorageSession, FakeClock);
+      await _pump(tester, session: session, clock: clock);
+      await openMenu(tester);
+      expect(key('plan_menu_report'), findsOneWidget);
+      expect(key('plan_menu_walk_end'), findsNothing);
+    });
+
+    testWidgets('Abbrechen ändert weder Ziel noch Einheiten', (tester) async {
+      final (session, clock) = await tester.runAsync(
+        () => _withPlan(_goal(canRun30: ContinuousRun30.no)),
+      ) as (StorageSession, FakeClock);
+      final plans = (session as PlanStorage).plans;
+      final goals = (session as GoalStorage).goals;
+      final before = (await tester.runAsync(() => fingerprint(session)))!;
+      final versions = (await tester.runAsync(plans.history))!.length;
+      final goal = (await tester.runAsync(goals.goal))!;
+      await _pump(tester, session: session, clock: clock);
+      await openMenu(tester);
+      expect(find.text('30 min am Stück möglich'), findsOneWidget);
+      await tester.tap(key('plan_menu_walk_end'));
+      await tester.pumpAndSettle();
+      expect(key('plan_walk_end_dialog'), findsOneWidget);
+      expect(find.text('Geh-Lauf-Abfolge beenden?'), findsOneWidget);
+      expect(
+        find.textContaining('Die App leitet das nicht aus deinen Läufen ab.'),
+        findsOneWidget,
+      );
+      await tester.tap(key('plan_walk_end_cancel'));
+      await settle(tester);
+      expect(key('plan_walk_end_dialog'), findsNothing);
+      expect(key('plan_walk_end_result'), findsNothing);
+      expect((await tester.runAsync(plans.history))!, hasLength(versions));
+      expect((await tester.runAsync(() => fingerprint(session)))!, before);
+      final after = (await tester.runAsync(goals.goal))!;
+      expect(after.canRun30, goal.canRun30);
+      expect(after.createdAt, goal.createdAt);
+      // Die Aktion bleibt angeboten.
+      await openMenu(tester);
+      expect(key('plan_menu_walk_end'), findsOneWidget);
+    });
+
+    testWidgets('Bestätigen: neue Fassung, Erfolgsmeldung, Aktion entfällt', (
+      tester,
+    ) async {
+      final (session, clock) = await tester.runAsync(
+        () => _withPlan(_goal(canRun30: ContinuousRun30.no)),
+      ) as (StorageSession, FakeClock);
+      final plans = (session as PlanStorage).plans;
+      final versions = (await tester.runAsync(plans.history))!.length;
+      await _pump(tester, session: session, clock: clock);
+      await openMenu(tester);
+      await tester.tap(key('plan_menu_walk_end'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('plan_walk_end_confirm'));
+      await settle(tester);
+      expect(
+        find.text(
+          'Die Geh-Lauf-Abfolge ist beendet. Ab heute stehen durchgehende '
+          'Läufe im Plan.',
+        ),
+        findsOneWidget,
+      );
+      final history = (await tester.runAsync(plans.history))!;
+      expect(history, hasLength(versions + 1));
+      expect(history.last.reason, walkRunEndedReason);
+      final future = (await tester.runAsync(
+        () => plans.unitsBetween(_today, planFarFuture),
+      ))!;
+      expect(future.where((u) => u.kind == PlanUnitKind.walkRun), isEmpty);
+      await openMenu(tester);
+      expect(key('plan_menu_walk_end'), findsNothing);
+    });
+
+    for (final result in [
+      PlanActionResult.failed,
+      PlanActionResult.rejected,
+      PlanActionResult.notFound,
+    ]) {
+      testWidgets('nicht gespeichert (${result.name}): Erklärung, keine '
+          'Erfolgsmeldung', (tester) async {
+        final (session, clock) = await tester.runAsync(
+          () => _withPlan(_goal(canRun30: ContinuousRun30.no)),
+        ) as (StorageSession, FakeClock);
+        final c = _FailingWalkEnd(session, clock, result);
+        addTearDown(c.dispose);
+        await _pump(tester, session: session, clock: clock, controller: c);
+        await openMenu(tester);
+        await tester.tap(key('plan_menu_walk_end'));
+        await tester.pumpAndSettle();
+        await tester.tap(key('plan_walk_end_confirm'));
+        await settle(tester);
+        expect(c.calls, 1);
+        expect(key('plan_walk_end_result'), findsOneWidget);
+        expect(
+          find.textContaining('Die Geh-Lauf-Abfolge ist beendet.'),
+          findsNothing,
+        );
+        expect(find.textContaining('unverändert'), findsOneWidget);
+      });
+    }
+  });
 }
 
 /// Wie [_Fixed], aber andere Wochen lassen sich nicht laden.
@@ -1664,5 +1787,26 @@ class _FailingRecalc extends PlanController {
   Future<PlanActionResult> recalculate() async {
     calls++;
     return PlanActionResult.failed;
+  }
+}
+
+/// Controller, dessen „30 min am Stück möglich“ nichts speichert.
+class _FailingWalkEnd extends PlanController {
+  _FailingWalkEnd(StorageSession session, Clock clock, this.result)
+    : super(
+        session: session,
+        clock: clock,
+        reader: PlanDataReader(
+          session: session,
+          clock: clock,
+          loadRuns: () async => const [],
+        ),
+      );
+  final PlanActionResult result;
+  int calls = 0;
+  @override
+  Future<PlanActionResult> endWalkRun() async {
+    calls++;
+    return result;
   }
 }

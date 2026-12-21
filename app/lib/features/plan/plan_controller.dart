@@ -306,8 +306,15 @@ class PlanController extends ChangeNotifier {
       warning,
       today,
     );
+    final walkRunEnd = await _workflow.walkRunEnd(
+      version,
+      units,
+      warning,
+      today,
+    );
     final underload = await _workflow.underloadPrompt(history, warning);
     return PlanViewState.ready(
+      walkRunEnd: walkRunEnd,
       adaptation: await _adaptation.read(),
       underloadPrompt: underload,
       changeNotice: notice,
@@ -572,6 +579,13 @@ class PlanController extends ChangeNotifier {
   /// Lehnt „Woche wiederholen“ für diese Programmwoche ab; nichts ändert sich.
   Future<PlanActionResult> declineWalkRunRepeat() =>
       _act(() => _workflow.declineWalkRunRepeat(_state.walkRunProposal));
+
+  /// Bestätigung „30 min am Stück möglich“ (PAR-065,
+  /// [PlanGoalWorkflow.endWalkRun]): Die Geh-Lauf-Abfolge endet, ab heute
+  /// plant eine neue Fassung durchgehende Läufe. `done` nur, wenn die Fassung
+  /// gespeichert ist; sonst bleibt der Plan unverändert.
+  Future<PlanActionResult> endWalkRun() =>
+      _act(() => _workflow.endWalkRun(events: _events));
 
   /// Schalter „Plananpassung an Erholung“ (FR-0216). Der Wechsel wirkt ab
   /// heute, nie rückwirkend: Vergangene Einheiten und Lockerungen bleiben.

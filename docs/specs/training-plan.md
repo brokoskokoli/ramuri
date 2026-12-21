@@ -39,6 +39,7 @@ Zunächst werden ausgewertet: gewünschtes Trainingsziel, Zeit bis zum Zieldatum
 - [ ] Unterschiedliche Trainingshistorien führen bei gleichem Ziel zu nachvollziehbar unterschiedlichen Startwerten.
 - [ ] Die Ausgangsanalyse nutzt vorhandene Läufe oder die Angabe zum heutigen Stand (PAR-192).
 - [ ] Das lockere Tempo entsteht aus vorhandenen Daten, ohne neue Eingabe (PAR-205).
+- [ ] Eine laufende Geh-Lauf-Abfolge endet vorzeitig nur nach ausdrücklicher Bestätigung „30 min am Stück möglich“ mit Vorschau; die App leitet das nicht aus Läufen ab (PAR-065).
 
 ### FR-0140 — Konservativer Einstiegsplan bei unzureichenden Daten
 - **Status:** Approved | **Phase:** 2
@@ -93,6 +94,7 @@ Eine Einheit enthält mindestens Bezeichnung, geplanten Tag, Trainingsziel, Daue
 
 **Akzeptanzkriterien:**
 - [ ] Jede geplante Einheit enthält alle Pflichtangaben.
+- [ ] Nach der Bestätigung „30 min am Stück möglich“ sind die offenen künftigen Geh-Lauf-Einheiten durchgehende Läufe mit allen Pflichtangaben; vergangene, erledigte und Einheiten mit festem Termin behalten ihren Tag (PAR-065).
 
 ### FR-0144 — Arten der Zielintensität
 - **Status:** Approved | **Phase:** 2

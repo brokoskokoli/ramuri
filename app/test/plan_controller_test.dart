@@ -1908,4 +1908,75 @@ void main() {
       });
     });
   });
+
+  group('Geh-Lauf beenden: Bestätigung „30 min am Stück möglich“', () {
+    TrainingGoal walkGoal() {
+      final g = _goal();
+      return TrainingGoal(
+        type: g.type,
+        distance: g.distance,
+        targetDate: g.targetDate,
+        runDays: g.runDays,
+        maxSessionSeconds: g.maxSessionSeconds,
+        weeklyCapSeconds: g.weeklyCapSeconds,
+        createdAt: g.createdAt,
+        hardSessionEnabled: g.hardSessionEnabled,
+        canRun30: ContinuousRun30.no,
+      );
+    }
+
+    test('Aktion nur bei aktiver Abfolge; Bestätigen beendet sie, zweites '
+        'Betätigen und Neustart zeigen nichts mehr', () async {
+      final e = await _Env.open();
+      expect(await e.controller.saveGoal(walkGoal()), PlanActionResult.done);
+      final preview = e.controller.state.walkRunEnd;
+      expect(preview, isNotNull);
+      expect(preview!.openUnits, greaterThan(0));
+      expect(preview.startWeeklyMinutes, 90);
+      final before = (await e.plans.history()).length;
+
+      expect(await e.controller.endWalkRun(), PlanActionResult.done);
+      final h = await e.plans.history();
+      expect(h, hasLength(before + 1));
+      expect(h.last.reason, walkRunEndedReason);
+      expect(h.last.trigger, PlanTrigger.manual);
+      expect(h.last.inputs.walkRunStart, isNull);
+      expect(e.controller.state.walkRunEnd, isNull);
+      final future = await e.plans.unitsBetween(_today, planFarFuture);
+      expect(future, isNotEmpty);
+      expect(future.where((u) => u.kind == PlanUnitKind.walkRun), isEmpty);
+
+      expect(await e.controller.endWalkRun(), PlanActionResult.notFound);
+      expect(await e.plans.history(), hasLength(before + 1));
+
+      final next = _Env(e.session);
+      await next.controller.open();
+      expect(next.controller.state.walkRunEnd, isNull);
+      expect(next.controller.state.hasPlan, isTrue);
+    });
+
+    test('ohne Abfolge keine Aktion und Betätigen ändert nichts', () async {
+      final e = await _Env.open();
+      expect(await e.controller.saveGoal(_goal()), PlanActionResult.done);
+      expect(e.controller.state.walkRunEnd, isNull);
+      final before = (await e.plans.history()).length;
+      expect(await e.controller.endWalkRun(), PlanActionResult.notFound);
+      expect(await e.plans.history(), hasLength(before));
+    });
+
+    test('unter Warnsignal keine Aktion, abgelehnt und Abfolge bleibt; nach '
+        'dem Aufheben wieder angeboten', () async {
+      final e = await _Env.open();
+      expect(await e.controller.saveGoal(walkGoal()), PlanActionResult.done);
+      expect(await e.controller.reportWarning(), PlanActionResult.done);
+      expect(e.controller.state.walkRunEnd, isNull);
+      final before = (await e.plans.history()).length;
+      expect(await e.controller.endWalkRun(), PlanActionResult.rejected);
+      final h = await e.plans.history();
+      expect(h, hasLength(before));
+      expect(h.last.inputs.walkRunStart, isNotNull);
+      expect(await e.controller.liftWarning(), PlanActionResult.done);
+      expect(e.controller.state.walkRunEnd, isNotNull);
+    });
+  });
 }

@@ -1,5 +1,7 @@
 // E2E: Plan ueber die Oberflaeche anlegen, anpassen und neu berechnen; Warnsignal
-// melden, bestaetigen und aufheben (FR-0203). Gepruft wird gegen den
+// melden, bestaetigen und aufheben (FR-0203); Geh-Lauf-Abfolge mit "30 min am
+// Stueck moeglich" beenden (PAR-065: Abbruch, Bestaetigung, fester Termin,
+// Neustart). Gepruft wird gegen den
 // gespeicherten Zustand (Ziel, Planfassungen, Warnsignal) und sichtbare Keys,
 // nicht gegen Bilder. Laeuft in der Sammlung (all_test.dart). Synthetische Daten,
 // Ausgabe nur Zaehler.
@@ -103,6 +105,17 @@ Future<void> _openPlan(WidgetTester t) async {
     'Plan-Seite',
   );
 }
+
+/// Wartet, bis das Plan-Menue bedienbar ist (gesperrt, solange die Seite
+/// laedt oder eine Aktion laeuft).
+Future<void> _menuReady(WidgetTester t) => waitFor(
+  t,
+  () =>
+      maybeWidget<PopupMenuButton<String>>(find.byKey(const Key('plan_menu')))
+          ?.enabled ??
+      false,
+  'Menue bereit (plan_menu)',
+);
 
 Future<void> _snackGone(WidgetTester t) async {
   ScaffoldMessenger.of(t.element(find.byType(Scaffold).first)).clearSnackBars();
@@ -292,5 +305,134 @@ void main() {
     await tapKey(t, 'plan_warning_lift');
     await waitFor(t, () => !has('plan_warning_banner'), 'Banner weg');
     expect(await t.runAsync(store.read), isNull);
+  }, timeout: const Timeout(Duration(minutes: 5)));
+
+  testWidgets('Geh-Lauf beenden: Abbruch, Bestaetigung, fester Termin, '
+      'Neustart', (t) async {
+    step('WALKEND start');
+    final w = buildWorld();
+    await startApp(t, w);
+    await setupIfShown(t);
+    final s = await session(t, w);
+    final plans = (s as PlanStorage).plans;
+    const clock = SystemClock();
+    final today = calendarDay(clock.now(), clock);
+    // Ziel "nicht 30 min am Stueck": Geh-Lauf-Abfolge (synthetisch).
+    final c = PlanController(session: s, clock: clock);
+    expect(
+      await t.runAsync(
+        () => c.saveGoal(
+          TrainingGoal(
+            type: GoalType.distance,
+            distance: GoalDistance.tenKilometers,
+            targetDate: today.add(const Duration(days: 140)),
+            runDays: const {2, 4, 6},
+            maxSessionSeconds: 7200,
+            weeklyCapSeconds: 240 * 60.0,
+            createdAt: today,
+            hardSessionEnabled: false,
+            canRun30: ContinuousRun30.no,
+          ),
+        ),
+      ),
+      PlanActionResult.done,
+    );
+    // Fester Termin: eine Geh-Lauf-Einheit der uebernaechsten Woche einen Tag
+    // spaeter bestaetigen.
+    final walk = (await t.runAsync(
+      () => plans.unitsBetween(
+        today.add(const Duration(days: 8)),
+        today.add(const Duration(days: 14)),
+      ),
+    ))!.firstWhere((u) => u.kind == PlanUnitKind.walkRun);
+    final pinnedDay = walk.day.add(const Duration(days: 1));
+    expect(
+      await t.runAsync(() => c.confirmMove(walk.id!, pinnedDay)),
+      PlanActionResult.done,
+    );
+    c.dispose();
+    Future<String> fingerprint() async => planUnitsFingerprint(
+      await plans.unitsBetween(DateTime.utc(2000), planFarFuture),
+    );
+    final versions = (await t.runAsync(plans.history))!.length;
+    final unitsBefore = (await t.runAsync(fingerprint))!;
+
+    await _openPlan(t);
+    await waitFor(t, () => has('plan_goal_card'), 'Plan mit Ziel');
+
+    step('WALKEND abbrechen');
+    await _menuReady(t);
+    await tapKey(t, 'plan_menu');
+    await waitFor(t, () => has('plan_menu_walk_end'), 'Menue mit Aktion');
+    await tapDialog(t, 'plan_menu_walk_end');
+    await waitFor(t, () => has('plan_walk_end_dialog'), 'Vorschau');
+    expect(has('plan_walk_end_pinned'), isTrue, reason: 'fester Termin');
+    await tapDialog(t, 'plan_walk_end_cancel');
+    await waitFor(
+      t,
+      () => hittable(t, find.byKey(const Key('plan_menu'))),
+      'plan_menu bedienbar nach plan_walk_end_cancel',
+    );
+    expect(has('plan_walk_end_result'), isFalse);
+    expect((await t.runAsync(plans.history))!, hasLength(versions));
+    expect(await t.runAsync(fingerprint), unitsBefore);
+    expect(
+      (await t.runAsync(() => (s as GoalStorage).goals.goal()))!.canRun30,
+      ContinuousRun30.no,
+    );
+
+    step('WALKEND bestaetigen');
+    await _menuReady(t);
+    await tapKey(t, 'plan_menu');
+    await waitFor(t, () => has('plan_menu_walk_end'), 'Menue mit Aktion');
+    await tapDialog(t, 'plan_menu_walk_end');
+    await waitFor(t, () => has('plan_walk_end_dialog'), 'Vorschau');
+    await tapDialog(t, 'plan_walk_end_confirm');
+    await waitFor(t, () => has('plan_walk_end_result'), 'Meldung');
+    final l10n = AppLocalizations.of(t.element(find.byType(Scaffold).last));
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('plan_walk_end_result')),
+        matching: find.text(l10n.planWalkEndDone),
+      ),
+      findsOneWidget,
+    );
+    final history = (await t.runAsync(plans.history))!;
+    expect(history, hasLength(versions + 1));
+    expect(history.last.reason, walkRunEndedReason);
+    expect(history.last.inputs.walkRunStart, isNull);
+    final future = (await t.runAsync(
+      () => plans.unitsBetween(today, planFarFuture),
+    ))!;
+    // Keine offene Geh-Lauf-Einheit mehr. Eine heute schon erledigte bleibt
+    // (die Lauf-Tests der Sammlung zeichnen heute auf; ist heute Lauftag
+    // eines frueheren Ziels, traegt die Einheit einen Lauf).
+    expect(
+      future.where((u) => u.kind == PlanUnitKind.walkRun && u.runId == null),
+      isEmpty,
+    );
+    expect(
+      future.where((u) => u.kind == PlanUnitKind.walkRun),
+      everyElement(predicate<PlanUnit>((u) => u.day == today)),
+    );
+    final kept = future.where((u) => u.day == pinnedDay).single;
+    expect(kept.pinned, isTrue, reason: 'fester Termin bleibt');
+    expect(kept.kind, isNot(PlanUnitKind.rest));
+    log('WALKEND future=${future.length}');
+
+    step('WALKEND neustart');
+    await _snackGone(t);
+    // Neustart der Oberflaeche: alle Controller lesen den gespeicherten Stand
+    // neu.
+    await startApp(t, w);
+    await _openPlan(t);
+    await waitFor(t, () => has('plan_goal_card'), 'Plan nach Neustart');
+    await _menuReady(t);
+    await tapKey(t, 'plan_menu');
+    await waitFor(t, () => has('plan_menu_feedback'), 'Menue');
+    expect(has('plan_menu_walk_end'), isFalse, reason: 'Abfolge beendet');
+    await t.tapAt(const Offset(5, 5));
+    await waitFor(t, () => !has('plan_menu_feedback'), 'Menue zu');
+    expect((await t.runAsync(plans.history))!, hasLength(versions + 1));
   }, timeout: const Timeout(Duration(minutes: 5)));
 }
