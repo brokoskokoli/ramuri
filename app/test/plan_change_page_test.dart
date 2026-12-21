@@ -487,6 +487,26 @@ void main() {
     },
   );
 
+  test('Grund „30 min am Stück möglich“: eigener Satz (de, en)', () async {
+    final (session, _) = await _withPlan();
+    final v = (await (session as PlanStorage).plans.history()).last;
+    const e = Explanation(
+      kind: ExplanationKind.planChange,
+      code: walkRunEndedReason,
+      evidence: [],
+    );
+    expect(
+      planChangeReasonText(AppLocalizationsDe(), e, v, previous: null),
+      'Du hast bestätigt, dass du 30 Minuten am Stück laufen kannst. Die '
+      'Geh-Lauf-Abfolge ist beendet.',
+    );
+    expect(
+      planChangeReasonText(AppLocalizationsEn(), e, v, previous: null),
+      'You confirmed that you can run for 30 minutes without a break. The '
+      'walk-run program has ended.',
+    );
+  });
+
   test('Regelversion mit Wochenbewertung: Satz nennt die Gründe der '
       'Bewertung, nicht „Sonstiges“', () async {
     final (session, clock) = await _withPlan();
