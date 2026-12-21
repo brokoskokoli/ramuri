@@ -11,6 +11,22 @@ void main() {
     final w = buildWorld();
     await startApp(t, w);
     await setupIfShown(t);
+    final s = await session(t, w);
+    final previous = await t.runAsync(
+      () => ReserveZoneSettings.load(s.settings),
+    );
+    addTearDown(() async {
+      await t.runAsync(
+        () => ReserveZoneSettings.save(
+          s.settings,
+          previous!,
+          at: w.deps.clock.now(),
+        ),
+      );
+    });
+    await t.runAsync(
+      () => ReserveZoneSettings.reset(s.settings, at: w.deps.clock.now()),
+    );
     await tapKey(t, 'home_overview');
     await tapKey(t, 'overview_zones');
     await tapKey(t, 'zones_guide_title');
@@ -25,7 +41,6 @@ void main() {
     await t.enterText(bound, '61');
     FocusManager.instance.primaryFocus?.unfocus();
     await tapKey(t, 'zones_save');
-    final s = await session(t, w);
     expect(
       await t.runAsync(() => s.settings.get(SettingKeys.reserveZoneBounds)),
       '50,61,70,80,90,100',
