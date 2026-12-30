@@ -126,7 +126,7 @@
   "@zonesGuideTitle": {
     "description": "FR-0061, FR-0064: Erläuterung der Pulszonen"
   },
-  "zonesGuideIntro": "Heart rate reserve is the range between your maximum and your resting heart rate. The configured limits divide this reserve into five zones. They are an approximation: the app does not measure personal thresholds, and no zone is a diagnosis. How well the limits fit you also depends on how accurately your resting and maximum heart rates are set.",
+  "zonesGuideIntro": "Heart rate reserve is the range between your maximum and your resting heart rate. The configured limits divide this reserve into five zones. They are an approximation: the app does not measure personal thresholds, and no zone is a diagnosis. The limits only fit you as well as your resting and maximum heart rates are right.",
   "@zonesGuideIntro": {
     "description": "FR-0061, FR-0064: Erläuterung der Pulszonen"
   },

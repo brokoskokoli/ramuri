@@ -65,6 +65,13 @@ final Map<String, RegExp> negated = {
   'readinessNumberNote': RegExp(
     r'Sie ist keine Diagnose|It is not a diagnosis',
   ),
+  // FR-0064: Verneinung in der Erklärung der Zonen: keine gemessenen
+  // Schwellen, keine Diagnose. Nur genau diese Phrase.
+  'zonesGuideIntro': RegExp(
+    r'Die App misst keine persönlichen Schwellen, und keine Zone ist eine '
+    r'Diagnose|the app does not measure personal thresholds, and no zone is a '
+    r'diagnosis',
+  ),
   // FR-0223: Knopf und Rückfrage des Diagnose-Exports; „Diagnose“ meint die
   // Datei mit Fehlerzählern der App, keine Aussage über die Gesundheit. Nur
   // genau diese beiden Texte.

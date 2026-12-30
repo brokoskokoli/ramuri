@@ -126,7 +126,7 @@
   "@zonesGuideTitle": {
     "description": "FR-0061, FR-0064: Erläuterung der Pulszonen"
   },
-  "zonesGuideIntro": "Die Herzfrequenzreserve ist der Abstand zwischen deinem Maximalpuls und deinem Ruhepuls. Die eingestellten Grenzen teilen diese Reserve in fünf Zonen ein. Sie sind eine Näherung: Die App misst keine persönlichen Schwellen, und keine Zone ist eine Diagnose. Wie gut die Grenzen zu dir passen, hängt auch davon ab, wie genau Ruhe- und Maximalpuls eingestellt sind.",
+  "zonesGuideIntro": "Die Herzfrequenzreserve ist der Abstand zwischen deinem Maximalpuls und deinem Ruhepuls. Die eingestellten Grenzen teilen diese Reserve in fünf Zonen ein. Sie sind eine Näherung: Die App misst keine persönlichen Schwellen, und keine Zone ist eine Diagnose. Die Grenzen passen nur so gut zu dir, wie Ruhe- und Maximalpuls stimmen.",
   "@zonesGuideIntro": {
     "description": "FR-0061, FR-0064: Erläuterung der Pulszonen"
   },

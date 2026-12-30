@@ -27,8 +27,10 @@ void main() {
     await t.runAsync(
       () => ReserveZoneSettings.reset(s.settings, at: w.deps.clock.now()),
     );
+    step('ZONES start');
     await tapKey(t, 'home_overview');
     await tapKey(t, 'overview_zones');
+    step('ZONES erklaerung');
     await tapKey(t, 'zones_guide_title');
     expect(has('zones_guide_intro'), isTrue);
     for (var i = 1; i <= 5; i++) {
@@ -36,6 +38,7 @@ void main() {
     }
     expect(has('zones_guide_talk'), isTrue);
     await tapKey(t, 'zones_guide_title');
+    step('ZONES speichern');
     final bound = find.byKey(const Key('zone_bound_1'));
     await t.ensureVisible(bound);
     await t.enterText(bound, '61');
