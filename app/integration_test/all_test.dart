@@ -20,6 +20,7 @@ import 'e2e_resting_test.dart' as resting;
 import 'e2e_run_test.dart' as run;
 import 'e2e_sensor_connect_test.dart' as sensor_connect;
 import 'e2e_treadmill_test.dart' as treadmill;
+import 'e2e_zones_test.dart' as zones;
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -50,6 +51,7 @@ void main() {
   group('Morgenmessung', morning.main);
   // Health-Connect-Import mit der Debug-Quelle; Szenario 5 (echter Dialog) nur lokal mit --dart-define=HC_REAL=true.
   group('Health Connect', health.main);
+  group('Zonen', zones.main);
   // Englisch und Meilen ganz zuletzt: setzt die Sprache nur fuer diesen Test
   // und stellt am Ende wieder Kilometer ein.
   group('Englisch und Meilen', locale.main);

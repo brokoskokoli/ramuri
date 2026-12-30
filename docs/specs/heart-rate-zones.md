@@ -32,7 +32,7 @@ Die Herzfrequenzreserve bildet eine Grundlage für die individualisierte Belastu
 - **Status:** Approved | **Phase:** 1
 - **Quelle:** SRC-001 §7.2, Z. 303
 
-Die App bietet fünf konfigurierbare Trainingszonen.
+Die App bietet fünf konfigurierbare Trainingszonen. Die Zonenseite erklärt sie neben dem Editor; Inhalt der Erklärung siehe FR-0064.
 
 **Festlegung (OQ-0065):** Zonen sind lückenlos und aufsteigend. Alte Läufe behalten ihre Zonenzeiten.
 
@@ -75,8 +75,17 @@ Bereiche unterhalb von Zone 1 werden separat ausgewiesen.
 
 Diese Einteilung ist eine konfigurierbare Näherung. Sie ersetzt keine individuell bestimmten ventilatorischen oder Laktatschwellen.
 
+**Erklärung auf der Zonenseite:** Ein aufklappbarer Abschnitt „Was bedeuten die Zonen?“ erklärt nicht diagnostisch:
+- die Herzfrequenzreserve als Abstand zwischen Maximal- und Ruhepuls, die die eingestellten Grenzen in fünf Zonen teilen;
+- dass die Grenzen eine Näherung sind, die App keine persönlichen Schwellen misst, keine Zone eine Diagnose ist und die Passung von der Genauigkeit von Ruhe- und Maximalpuls abhängt;
+- jede der fünf Zonen mit Bezeichnung (FR-0062), Intensitätscharakter und Beispielen für Läufe von locker bis intensiv;
+- den Gesprächstest als ergänzende, persönliche Orientierung neben dem Puls (Zone 1–2 ganze Sätze, Zone 3 kurze Sätze, Zone 4–5 einzelne Wörter) und dass Tagesform und Medikamente den Puls beeinflussen können.
+
+Die Erklärung ändert weder Grenzen noch Berechnung; Bearbeiten, Speichern und Zurücksetzen bleiben unverändert.
+
 **Akzeptanzkriterien:**
 - [ ] Die App stellt die Zonen nicht als gemessene physiologische Schwellen dar.
+- [ ] Die Zonenseite erklärt Herzfrequenzreserve, alle fünf Zonen mit Beispielen und den Gesprächstest auf Deutsch und Englisch, auch mit Screenreader und großer Schrift erreichbar.
 
 ### FR-0065 — Zonen aus Tests oder gemessenen Schwellen
 - **Status:** Draft | **Phase:** 4 (möglich)
