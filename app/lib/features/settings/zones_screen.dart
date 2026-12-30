@@ -148,95 +148,102 @@ class _ZonesScreenState extends State<ZonesScreen> {
     }
     return Scaffold(
       appBar: AppBar(title: Text(l10n.zonesTitle)),
-      body: ListView(
+      // Alle Abschnitte werden gebaut (keine Lazy-Liste), damit Erklärung und
+      // Editor bei großer Schrift vollständig erreichbar sind.
+      body: SingleChildScrollView(
         key: const Key('zones_list'),
-        cacheExtent: 5000, // ignore: deprecated_member_use
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-        children: [
-          Text(
-            l10n.zonesNote,
-            key: const Key('zones_note'),
-            style: Theme.of(context).textTheme.bodyLarge,
-          ),
-          const SizedBox(height: 16),
-          RamuriCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var i = 0; i < _controllers.length; i++) ...[
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              l10n.zonesNote,
+              key: const Key('zones_note'),
+              style: Theme.of(context).textTheme.bodyLarge,
+            ),
+            const SizedBox(height: 16),
+            RamuriCard(
+              child: ExpansionTile(
+                key: const Key('zones_guide'),
+                title: Text(
+                  l10n.zonesGuideTitle,
+                  key: const Key('zones_guide_title'),
+                ),
+                childrenPadding: const EdgeInsets.all(16),
+                expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.zonesGuideIntro,
+                    key: const Key('zones_guide_intro'),
+                  ),
+                  const SizedBox(height: 12),
+                  for (final (i, line) in [
+                    l10n.zonesGuide1,
+                    l10n.zonesGuide2,
+                    l10n.zonesGuide3,
+                    l10n.zonesGuide4,
+                    l10n.zonesGuide5,
+                  ].indexed)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(line, key: Key('zones_guide_${i + 1}')),
+                    ),
+                  Text(l10n.zonesGuideTalk, key: const Key('zones_guide_talk')),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            RamuriCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < _controllers.length; i++) ...[
+                    TextField(
+                      key: Key('zone_bound_$i'),
+                      controller: _controllers[i],
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: InputDecoration(
+                        labelText: l10n.zonesLowerField(i + 1),
+                        suffixText: '%',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  // FR-0062: über 100 % gilt Zone 5 mit Hinweis; nicht einstellbar.
                   TextField(
-                    key: Key('zone_bound_$i'),
-                    controller: _controllers[i],
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    key: const Key('zone_bound_5'),
+                    controller: _upper,
+                    enabled: false,
                     decoration: InputDecoration(
-                      labelText: l10n.zonesLowerField(i + 1),
+                      labelText: l10n.zonesUpperField,
                       suffixText: '%',
                     ),
                   ),
-                  const SizedBox(height: 12),
                 ],
-                // FR-0062: über 100 % gilt Zone 5 mit Hinweis; nicht einstellbar.
-                TextField(
-                  key: const Key('zone_bound_5'),
-                  controller: _upper,
-                  enabled: false,
-                  decoration: InputDecoration(
-                    labelText: l10n.zonesUpperField,
-                    suffixText: '%',
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          if (_error != null)
-            Text(
-              _error!,
-              key: const Key('zones_error'),
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-          const SizedBox(height: 8),
-          RamuriPrimaryButton(
-            key: const Key('zones_save'),
-            onPressed: _save,
-            label: l10n.zonesSave,
-          ),
-          const SizedBox(height: 8),
-          RamuriSecondaryButton(
-            key: const Key('zones_reset'),
-            onPressed: _reset,
-            label: l10n.zonesReset,
-          ),
-          const SizedBox(height: 16),
-          RamuriCard(
-            child: ExpansionTile(
-              key: const Key('zones_guide'),
-              title: Text(
-                l10n.zonesGuideTitle,
-                key: const Key('zones_guide_title'),
               ),
-              childrenPadding: const EdgeInsets.all(16),
-              expandedCrossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(l10n.zonesGuideIntro, key: const Key('zones_guide_intro')),
-                const SizedBox(height: 12),
-                for (final (i, line) in [
-                  l10n.zonesGuide1,
-                  l10n.zonesGuide2,
-                  l10n.zonesGuide3,
-                  l10n.zonesGuide4,
-                  l10n.zonesGuide5,
-                ].indexed)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(line, key: Key('zones_guide_${i + 1}')),
-                  ),
-                Text(l10n.zonesGuideTalk, key: const Key('zones_guide_talk')),
-              ],
             ),
-          ),
-        ],
+            const SizedBox(height: 12),
+            if (_error != null)
+              Text(
+                _error!,
+                key: const Key('zones_error'),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            const SizedBox(height: 8),
+            RamuriPrimaryButton(
+              key: const Key('zones_save'),
+              onPressed: _save,
+              label: l10n.zonesSave,
+            ),
+            const SizedBox(height: 8),
+            RamuriSecondaryButton(
+              key: const Key('zones_reset'),
+              onPressed: _reset,
+              label: l10n.zonesReset,
+            ),
+          ],
+        ),
       ),
     );
   }

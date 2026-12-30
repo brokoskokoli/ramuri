@@ -124,35 +124,35 @@
   },
   "zonesGuideTitle": "What do the zones mean?",
   "@zonesGuideTitle": {
-    "description": "Erläuterung der Pulszonen"
+    "description": "FR-0061, FR-0064: Erläuterung der Pulszonen"
   },
-  "zonesGuideIntro": "Heart rate reserve is the difference between your maximum and resting heart rates. The configured limits divide this reserve. They are adjustable estimates.",
+  "zonesGuideIntro": "Heart rate reserve is the range between your maximum and your resting heart rate. The configured limits divide this reserve into five zones. They are an approximation: the app does not measure personal thresholds, and no zone is a diagnosis. How well the limits fit you also depends on how accurately your resting and maximum heart rates are set.",
   "@zonesGuideIntro": {
-    "description": "Erläuterung der Pulszonen"
+    "description": "FR-0061, FR-0064: Erläuterung der Pulszonen"
   },
-  "zonesGuide1": "Zone 1 · Very easy. For warming up, cooling down or gentle movement.",
+  "zonesGuide1": "Zone 1 · Very light: hardly any effort. For example warming up, cooling down or walking breaks.",
   "@zonesGuide1": {
-    "description": "Erläuterung der Pulszonen"
+    "description": "FR-0061, FR-0064: Erläuterung der Pulszonen"
   },
-  "zonesGuide2": "Zone 2 · Easy. For relaxed, longer runs. Conversation is usually comfortable.",
+  "zonesGuide2": "Zone 2 · Light: relaxed and steady. For example easy runs and long, relaxed runs.",
   "@zonesGuide2": {
-    "description": "Erläuterung der Pulszonen"
+    "description": "FR-0061, FR-0064: Erläuterung der Pulszonen"
   },
-  "zonesGuide3": "Zone 3 · Moderate. Noticeably harder, for steady brisk sections.",
+  "zonesGuide3": "Zone 3 · Moderate: noticeably demanding. For example brisk steady runs or longer even sections.",
   "@zonesGuide3": {
-    "description": "Erläuterung der Pulszonen"
+    "description": "FR-0061, FR-0064: Erläuterung der Pulszonen"
   },
-  "zonesGuide4": "Zone 4 · Hard. For shorter demanding tempo efforts.",
+  "zonesGuide4": "Zone 4 · High: hard. For example tempo runs or intervals of several minutes.",
   "@zonesGuide4": {
-    "description": "Erläuterung der Pulszonen"
+    "description": "FR-0061, FR-0064: Erläuterung der Pulszonen"
   },
-  "zonesGuide5": "Zone 5 · Very hard. For short intense efforts.",
+  "zonesGuide5": "Zone 5 · Very high: very hard and only sustainable briefly. For example short intervals, hill sprints or a final sprint.",
   "@zonesGuide5": {
-    "description": "Erläuterung der Pulszonen"
+    "description": "FR-0061, FR-0064: Erläuterung der Pulszonen"
   },
-  "zonesGuideTalk": "The talk test complements heart rate: at an easy effort you can usually speak in full sentences. Daily condition and medication can affect heart rate.",
+  "zonesGuideTalk": "The talk test adds a further guide: in zones 1 and 2 you can usually speak in full sentences, in zone 3 rather in short sentences, in zones 4 and 5 only in single words. This is a personal orientation alongside heart rate, not a measurement. Daily condition and medication can affect heart rate.",
   "@zonesGuideTalk": {
-    "description": "Erläuterung der Pulszonen"
+    "description": "FR-0061, FR-0064: Erläuterung der Pulszonen"
   },
   "appTitle": "ramuri",
   "deleteRunTitle": "Delete run?",
